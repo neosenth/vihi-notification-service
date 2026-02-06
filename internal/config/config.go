@@ -81,7 +81,7 @@ func Load() (*Config, error) {
 		Service: ServiceConfig{
 			Name:              getEnvOrDefault("SERVICE_NAME", "vihi-notification-service"),
 			Host:              getEnvOrDefault("SERVICE_HOST", "0.0.0.0"),
-			Port:              getEnvAsIntOrDefault("SERVICE_PORT", 8080),
+			Port:              getEnvAsIntOrDefault("SERVICE_PORT", 8008),
 			Environment:       getEnvOrDefault("ENVIRONMENT", "development"),
 			LogLevel:          getEnvOrDefault("LOG_LEVEL", "info"),
 			ServiceName:       getEnvOrDefault("SERVICE_NAME", "notification-service"),

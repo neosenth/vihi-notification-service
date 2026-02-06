@@ -1,13 +1,11 @@
 # Build stage
 FROM cr.xsenth.com/library/golang:1.25.6-alpine3.23 AS builder
 
-# Install build dependencies including FFmpeg
+# Install build dependencies
 RUN apk add --no-cache \
     git \
     make \
-    ca-certificates \
-    ffmpeg \
-    ffmpeg-dev
+    ca-certificates
 
 WORKDIR /build
 
@@ -62,11 +60,11 @@ RUN chown -R vihi:vihi /app
 USER vihi
 
 # Expose port
-EXPOSE 8006
+EXPOSE 8008
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:8006/health || exit 1
+    CMD wget --no-verbose --tries=1 --spider http://localhost:8008/health || exit 1
 
 # Run the application
 CMD ["./server"]
