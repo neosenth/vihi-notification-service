@@ -80,12 +80,12 @@ Uses **TimescaleDB** (PostgreSQL extension) for:
 
 ## Kafka Topics Consumed
 
-- `ixns.video.like` - Video like events
-- `ixns.video.comment` - Comment events
-- `ixns.video.share` - Share events
-- `ixns.user.follow` - Follow events
-- `video.processed` - Video processing complete
-- `chat.events` - Chat events (messages, reactions, etc.)
+The service consumes from versioned topics (format `vihi.<domain>.<stream>.v1`):
+
+- `vihi.interaction.engagement.events.v1` - Like, comment, share events (CloudEvents)
+- `vihi.user.events.v1` - User events (e.g. follow)
+- `vihi.video.processing.events.v1` - Video processing/status (e.g. video processed)
+- `vihi.chat.events.v1` - Chat events (messages, reactions, etc.)
 
 ## API Endpoints
 

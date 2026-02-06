@@ -112,10 +112,10 @@ func Load() (*Config, error) {
 			Brokers:       strings.Split(getEnvOrDefault("KAFKA_BROKERS", "localhost:9092"), ","),
 			ConsumerGroup: getEnvOrDefault("KAFKA_CONSUMER_GROUP", "notification-service"),
 			Topics: KafkaTopics{
-				InteractionEvents: getEnvOrDefault("KAFKA_TOPIC_INTERACTION_EVENTS", "interaction.events"),
-				UserEvents:       getEnvOrDefault("KAFKA_TOPIC_USER_EVENTS", "user.events"),
-				VideoEvents:      getEnvOrDefault("KAFKA_TOPIC_VIDEO_EVENTS", "video-status"),
-				ChatEvents:       getEnvOrDefault("KAFKA_TOPIC_CHAT_EVENTS", "chat.events"),
+				InteractionEvents: getEnvOrDefault("KAFKA_TOPIC_INTERACTION_EVENTS", "vihi.interaction.engagement.events.v1"),
+				UserEvents:       getEnvOrDefault("KAFKA_TOPIC_USER_EVENTS", "vihi.user.events.v1"),
+				VideoEvents:      getEnvOrDefault("KAFKA_TOPIC_VIDEO_EVENTS", "vihi.video.processing.events.v1"),
+				ChatEvents:       getEnvOrDefault("KAFKA_TOPIC_CHAT_EVENTS", "vihi.chat.events.v1"),
 			},
 		},
 		FCM: FCMConfig{
