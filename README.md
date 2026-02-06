@@ -1,0 +1,111 @@
+# vihi-notification-service
+
+Push notification and in-app notification service for the Vihi platform. Handles device registration, notification delivery via FCM, and notification preferences.
+
+## Features
+
+- **Push Notifications**: Firebase Cloud Messaging (FCM) integration
+- **In-App Notifications**: TimescaleDB for efficient notification storage
+- **Device Management**: Register/unregister devices for push notifications
+- **User Preferences**: Granular control over notification types
+- **Event-Driven**: Consumes Kafka events from other services
+- **Real-time**: Optional streaming notifications (future)
+
+## Architecture
+
+```
+vihi-notification-service
+├── cmd/server/main.go
+├── internal/
+│   ├── config/           # Configuration management
+│   ├── handler/          # Connect-RPC handlers
+│   ├── service/          # Business logic
+│   ├── repository/       # Database operations
+│   ├── consumer/         # Kafka event consumers
+│   ├── models/           # Domain models
+│   └── middleware/       # Auth and logging
+├── migrations/           # TimescaleDB migrations
+└── pkg/
+    └── fcm/              # FCM client
+```
+
+## Notification Types
+
+| Type | Trigger | Priority |
+|------|---------|----------|
+| `like` | User likes your video | Normal |
+| `comment` | User comments on your video | Normal |
+| `follow` | User follows you | High |
+| `mention` | User mentions you | High |
+| `reply` | User replies to your comment | Normal |
+| `video_ready` | Video processing complete | High |
+| `milestone` | Creator milestone | High |
+| `trending` | Your video is trending | High |
+| `message` | New chat message | High |
+
+## Database
+
+Uses **TimescaleDB** (PostgreSQL extension) for:
+- Automatic time-based partitioning
+- Compression of old notifications (7+ days)
+- Retention policies (90 days)
+- Efficient time-series queries
+
+## Setup
+
+1. Copy environment file:
+   ```bash
+   cp env.example .env
+   ```
+
+2. Update `.env` with your configuration
+
+3. Run database migrations:
+   ```bash
+   make migrate-up
+   ```
+
+4. Start the service:
+   ```bash
+   make run
+   ```
+
+## FCM Setup
+
+1. Create a Firebase project
+2. Download service account JSON
+3. Set `FCM_CREDENTIALS` to the JSON file path
+4. Set `FCM_PROJECT_ID` to your project ID
+5. Enable FCM: `FCM_ENABLED=true`
+
+## Kafka Topics Consumed
+
+- `ixns.video.like` - Video like events
+- `ixns.video.comment` - Comment events
+- `ixns.video.share` - Share events
+- `ixns.user.follow` - Follow events
+- `video.processed` - Video processing complete
+- `chat.events` - Chat events (messages, reactions, etc.)
+
+## API Endpoints
+
+### Device Management
+- `RegisterDevice` - Register device for push notifications
+- `UnregisterDevice` - Remove device
+- `ListDevices` - Get all user devices
+
+### Notifications
+- `GetNotifications` - Get notification list
+- `MarkAsRead` - Mark notification as read
+- `MarkAllAsRead` - Mark all as read
+- `GetUnreadCount` - Get unread count
+- `DeleteNotification` - Delete a notification
+
+### Preferences
+- `GetPreferences` - Get user preferences
+- `UpdatePreferences` - Update preferences
+
+## License
+
+Proprietary - Neosenth
+

@@ -1,0 +1,408 @@
+package consumer
+
+import (
+	"context"
+	"encoding/json"
+	"log"
+	"time"
+
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/service"
+	"github.com/google/uuid"
+	"github.com/segmentio/kafka-go"
+)
+
+// EventConsumer consumes events from Kafka and creates notifications
+type EventConsumer struct {
+	readers      []*kafka.Reader
+	notifService *service.NotificationService
+	cfg          *config.KafkaConfig
+}
+
+// NewEventConsumer creates a new event consumer
+func NewEventConsumer(
+	cfg *config.KafkaConfig,
+	notifService *service.NotificationService,
+) *EventConsumer {
+	return &EventConsumer{
+		cfg:          cfg,
+		notifService: notifService,
+	}
+}
+
+// Start starts consuming messages from all topics
+func (c *EventConsumer) Start(ctx context.Context) error {
+	topics := []string{
+		c.cfg.Topics.InteractionEvents,
+		c.cfg.Topics.UserEvents,
+		c.cfg.Topics.VideoEvents,
+		c.cfg.Topics.ChatEvents,
+	}
+
+	for _, topic := range topics {
+		reader := kafka.NewReader(kafka.ReaderConfig{
+			Brokers:        c.cfg.Brokers,
+			GroupID:        c.cfg.ConsumerGroup,
+			Topic:          topic,
+			MinBytes:       10e3,
+			MaxBytes:       10e6,
+			MaxWait:        1 * time.Second,
+			CommitInterval: 1 * time.Second,
+		})
+		c.readers = append(c.readers, reader)
+
+		go c.consumeTopic(ctx, reader, topic)
+	}
+
+	return nil
+}
+
+// Stop stops all consumers
+func (c *EventConsumer) Stop() error {
+	for _, reader := range c.readers {
+		if err := reader.Close(); err != nil {
+			log.Printf("Error closing reader: %v", err)
+		}
+	}
+	return nil
+}
+
+func (c *EventConsumer) consumeTopic(ctx context.Context, reader *kafka.Reader, topic string) {
+	log.Printf("Starting consumer for topic: %s", topic)
+
+	for {
+		select {
+		case <-ctx.Done():
+			log.Printf("Stopping consumer for topic: %s", topic)
+			return
+		default:
+		}
+
+		msg, err := reader.FetchMessage(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			log.Printf("Error fetching message from %s: %v", topic, err)
+			continue
+		}
+
+		if err := c.handleMessage(ctx, topic, msg); err != nil {
+			log.Printf("Error handling message from %s: %v", topic, err)
+		}
+
+		if err := reader.CommitMessages(ctx, msg); err != nil {
+			log.Printf("Error committing message from %s: %v", topic, err)
+		}
+	}
+}
+
+func (c *EventConsumer) handleMessage(ctx context.Context, topic string, msg kafka.Message) error {
+	switch topic {
+	case c.cfg.Topics.InteractionEvents:
+		return c.handleInteractionCloudEvent(ctx, msg)
+	case c.cfg.Topics.UserEvents:
+		return c.handleFollowEvent(ctx, msg)
+	case c.cfg.Topics.VideoEvents:
+		return c.handleVideoProcessedEvent(ctx, msg)
+	case c.cfg.Topics.ChatEvents:
+		return c.handleChatMessageEvent(ctx, msg)
+	default:
+		log.Printf("Unknown topic: %s", topic)
+		return nil
+	}
+}
+
+// CloudEventEnvelope matches interaction-service CloudEvents v1.0 structure
+type cloudEventEnvelope struct {
+	SpecVersion string          `json:"specversion"`
+	Type        string          `json:"type"`
+	Source      string          `json:"source"`
+	ID          string          `json:"id"`
+	Time        string          `json:"time"`
+	Data        json.RawMessage `json:"data"`
+}
+
+// Interaction CloudEvent types (match interaction-service publisher; unknown types ignored)
+const (
+	interactionEventTypeLikeCreated    = "interaction.like.created"
+	interactionEventTypeCommentCreated = "interaction.comment.created"
+	interactionEventTypeShareCreated   = "interaction.share.created"
+)
+
+// Interaction event payloads (match interaction-service publisher; OwnerID optional for notification target)
+type interactionLikeData struct {
+	EventID   string `json:"event_id"`
+	EventType string `json:"event_type"`
+	UserID    string `json:"user_id"`
+	VideoID   string `json:"video_id"`
+	IsLiked   bool   `json:"is_liked"`
+	LikeCount int64  `json:"like_count"`
+	OwnerID   string `json:"owner_id,omitempty"` // optional; when set, notify this user
+}
+type interactionCommentData struct {
+	EventID      string `json:"event_id"`
+	EventType    string `json:"event_type"`
+	UserID       string `json:"user_id"`
+	VideoID      string `json:"video_id"`
+	CommentID    string `json:"comment_id"`
+	Content      string `json:"content,omitempty"`
+	CommentCount int64  `json:"comment_count"`
+	OwnerID      string `json:"owner_id,omitempty"`
+}
+type interactionShareData struct {
+	EventID    string `json:"event_id"`
+	EventType  string `json:"event_type"`
+	UserID     string `json:"user_id"`
+	VideoID    string `json:"video_id"`
+	Platform   string `json:"platform"`
+	ShareCount int64  `json:"share_count"`
+	OwnerID    string `json:"owner_id,omitempty"`
+}
+
+// handleInteractionCloudEvent routes interaction.events by CloudEvent type and parses ce.Data
+func (c *EventConsumer) handleInteractionCloudEvent(ctx context.Context, msg kafka.Message) error {
+	var ce cloudEventEnvelope
+	if err := json.Unmarshal(msg.Value, &ce); err != nil {
+		return err
+	}
+	switch ce.Type {
+	case interactionEventTypeLikeCreated:
+		var data interactionLikeData
+		if err := json.Unmarshal(ce.Data, &data); err != nil {
+			return err
+		}
+		return c.handleInteractionLike(ctx, data)
+	case interactionEventTypeCommentCreated:
+		var data interactionCommentData
+		if err := json.Unmarshal(ce.Data, &data); err != nil {
+			return err
+		}
+		return c.handleInteractionComment(ctx, data)
+	case interactionEventTypeShareCreated:
+		var data interactionShareData
+		if err := json.Unmarshal(ce.Data, &data); err != nil {
+			return err
+		}
+		return c.handleInteractionShare(ctx, data)
+	default:
+		return nil
+	}
+}
+
+func (c *EventConsumer) handleInteractionLike(ctx context.Context, data interactionLikeData) error {
+	if !data.IsLiked {
+		return nil
+	}
+	ownerID := data.OwnerID
+	if ownerID == "" {
+		return nil
+	}
+	ownerUUID, err := uuid.Parse(ownerID)
+	if err != nil {
+		return err
+	}
+	userUUID, err := uuid.Parse(data.UserID)
+	if err != nil {
+		return err
+	}
+	videoUUID, err := uuid.Parse(data.VideoID)
+	if err != nil {
+		return err
+	}
+	if ownerUUID == userUUID {
+		return nil
+	}
+	dataMap := map[string]string{"video_id": data.VideoID, "type": "like"}
+	return c.notifService.CreateNotification(
+		ctx, ownerUUID, models.NotificationTypeLike,
+		"New like", "Someone liked your video",
+		dataMap, userUUID, videoUUID, "video", models.PriorityNormal,
+	)
+}
+
+func (c *EventConsumer) handleInteractionComment(ctx context.Context, data interactionCommentData) error {
+	ownerID := data.OwnerID
+	if ownerID == "" {
+		return nil
+	}
+	ownerUUID, err := uuid.Parse(ownerID)
+	if err != nil {
+		return err
+	}
+	userUUID, err := uuid.Parse(data.UserID)
+	if err != nil {
+		return err
+	}
+	videoUUID, err := uuid.Parse(data.VideoID)
+	if err != nil {
+		return err
+	}
+	if ownerUUID == userUUID {
+		return nil
+	}
+	body := data.Content
+	if len(body) > 100 {
+		body = body[:100] + "..."
+	}
+	dataMap := map[string]string{"video_id": data.VideoID, "comment_id": data.CommentID, "type": "comment"}
+	return c.notifService.CreateNotification(
+		ctx, ownerUUID, models.NotificationTypeComment,
+		"New comment", body,
+		dataMap, userUUID, videoUUID, "video", models.PriorityNormal,
+	)
+}
+
+func (c *EventConsumer) handleInteractionShare(ctx context.Context, data interactionShareData) error {
+	ownerID := data.OwnerID
+	if ownerID == "" {
+		return nil
+	}
+	ownerUUID, err := uuid.Parse(ownerID)
+	if err != nil {
+		return err
+	}
+	userUUID, err := uuid.Parse(data.UserID)
+	if err != nil {
+		return err
+	}
+	videoUUID, err := uuid.Parse(data.VideoID)
+	if err != nil {
+		return err
+	}
+	if ownerUUID == userUUID {
+		return nil
+	}
+	dataMap := map[string]string{"video_id": data.VideoID, "platform": data.Platform, "type": "share"}
+	return c.notifService.CreateNotification(
+		ctx, ownerUUID, models.NotificationTypeTrending,
+		"Video shared", "Someone shared your video",
+		dataMap, userUUID, videoUUID, "video", models.PriorityNormal,
+	)
+}
+
+// User event types (CloudEvents type field; unknown types are ignored for future compatibility)
+const userEventTypeFollowCreated = "vihi.user.follow.created"
+
+// userFollowEventData is the CloudEvent data payload for follow events
+type userFollowEventData struct {
+	FollowerID  string `json:"follower_id"`
+	FollowingID string `json:"following_id"`
+	Timestamp   int64  `json:"timestamp"`
+}
+
+func (c *EventConsumer) handleFollowEvent(ctx context.Context, msg kafka.Message) error {
+	var ce cloudEventEnvelope
+	if err := json.Unmarshal(msg.Value, &ce); err != nil {
+		return err
+	}
+	if ce.Type != userEventTypeFollowCreated {
+		return nil
+	}
+	var data userFollowEventData
+	if err := json.Unmarshal(ce.Data, &data); err != nil {
+		return err
+	}
+	followingID, err := uuid.Parse(data.FollowingID)
+	if err != nil {
+		return err
+	}
+	followerID, err := uuid.Parse(data.FollowerID)
+	if err != nil {
+		return err
+	}
+	dataMap := map[string]string{
+		"follower_id": data.FollowerID,
+		"type":        "follow",
+	}
+	return c.notifService.CreateNotification(
+		ctx, followingID, models.NotificationTypeFollow,
+		"New follower", "Someone started following you",
+		dataMap, followerID, followingID, "user", models.PriorityHigh,
+	)
+}
+
+// videoProcessedData matches media-service VideoProcessingCompletedEvent (from CloudEvent data)
+type videoProcessedData struct {
+	VideoID string `json:"video_id"`
+	JobID   string `json:"job_id"`
+	UserID  string `json:"user_id"`
+}
+
+func (c *EventConsumer) handleVideoProcessedEvent(ctx context.Context, msg kafka.Message) error {
+	var ce cloudEventEnvelope
+	if err := json.Unmarshal(msg.Value, &ce); err != nil {
+		return err
+	}
+	if ce.Type != "vihi.video.processing.completed" {
+		return nil
+	}
+	var data videoProcessedData
+	if err := json.Unmarshal(ce.Data, &data); err != nil {
+		return err
+	}
+	userID, err := uuid.Parse(data.UserID)
+	if err != nil {
+		return err
+	}
+	videoID, err := uuid.Parse(data.VideoID)
+	if err != nil {
+		return err
+	}
+	dataMap := map[string]string{"video_id": data.VideoID, "type": "video_ready"}
+	return c.notifService.CreateNotification(
+		ctx, userID, models.NotificationTypeVideoReady,
+		"Video ready", "Your video is ready to watch",
+		dataMap, uuid.Nil, videoID, "video", models.PriorityHigh,
+	)
+}
+
+// Chat event types (CloudEvents type field; unknown types ignored for future compatibility)
+const chatEventTypeMessageSent = "vihi.chat.message.sent"
+
+// chatMessageEventData is the CloudEvent data payload for message-sent
+type chatMessageEventData struct {
+	MessageID      string `json:"message_id"`
+	ConversationID string `json:"conversation_id"`
+	SenderID       string `json:"sender_id"`
+	RecipientID    string `json:"recipient_id"`
+	Content        string `json:"content"`
+	Timestamp      int64  `json:"timestamp"`
+}
+
+func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, msg kafka.Message) error {
+	var ce cloudEventEnvelope
+	if err := json.Unmarshal(msg.Value, &ce); err != nil {
+		return err
+	}
+	if ce.Type != chatEventTypeMessageSent {
+		return nil
+	}
+	var event chatMessageEventData
+	if err := json.Unmarshal(ce.Data, &event); err != nil {
+		return err
+	}
+	recipientID, err := uuid.Parse(event.RecipientID)
+	if err != nil {
+		return err
+	}
+	senderID, err := uuid.Parse(event.SenderID)
+	if err != nil {
+		return err
+	}
+	data := map[string]string{
+		"message_id":      event.MessageID,
+		"conversation_id": event.ConversationID,
+		"type":            "message",
+	}
+	body := event.Content
+	if len(body) > 100 {
+		body = body[:100] + "..."
+	}
+	return c.notifService.CreateNotification(
+		ctx, recipientID, models.NotificationTypeMessage,
+		"New message", body,
+		data, senderID, uuid.Nil, "message", models.PriorityHigh,
+	)
+}

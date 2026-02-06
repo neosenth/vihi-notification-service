@@ -1,0 +1,231 @@
+package fcm
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"sync"
+	"time"
+
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
+	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/google"
+)
+
+const firebaseMessagingScope = "https://www.googleapis.com/auth/firebase.messaging"
+
+// Client handles Firebase Cloud Messaging HTTP v1 API with OAuth2 service account auth.
+// Never logs tokens or credential content.
+type Client struct {
+	httpClient  *http.Client
+	projectID   string
+	baseURL     string
+	tokenSource oauth2.TokenSource
+	tokenMu     sync.Mutex
+}
+
+// NewClient creates a new FCM client. Loads credentials from FCM_CREDENTIALS file path.
+// Do not pass credentials via env as string to avoid exposure in process listing.
+func NewClient(cfg *config.FCMConfig) (*Client, error) {
+	if !cfg.Enabled {
+		return nil, fmt.Errorf("FCM is not enabled")
+	}
+	if cfg.ProjectID == "" {
+		return nil, fmt.Errorf("FCM project ID is required")
+	}
+
+	c := &Client{
+		httpClient: &http.Client{
+			Timeout: 15 * time.Second,
+		},
+		projectID: cfg.ProjectID,
+		baseURL:   fmt.Sprintf("https://fcm.googleapis.com/v1/projects/%s/messages:send", cfg.ProjectID),
+	}
+
+	if cfg.Credentials != "" {
+		jsonBytes, err := os.ReadFile(cfg.Credentials)
+		if err != nil {
+			return nil, fmt.Errorf("FCM credentials file: %w", err)
+		}
+		creds, err := google.CredentialsFromJSON(context.Background(), jsonBytes, firebaseMessagingScope)
+		if err != nil {
+			return nil, fmt.Errorf("FCM credentials from JSON: %w", err)
+		}
+		c.tokenSource = creds.TokenSource
+	}
+
+	return c, nil
+}
+
+// getToken returns a valid OAuth2 access token, refreshing if necessary. Safe for concurrent use.
+func (c *Client) getToken(ctx context.Context) (string, error) {
+	if c.tokenSource == nil {
+		return "", fmt.Errorf("FCM credentials not configured (set FCM_CREDENTIALS to service account JSON path)")
+	}
+	c.tokenMu.Lock()
+	defer c.tokenMu.Unlock()
+	tok, err := c.tokenSource.Token()
+	if err != nil {
+		return "", fmt.Errorf("FCM token: %w", err)
+	}
+	return tok.AccessToken, nil
+}
+
+// Message represents an FCM message
+type Message struct {
+	Token        string            `json:"token,omitempty"`
+	Notification *Notification     `json:"notification,omitempty"`
+	Data         map[string]string `json:"data,omitempty"`
+	Android      *AndroidConfig    `json:"android,omitempty"`
+	APNS         *APNSConfig       `json:"apns,omitempty"`
+}
+
+// Notification represents notification payload
+type Notification struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+	Image string `json:"image,omitempty"`
+}
+
+// AndroidConfig for Android-specific settings
+type AndroidConfig struct {
+	Priority string            `json:"priority,omitempty"` // "normal" or "high"
+	Data     map[string]string `json:"data,omitempty"`
+}
+
+// APNSConfig for iOS-specific settings
+type APNSConfig struct {
+	Headers map[string]string `json:"headers,omitempty"`
+	Payload *APNSPayload      `json:"payload,omitempty"`
+}
+
+// APNSPayload for iOS notification
+type APNSPayload struct {
+	Aps *Aps `json:"aps,omitempty"`
+}
+
+// Aps for iOS notification settings
+type Aps struct {
+	Alert    *Alert `json:"alert,omitempty"`
+	Badge    int    `json:"badge,omitempty"`
+	Sound    string `json:"sound,omitempty"`
+	Priority int    `json:"priority,omitempty"` // 5 = low, 10 = high
+}
+
+// Alert for iOS
+type Alert struct {
+	Title string `json:"title,omitempty"`
+	Body  string `json:"body,omitempty"`
+}
+
+// SendRequest wraps the message
+type SendRequest struct {
+	Message *Message `json:"message"`
+}
+
+// SendResponse from FCM
+type SendResponse struct {
+	Name string `json:"name"`
+}
+
+// Send sends a push notification to a device
+func (c *Client) Send(ctx context.Context, token string, msg *Message) error {
+	accessToken, err := c.getToken(ctx)
+	if err != nil {
+		return err
+	}
+
+	msg.Token = token
+	reqBody := &SendRequest{Message: msg}
+
+	jsonData, err := json.Marshal(reqBody)
+	if err != nil {
+		return fmt.Errorf("failed to marshal request: %w", err)
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, "POST", c.baseURL, bytes.NewReader(jsonData))
+	if err != nil {
+		return fmt.Errorf("failed to create request: %w", err)
+	}
+
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Authorization", "Bearer "+accessToken)
+
+	resp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return fmt.Errorf("failed to send request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("FCM API error: %d - %s", resp.StatusCode, string(body))
+	}
+
+	var sendResp SendResponse
+	if err := json.NewDecoder(resp.Body).Decode(&sendResp); err != nil {
+		return fmt.Errorf("failed to decode response: %w", err)
+	}
+
+	return nil
+}
+
+// SendToMultiple sends to multiple devices. Continues on per-token errors; does not log token values.
+func (c *Client) SendToMultiple(ctx context.Context, tokens []string, msg *Message) error {
+	for _, token := range tokens {
+		if err := c.Send(ctx, token, msg); err != nil {
+			// Log without token value for security
+			_ = err
+			// Caller may log err; do not include token in any log
+		}
+	}
+	return nil
+}
+
+// BuildMessage creates a message with proper platform configs
+func BuildMessage(title, body string, data map[string]string, priority string) *Message {
+	msg := &Message{
+		Notification: &Notification{
+			Title: title,
+			Body:  body,
+		},
+		Data: data,
+	}
+
+	// Android config
+	androidPriority := "normal"
+	if priority == "high" {
+		androidPriority = "high"
+	}
+	msg.Android = &AndroidConfig{
+		Priority: androidPriority,
+		Data:     data,
+	}
+
+	// iOS config
+	apsPriority := 5 // low
+	if priority == "high" {
+		apsPriority = 10 // high
+	}
+	msg.APNS = &APNSConfig{
+		Headers: map[string]string{
+			"apns-priority": fmt.Sprintf("%d", apsPriority),
+		},
+		Payload: &APNSPayload{
+			Aps: &Aps{
+				Alert: &Alert{
+					Title: title,
+					Body:  body,
+				},
+				Sound:    "default",
+				Priority: apsPriority,
+			},
+		},
+	}
+
+	return msg
+}
