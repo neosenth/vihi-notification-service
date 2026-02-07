@@ -3,6 +3,7 @@ package consumer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"time"
 
@@ -101,6 +102,10 @@ func (c *EventConsumer) consumeTopic(ctx context.Context, reader *kafka.Reader, 
 		if err != nil {
 			if ctx.Err() != nil {
 				return
+			}
+			// Timeout with no message is normal for idle topics; don't log or back off
+			if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+				continue
 			}
 			log.Printf("Error fetching message from %s: %v", topic, err)
 			time.Sleep(time.Second)
