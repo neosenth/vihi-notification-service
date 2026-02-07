@@ -43,14 +43,20 @@ type DatabaseConfig struct {
 	ConnMaxLifetime time.Duration
 }
 
-// RedisConfig holds Redis settings
+// RedisConfig holds Redis settings (standalone or sentinel)
 type RedisConfig struct {
-	Host         string
-	Port         int
-	Password     string
-	DB           int
-	PoolSize     int
-	MinIdleConns int
+	Mode             string   // "standalone" or "sentinel"
+	Host             string
+	Port             int
+	addr             string   // REDIS_ADDR for standalone (host:port), used by Addr()
+	Password         string
+	SentinelPassword string
+	SentinelAddrs    []string
+	MasterName       string
+	KeyPrefix        string
+	DB               int
+	PoolSize         int
+	MinIdleConns     int
 }
 
 // KafkaConfig holds Kafka settings
@@ -100,14 +106,7 @@ func Load() (*Config, error) {
 			MaxIdleConns:    getEnvAsIntOrDefault("DB_MAX_IDLE_CONNS", 5),
 			ConnMaxLifetime: getEnvAsDurationOrDefault("DB_CONN_MAX_LIFETIME", 5*time.Minute),
 		},
-		Redis: RedisConfig{
-			Host:         getEnvOrDefault("REDIS_HOST", "localhost"),
-			Port:         getEnvAsIntOrDefault("REDIS_PORT", 6379),
-			Password:     getEnvOrDefault("REDIS_PASSWORD", ""),
-			DB:           getEnvAsIntOrDefault("REDIS_DB", 0),
-			PoolSize:     getEnvAsIntOrDefault("REDIS_POOL_SIZE", 10),
-			MinIdleConns: getEnvAsIntOrDefault("REDIS_MIN_IDLE_CONNS", 2),
-		},
+		Redis: loadRedisConfig(),
 		Kafka: KafkaConfig{
 			Brokers:       strings.Split(getEnvOrDefault("KAFKA_BROKERS", "localhost:9092"), ","),
 			ConsumerGroup: getEnvOrDefault("KAFKA_CONSUMER_GROUP", "notification-service"),
@@ -143,6 +142,9 @@ func (c *Config) Validate() error {
 	if c.FCM.Enabled && c.FCM.ProjectID == "" {
 		return fmt.Errorf("FCM project ID is required when FCM is enabled")
 	}
+	if c.Redis.Mode == "sentinel" && len(c.Redis.SentinelAddrs) == 0 {
+		return fmt.Errorf("REDIS_SENTINEL_ADDRS is required when REDIS_MODE=sentinel")
+	}
 	return nil
 }
 
@@ -154,9 +156,46 @@ func (c *DatabaseConfig) DSN() string {
 	)
 }
 
-// RedisAddr returns the Redis address
+// Addr returns the Redis address (host:port for standalone)
 func (c *RedisConfig) Addr() string {
+	if c.addr != "" {
+		return c.addr
+	}
 	return fmt.Sprintf("%s:%d", c.Host, c.Port)
+}
+
+// loadRedisConfig loads Redis config with support for standalone and sentinel
+func loadRedisConfig() RedisConfig {
+	mode := getEnvOrDefault("REDIS_MODE", "standalone")
+	addr := getEnvOrDefault("REDIS_ADDR", "")
+	host := getEnvOrDefault("REDIS_HOST", "localhost")
+	port := getEnvAsIntOrDefault("REDIS_PORT", 6379)
+	if addr == "" {
+		addr = fmt.Sprintf("%s:%d", host, port)
+	}
+	sentinelAddrsStr := getEnvOrDefault("REDIS_SENTINEL_ADDRS", "")
+	var sentinelAddrs []string
+	if sentinelAddrsStr != "" {
+		for _, a := range strings.Split(sentinelAddrsStr, ",") {
+			if t := strings.TrimSpace(a); t != "" {
+				sentinelAddrs = append(sentinelAddrs, t)
+			}
+		}
+	}
+	return RedisConfig{
+		Mode:             mode,
+		Host:             host,
+		Port:             port,
+		addr:             addr,
+		Password:         getEnvOrDefault("REDIS_PASSWORD", ""),
+		SentinelPassword: getEnvOrDefault("REDIS_SENTINEL_PASSWORD", ""),
+		SentinelAddrs:    sentinelAddrs,
+		MasterName:       getEnvOrDefault("REDIS_MASTER_NAME", "mymaster"),
+		KeyPrefix:        getEnvOrDefault("REDIS_KEY_PREFIX", "notification-service"),
+		DB:               getEnvAsIntOrDefault("REDIS_DB", 0),
+		PoolSize:         getEnvAsIntOrDefault("REDIS_POOL_SIZE", 10),
+		MinIdleConns:     getEnvAsIntOrDefault("REDIS_MIN_IDLE_CONNS", 2),
+	}
 }
 
 // Helper functions

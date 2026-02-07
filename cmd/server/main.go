@@ -199,6 +199,20 @@ func connectDB(cfg config.DatabaseConfig) (*sqlx.DB, error) {
 }
 
 func connectRedis(cfg config.RedisConfig) *redis.Client {
+	if cfg.Mode == "sentinel" {
+		opts := &redis.FailoverOptions{
+			MasterName:    cfg.MasterName,
+			SentinelAddrs: cfg.SentinelAddrs,
+			Password:      cfg.Password,
+			DB:            cfg.DB,
+			PoolSize:      cfg.PoolSize,
+			MinIdleConns:  cfg.MinIdleConns,
+		}
+		if cfg.SentinelPassword != "" {
+			opts.SentinelPassword = cfg.SentinelPassword
+		}
+		return redis.NewFailoverClient(opts)
+	}
 	return redis.NewClient(&redis.Options{
 		Addr:         cfg.Addr(),
 		Password:     cfg.Password,
