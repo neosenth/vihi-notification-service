@@ -40,15 +40,31 @@ func (c *EventConsumer) Start(ctx context.Context) error {
 		c.cfg.Topics.ChatEvents,
 	}
 
+	dialer := &kafka.Dialer{
+		ClientID:  "vihi-notification-service-consumer",
+		Timeout:   30 * time.Second,
+		KeepAlive: 10 * time.Second,
+		DualStack: true,
+	}
+
 	for _, topic := range topics {
 		reader := kafka.NewReader(kafka.ReaderConfig{
-			Brokers:        c.cfg.Brokers,
-			GroupID:        c.cfg.ConsumerGroup,
-			Topic:          topic,
-			MinBytes:       10e3,
-			MaxBytes:       10e6,
-			MaxWait:        1 * time.Second,
+			Brokers:     c.cfg.Brokers,
+			GroupID:     c.cfg.ConsumerGroup,
+			Topic:       topic,
+			Dialer:      dialer,
+			MinBytes:    1,
+			MaxBytes:    10e6,
+			MaxWait:     500 * time.Millisecond,
 			CommitInterval: 1 * time.Second,
+
+			ReadBatchTimeout:  10 * time.Second,
+			SessionTimeout:    30 * time.Second,
+			RebalanceTimeout:  30 * time.Second,
+			HeartbeatInterval: 3 * time.Second,
+
+			Logger:      nil,
+			ErrorLogger: log.New(log.Writer(), "[kafka-go-error] ", log.LstdFlags),
 		})
 		c.readers = append(c.readers, reader)
 
@@ -79,12 +95,15 @@ func (c *EventConsumer) consumeTopic(ctx context.Context, reader *kafka.Reader, 
 		default:
 		}
 
-		msg, err := reader.FetchMessage(ctx)
+		fetchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		msg, err := reader.FetchMessage(fetchCtx)
+		cancel()
 		if err != nil {
 			if ctx.Err() != nil {
 				return
 			}
 			log.Printf("Error fetching message from %s: %v", topic, err)
+			time.Sleep(time.Second)
 			continue
 		}
 
