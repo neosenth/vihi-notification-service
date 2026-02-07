@@ -42,14 +42,24 @@ CREATE TABLE notifications (
     PRIMARY KEY (id, created_at)
 );
 
--- Create hypertable partitioned by time
-SELECT create_hypertable('notifications', 'created_at');
+-- Create hypertable partitioned by time (if_not_exists avoids failure on re-run)
+SELECT create_hypertable('notifications', 'created_at', if_not_exists => TRUE);
 
--- Retention policy: 90 days
-SELECT add_retention_policy('notifications', INTERVAL '90 days');
+-- Retention policy: 90 days (optional; may require superuser or fail on some TimescaleDB versions)
+DO $$
+BEGIN
+  PERFORM add_retention_policy('notifications', INTERVAL '90 days', if_not_exists => TRUE);
+EXCEPTION WHEN OTHERS THEN
+  RAISE NOTICE 'add_retention_policy skipped: %', SQLERRM;
+END $$;
 
--- Compression policy: Compress chunks older than 7 days
-SELECT add_compression_policy('notifications', INTERVAL '7 days');
+-- Compression policy: compress chunks older than 7 days (optional; may fail if already exists or no permission)
+DO $$
+BEGIN
+  PERFORM add_compression_policy('notifications', INTERVAL '7 days');
+EXCEPTION WHEN OTHERS THEN
+  RAISE NOTICE 'add_compression_policy skipped: %', SQLERRM;
+END $$;
 
 -- Indexes
 CREATE INDEX idx_notifications_user_created ON notifications (user_id, created_at DESC);
