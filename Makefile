@@ -187,32 +187,56 @@ help: ## Show this help message
 tag: tag-patch ## Tag and push a new version (defaults to patch)
 
 tag-patch: ## Increment patch version (v1.0.0 -> v1.0.1)
-	@LATEST=$$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0"); \
+	@LATEST=$$(git describe --tags --abbrev=0 2>/dev/null); \
+	if [ -n "$$LATEST" ]; then \
+		COMMITS=$$(git rev-list $$LATEST..HEAD --count 2>/dev/null || echo "0"); \
+		if [ "$$COMMITS" -eq 0 ]; then \
+			echo "No new commits since $$LATEST; skipping tag."; \
+			exit 0; \
+		fi; \
+	fi; \
+	LATEST=$${LATEST:-v0.0.0}; \
 	MAJOR=$$(echo $$LATEST | sed 's/v//' | cut -d. -f1); \
 	MINOR=$$(echo $$LATEST | sed 's/v//' | cut -d. -f2); \
 	PATCH=$$(echo $$LATEST | sed 's/v//' | cut -d. -f3); \
 	NEW_PATCH=$$((PATCH + 1)); \
 	NEW_TAG="v$$MAJOR.$$MINOR.$$NEW_PATCH"; \
 	echo "📦 Bumping $$LATEST → $$NEW_TAG"; \
-	git tag -a $$NEW_TAG -m "Release $$NEW_TAG"; \
+	git tag -a $$NEW_TAG HEAD -m "Release $$NEW_TAG"; \
 	git push origin $$NEW_TAG
 
 tag-minor: ## Increment minor version (v1.0.3 -> v1.1.0)
-	@LATEST=$$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0"); \
+	@LATEST=$$(git describe --tags --abbrev=0 2>/dev/null); \
+	if [ -n "$$LATEST" ]; then \
+		COMMITS=$$(git rev-list $$LATEST..HEAD --count 2>/dev/null || echo "0"); \
+		if [ "$$COMMITS" -eq 0 ]; then \
+			echo "No new commits since $$LATEST; skipping tag."; \
+			exit 0; \
+		fi; \
+	fi; \
+	LATEST=$${LATEST:-v0.0.0}; \
 	MAJOR=$$(echo $$LATEST | sed 's/v//' | cut -d. -f1); \
 	MINOR=$$(echo $$LATEST | sed 's/v//' | cut -d. -f2); \
 	NEW_MINOR=$$((MINOR + 1)); \
 	NEW_TAG="v$$MAJOR.$$NEW_MINOR.0"; \
 	echo "📦 Bumping $$LATEST → $$NEW_TAG"; \
-	git tag -a $$NEW_TAG -m "Release $$NEW_TAG"; \
+	git tag -a $$NEW_TAG HEAD -m "Release $$NEW_TAG"; \
 	git push origin $$NEW_TAG
 
 tag-major: ## Increment major version (v1.2.3 -> v2.0.0)
-	@LATEST=$$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0"); \
+	@LATEST=$$(git describe --tags --abbrev=0 2>/dev/null); \
+	if [ -n "$$LATEST" ]; then \
+		COMMITS=$$(git rev-list $$LATEST..HEAD --count 2>/dev/null || echo "0"); \
+		if [ "$$COMMITS" -eq 0 ]; then \
+			echo "No new commits since $$LATEST; skipping tag."; \
+			exit 0; \
+		fi; \
+	fi; \
+	LATEST=$${LATEST:-v0.0.0}; \
 	MAJOR=$$(echo $$LATEST | sed 's/v//' | cut -d. -f1); \
 	NEW_MAJOR=$$((MAJOR + 1)); \
 	NEW_TAG="v$$NEW_MAJOR.0.0"; \
 	echo "📦 Bumping $$LATEST → $$NEW_TAG"; \
-	git tag -a $$NEW_TAG -m "Release $$NEW_TAG"; \
+	git tag -a $$NEW_TAG HEAD -m "Release $$NEW_TAG"; \
 	git push origin $$NEW_TAG
 
