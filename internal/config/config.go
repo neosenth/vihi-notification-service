@@ -100,7 +100,7 @@ func Load() (*Config, error) {
 			Port:            getEnvAsIntOrDefault("DB_PORT", 5432),
 			User:            getEnvOrDefault("DB_USER", "vihi"),
 			Password:        getEnvOrDefault("DB_PASSWORD", "vihi"),
-			Database:        getEnvOrDefault("DB_NAME", "vihi_notification"),
+			Database:        getEnvOrDefault("DB_NAME", "vihi_notification_db"),
 			SSLMode:         getEnvOrDefault("DB_SSLMODE", "disable"),
 			MaxOpenConns:    getEnvAsIntOrDefault("DB_MAX_OPEN_CONNS", 25),
 			MaxIdleConns:    getEnvAsIntOrDefault("DB_MAX_IDLE_CONNS", 5),
