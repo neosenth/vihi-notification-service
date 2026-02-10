@@ -7,6 +7,8 @@ import (
 	"log"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
@@ -18,6 +20,16 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+// pushJob is a unit of work for the push worker pool
+type pushJob struct {
+	userID    uuid.UUID
+	notifType string
+	title     string
+	body      string
+	data      map[string]string
+	priority  string
+}
+
 // NotificationService handles notification business logic
 type NotificationService struct {
 	notifRepo  *repository.NotificationRepository
@@ -26,9 +38,15 @@ type NotificationService struct {
 	fcmClient  *fcm.Client
 	redis      *redis.Client
 	cfg        *config.Config
+
+	pushJobs     chan pushJob
+	pushWg       sync.WaitGroup
+	shutdownOnce sync.Once
+	pushClosed   atomic.Bool
 }
 
-// NewNotificationService creates a new notification service
+// NewNotificationService creates a new notification service and starts the push worker pool.
+// Call Shutdown() before process exit to drain the queue and stop workers.
 func NewNotificationService(
 	notifRepo *repository.NotificationRepository,
 	deviceRepo *repository.DeviceRepository,
@@ -37,14 +55,50 @@ func NewNotificationService(
 	redis *redis.Client,
 	cfg *config.Config,
 ) *NotificationService {
-	return &NotificationService{
+	n := cfg.Service.PushWorkerCount
+	if n < 1 {
+		n = 1
+	}
+	queueSize := cfg.Service.PushQueueSize
+	if queueSize < 1 {
+		queueSize = 256
+	}
+	s := &NotificationService{
 		notifRepo:  notifRepo,
 		deviceRepo: deviceRepo,
 		prefsRepo:  prefsRepo,
 		fcmClient:  fcmClient,
 		redis:      redis,
 		cfg:        cfg,
+		pushJobs:   make(chan pushJob, queueSize),
 	}
+	for i := 0; i < n; i++ {
+		s.pushWg.Add(1)
+		go s.pushWorker(i + 1)
+	}
+	log.Printf("[push] started %d push workers, queue size %d", n, queueSize)
+	return s
+}
+
+// pushWorker runs in a loop until the push job channel is closed
+func (s *NotificationService) pushWorker(id int) {
+	defer s.pushWg.Done()
+	for job := range s.pushJobs {
+		s.sendPushNotification(context.Background(), job.userID, job.notifType, job.title, job.body, job.data, job.priority)
+	}
+	log.Printf("[push] worker %d stopped", id)
+}
+
+// Shutdown closes the push job queue and waits for all workers to finish current jobs.
+// Safe to call multiple times; only the first call has effect.
+// After Shutdown, enqueueing push jobs is a no-op (push is skipped).
+func (s *NotificationService) Shutdown() {
+	s.shutdownOnce.Do(func() {
+		s.pushClosed.Store(true)
+		close(s.pushJobs)
+		s.pushWg.Wait()
+		log.Printf("[push] all workers stopped")
+	})
 }
 
 // CreateNotification creates and sends a notification
@@ -61,11 +115,12 @@ func (s *NotificationService) CreateNotification(
 	// Check user preferences
 	shouldSend, err := s.prefsRepo.ShouldSendNotification(ctx, userID, notifType)
 	if err != nil {
+		log.Printf("[notif] preferences check failed user=%s type=%s: %v", userID, notifType, err)
 		return errutil.WrapError(err, "failed to check preferences")
 	}
 
 	if !shouldSend {
-		log.Printf("User %s has disabled %s notifications", userID, notifType)
+		log.Printf("[notif] skipping: user %s has disabled %s notifications", userID, notifType)
 		return nil // Not an error, just skip
 	}
 
@@ -93,14 +148,34 @@ func (s *NotificationService) CreateNotification(
 
 	// Store in database
 	if err := s.notifRepo.CreateNotification(ctx, notif); err != nil {
+		log.Printf("[notif] failed to create notification record user=%s type=%s: %v", userID, notifType, err)
 		return errutil.WrapError(err, "failed to create notification")
 	}
+	log.Printf("[notif] notification record created user=%s type=%s id=%s", userID, notifType, notif.ID)
 
-	// Send push notification if FCM is enabled (async; respects quiet hours and presence)
-	if s.fcmClient != nil {
-		go s.sendPushNotification(ctx, userID, notifType, title, body, data, priority)
+	// Send push notification if FCM is enabled (enqueue for worker pool)
+	if s.fcmClient == nil {
+		log.Printf("[notif] FCM client not configured; skipping push for user=%s type=%s", userID, notifType)
+		return nil
 	}
-
+	if s.pushClosed.Load() {
+		log.Printf("[notif] push workers shutting down; skipping push for user=%s type=%s", userID, notifType)
+		return nil
+	}
+	// Copy data map for use in worker (map is read by goroutine after we return)
+	dataCopy := make(map[string]string, len(data))
+	for k, v := range data {
+		dataCopy[k] = v
+	}
+	job := pushJob{userID: userID, notifType: notifType, title: title, body: body, data: dataCopy, priority: priority}
+	select {
+	case s.pushJobs <- job:
+		// enqueued
+	default:
+		// Queue full; send synchronously so we don't drop
+		log.Printf("[notif] push queue full; sending synchronously user=%s type=%s", userID, notifType)
+		s.sendPushNotification(context.Background(), userID, notifType, title, body, dataCopy, priority)
+	}
 	return nil
 }
 
@@ -146,19 +221,23 @@ func (s *NotificationService) sendPushNotification(
 	data map[string]string,
 	priority string,
 ) {
+	log.Printf("[push] starting send user=%s type=%s", userID, notifType)
 	prefs, err := s.prefsRepo.GetPreferences(ctx, userID)
 	if err != nil {
+		log.Printf("[push] failed to get preferences user=%s: %v", userID, err)
 		return
 	}
 	if inQuietHours(prefs) {
+		log.Printf("[push] skipping: user %s in quiet hours", userID)
 		return
 	}
 	devices, err := s.deviceRepo.GetUserDevices(ctx, userID)
 	if err != nil {
-		log.Printf("Failed to get devices for user %s: %v", userID, err)
+		log.Printf("[push] failed to get devices user=%s: %v", userID, err)
 		return
 	}
 	if len(devices) == 0 {
+		log.Printf("[push] no devices for user=%s type=%s (push not sent)", userID, notifType)
 		return
 	}
 	var msg *fcm.Message
@@ -173,9 +252,12 @@ func (s *NotificationService) sendPushNotification(
 	for i, d := range devices {
 		tokens[i] = d.FCMToken
 	}
+	log.Printf("[push] sending to %d device(s) user=%s type=%s", len(tokens), userID, notifType)
 	if err := s.fcmClient.SendToMultiple(ctx, tokens, msg); err != nil {
-		log.Printf("Failed to send push notification: %v", err)
+		log.Printf("[push] SendToMultiple failed user=%s: %v", userID, err)
+		return
 	}
+	log.Printf("[push] sent successfully user=%s type=%s devices=%d", userID, notifType, len(tokens))
 }
 
 // GetNotifications retrieves notifications for a user

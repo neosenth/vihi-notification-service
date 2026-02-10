@@ -28,6 +28,10 @@ type ServiceConfig struct {
 	PublicEndpoints   map[string]bool // No auth required (e.g. health is HTTP, not Connect)
 	InternalEndpoints map[string]bool // Service-to-service only RPCs
 	EnableReflection  bool
+	// PushWorkerCount is the number of goroutines that send FCM push notifications (default 10)
+	PushWorkerCount int
+	// PushQueueSize is the buffer size of the push job queue (default 256)
+	PushQueueSize int
 }
 
 // DatabaseConfig holds PostgreSQL/TimescaleDB settings
@@ -94,6 +98,8 @@ func Load() (*Config, error) {
 			PublicEndpoints:   make(map[string]bool), // No public Connect RPCs; /health, /ready are HTTP
 			InternalEndpoints: make(map[string]bool),
 			EnableReflection:  getEnvAsBoolOrDefault("SERVICE_ENABLE_REFLECTION", true),
+			PushWorkerCount:   getEnvAsIntOrDefault("PUSH_WORKER_COUNT", 10),
+			PushQueueSize:     getEnvAsIntOrDefault("PUSH_QUEUE_SIZE", 256),
 		},
 		Database: DatabaseConfig{
 			Host:            getEnvOrDefault("DB_HOST", "localhost"),
@@ -152,6 +158,12 @@ func (c *Config) Validate() error {
 		if strings.TrimSpace(b) == "" {
 			return fmt.Errorf("KAFKA_BROKERS contains empty broker at index %d", i)
 		}
+	}
+	if c.Service.PushWorkerCount < 1 || c.Service.PushWorkerCount > 100 {
+		return fmt.Errorf("PUSH_WORKER_COUNT must be between 1 and 100, got %d", c.Service.PushWorkerCount)
+	}
+	if c.Service.PushQueueSize < 1 || c.Service.PushQueueSize > 10000 {
+		return fmt.Errorf("PUSH_QUEUE_SIZE must be between 1 and 10000, got %d", c.Service.PushQueueSize)
 	}
 	return nil
 }

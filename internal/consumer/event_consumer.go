@@ -402,23 +402,30 @@ type chatMessageEventData struct {
 func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, msg kafka.Message) error {
 	var ce cloudEventEnvelope
 	if err := json.Unmarshal(msg.Value, &ce); err != nil {
+		log.Printf("[chat] failed to unmarshal CloudEvent: %v", err)
 		return err
 	}
 	if ce.Type != chatEventTypeMessageSent {
+		log.Printf("[chat] ignoring event type %q (expected %s)", ce.Type, chatEventTypeMessageSent)
 		return nil
 	}
 	var event chatMessageEventData
 	if err := json.Unmarshal(ce.Data, &event); err != nil {
+		log.Printf("[chat] failed to unmarshal event data (id=%s): %v", ce.ID, err)
 		return err
 	}
 	recipientID, err := uuid.Parse(event.RecipientID)
 	if err != nil {
+		log.Printf("[chat] invalid recipient_id %q (event id=%s): %v", event.RecipientID, ce.ID, err)
 		return err
 	}
 	senderID, err := uuid.Parse(event.SenderID)
 	if err != nil {
+		log.Printf("[chat] invalid sender_id %q (event id=%s): %v", event.SenderID, ce.ID, err)
 		return err
 	}
+	log.Printf("[chat] processing message_sent event_id=%s recipient=%s sender=%s conversation=%s",
+		ce.ID, recipientID, senderID, event.ConversationID)
 	data := map[string]string{
 		"message_id":      event.MessageID,
 		"conversation_id": event.ConversationID,
@@ -429,9 +436,15 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, msg kafka.Me
 	if len(body) > 100 {
 		body = body[:100] + "..."
 	}
-	return c.notifService.CreateNotification(
+	err = c.notifService.CreateNotification(
 		ctx, recipientID, models.NotificationTypeMessage,
 		"New message", body,
 		data, senderID, uuid.Nil, "message", models.PriorityHigh,
 	)
+	if err != nil {
+		log.Printf("[chat] CreateNotification failed event_id=%s recipient=%s: %v", ce.ID, recipientID, err)
+		return err
+	}
+	log.Printf("[chat] notification created for event_id=%s recipient=%s", ce.ID, recipientID)
+	return nil
 }

@@ -177,6 +177,7 @@ func main() {
 		log.Printf("Server forced to shutdown: %v", err)
 	}
 
+	notifService.Shutdown()
 	log.Println("Server stopped")
 }
 

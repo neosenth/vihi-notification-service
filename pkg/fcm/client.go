@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"sync"
@@ -196,11 +197,18 @@ func (c *Client) Send(ctx context.Context, token string, msg *Message) error {
 
 // SendToMultiple sends to multiple devices. Continues on per-token errors; does not log token values.
 func (c *Client) SendToMultiple(ctx context.Context, tokens []string, msg *Message) error {
-	for _, token := range tokens {
+	var failed int
+	for i, token := range tokens {
 		if err := c.Send(ctx, token, msg); err != nil {
+			failed++
 			// Log without token value for security
-			_ = err
-			// Caller may log err; do not include token in any log
+			log.Printf("[fcm] send failed device_index=%d of %d: %v", i+1, len(tokens), err)
+		}
+	}
+	if failed > 0 {
+		log.Printf("[fcm] sent to %d/%d devices, %d failed", len(tokens)-failed, len(tokens), failed)
+		if failed == len(tokens) {
+			return fmt.Errorf("all %d FCM sends failed", len(tokens))
 		}
 	}
 	return nil
