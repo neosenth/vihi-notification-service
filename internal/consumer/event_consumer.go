@@ -41,6 +41,7 @@ func (c *EventConsumer) Start(ctx context.Context) error {
 		c.cfg.Topics.ChatEvents,
 	}
 
+	// Dialer aligned with media-service: Cilium/K8s-friendly timeouts and DualStack
 	dialer := &kafka.Dialer{
 		ClientID:  "vihi-notification-service-consumer",
 		Timeout:   30 * time.Second,
@@ -53,13 +54,16 @@ func (c *EventConsumer) Start(ctx context.Context) error {
 			Brokers:     c.cfg.Brokers,
 			GroupID:     c.cfg.ConsumerGroup,
 			Topic:       topic,
+			StartOffset: kafka.LastOffset,
 			Dialer:      dialer,
-			MinBytes:    1,
-			MaxBytes:    10e6,
-			MaxWait:     500 * time.Millisecond,
-			CommitInterval: 1 * time.Second,
 
-			ReadBatchTimeout:  10 * time.Second,
+			MinBytes: 1,
+			MaxBytes: 10e6,
+			// MaxWait below Cilium/L4 idle timeout to avoid "Request Timed Out" noise
+			MaxWait:         500 * time.Millisecond,
+			ReadBatchTimeout: 10 * time.Second,
+			CommitInterval:  1 * time.Second,
+
 			SessionTimeout:    30 * time.Second,
 			RebalanceTimeout:  30 * time.Second,
 			HeartbeatInterval: 3 * time.Second,

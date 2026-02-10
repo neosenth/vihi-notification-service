@@ -108,7 +108,7 @@ func Load() (*Config, error) {
 		},
 		Redis: loadRedisConfig(),
 		Kafka: KafkaConfig{
-			Brokers:       strings.Split(getEnvOrDefault("KAFKA_BROKERS", "localhost:9092"), ","),
+			Brokers:       getEnvAsSlice("KAFKA_BROKERS", []string{"localhost:9092"}, ","),
 			ConsumerGroup: getEnvOrDefault("KAFKA_CONSUMER_GROUP", "notification-service"),
 			Topics: KafkaTopics{
 				InteractionEvents: getEnvOrDefault("KAFKA_TOPIC_INTERACTION_EVENTS", "vihi.interaction.engagement.events.v1"),
@@ -144,6 +144,14 @@ func (c *Config) Validate() error {
 	}
 	if c.Redis.Mode == "sentinel" && len(c.Redis.SentinelAddrs) == 0 {
 		return fmt.Errorf("REDIS_SENTINEL_ADDRS is required when REDIS_MODE=sentinel")
+	}
+	if len(c.Kafka.Brokers) == 0 {
+		return fmt.Errorf("KAFKA_BROKERS is required")
+	}
+	for i, b := range c.Kafka.Brokers {
+		if strings.TrimSpace(b) == "" {
+			return fmt.Errorf("KAFKA_BROKERS contains empty broker at index %d", i)
+		}
 	}
 	return nil
 }
@@ -232,4 +240,22 @@ func getEnvAsDurationOrDefault(key string, defaultValue time.Duration) time.Dura
 		}
 	}
 	return defaultValue
+}
+
+// getEnvAsSlice returns a slice from env split by sep; trims and drops empty entries. Uses default when env is empty.
+func getEnvAsSlice(key string, defaultSlice []string, sep string) []string {
+	value := os.Getenv(key)
+	if value == "" {
+		return defaultSlice
+	}
+	var out []string
+	for _, s := range strings.Split(value, sep) {
+		if t := strings.TrimSpace(s); t != "" {
+			out = append(out, t)
+		}
+	}
+	if len(out) == 0 {
+		return defaultSlice
+	}
+	return out
 }
