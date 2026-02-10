@@ -9,6 +9,7 @@ import (
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
+	"github.com/lib/pq"
 )
 
 // PreferencesRepository handles notification preferences
@@ -33,23 +34,31 @@ func (r *PreferencesRepository) GetPreferences(ctx context.Context, userID uuid.
 	err := r.db.GetContext(ctx, &prefs, query, userID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			// Return default preferences
-			return &models.NotificationPreferences{
-				UserID:       userID,
-				Likes:        true,
-				Comments:     true,
-				Follows:      true,
-				Mentions:     true,
-				Replies:      true,
-				Messages:     true,
-				VideoUpdates: true,
-				Marketing:    false,
-				UpdatedAt:    time.Now(),
-			}, nil
+			return r.defaultPreferences(userID), nil
+		}
+		// If notification_preferences table does not exist (migration not fully applied), return defaults so FCM still works
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "42P01" {
+			return r.defaultPreferences(userID), nil
 		}
 		return nil, err
 	}
 	return &prefs, nil
+}
+
+func (r *PreferencesRepository) defaultPreferences(userID uuid.UUID) *models.NotificationPreferences {
+	return &models.NotificationPreferences{
+		UserID:       userID,
+		Likes:        true,
+		Comments:     true,
+		Follows:      true,
+		Mentions:     true,
+		Replies:      true,
+		Messages:     true,
+		VideoUpdates: true,
+		Marketing:    false,
+		UpdatedAt:    time.Now(),
+	}
 }
 
 // UpdatePreferences updates user preferences

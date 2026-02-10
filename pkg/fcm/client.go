@@ -18,6 +18,22 @@ import (
 
 const firebaseMessagingScope = "https://www.googleapis.com/auth/firebase.messaging"
 
+// minimal struct to validate Google service account JSON shape (do not log or expose fields)
+type serviceAccountShape struct {
+	Type string `json:"type"`
+}
+
+func validateServiceAccountJSON(jsonBytes []byte) error {
+	var shape serviceAccountShape
+	if err := json.Unmarshal(jsonBytes, &shape); err != nil {
+		return fmt.Errorf("FCM credentials: invalid JSON: %w", err)
+	}
+	if shape.Type != "service_account" {
+		return fmt.Errorf("FCM credentials: expected Google service account JSON with \"type\": \"service_account\"; got type %q (ensure secret fcm.credentials_json is the full JSON from Firebase/Google Cloud Console)", shape.Type)
+	}
+	return nil
+}
+
 // Client handles Firebase Cloud Messaging HTTP v1 API with OAuth2 service account auth.
 // Never logs tokens or credential content.
 type Client struct {
@@ -51,9 +67,12 @@ func NewClient(cfg *config.FCMConfig) (*Client, error) {
 		if err != nil {
 			return nil, fmt.Errorf("FCM credentials file: %w", err)
 		}
+		if err := validateServiceAccountJSON(jsonBytes); err != nil {
+			return nil, err
+		}
 		creds, err := google.CredentialsFromJSON(context.Background(), jsonBytes, firebaseMessagingScope)
 		if err != nil {
-			return nil, fmt.Errorf("FCM credentials from JSON: %w", err)
+			return nil, fmt.Errorf("FCM credentials from JSON: %w (ensure secret fcm.credentials_json is the full Google service account JSON with \"type\": \"service_account\")", err)
 		}
 		c.tokenSource = creds.TokenSource
 	}
