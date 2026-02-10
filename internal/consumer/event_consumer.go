@@ -418,7 +418,8 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, msg kafka.Me
 	data := map[string]string{
 		"message_id":      event.MessageID,
 		"conversation_id": event.ConversationID,
-		"type":            "message",
+		"type":            "chat",
+		"userId":          event.SenderID,
 	}
 	body := event.Content
 	if len(body) > 100 {

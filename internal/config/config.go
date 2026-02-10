@@ -45,18 +45,18 @@ type DatabaseConfig struct {
 
 // RedisConfig holds Redis settings (standalone or sentinel)
 type RedisConfig struct {
-	Mode             string   // "standalone" or "sentinel"
-	Host             string
-	Port             int
-	addr             string   // REDIS_ADDR for standalone (host:port), used by Addr()
-	Password         string
-	SentinelPassword string
-	SentinelAddrs    []string
-	MasterName       string
+	Mode                   string   // "standalone" or "sentinel"
+	Host                   string
+	Port                   int
+	addr                   string   // REDIS_ADDR for standalone (host:port), used by Addr()
+	Password               string
+	SentinelPassword       string
+	SentinelAddrs          []string
+	MasterName             string
 	KeyPrefix        string
 	DB               int
-	PoolSize         int
-	MinIdleConns     int
+	PoolSize               int
+	MinIdleConns           int
 }
 
 // KafkaConfig holds Kafka settings
@@ -191,8 +191,8 @@ func loadRedisConfig() RedisConfig {
 		SentinelPassword: getEnvOrDefault("REDIS_SENTINEL_PASSWORD", ""),
 		SentinelAddrs:    sentinelAddrs,
 		MasterName:       getEnvOrDefault("REDIS_MASTER_NAME", "mymaster"),
-		KeyPrefix:        getEnvOrDefault("REDIS_KEY_PREFIX", "notification-service"),
-		DB:               getEnvAsIntOrDefault("REDIS_DB", 0),
+		KeyPrefix: getEnvOrDefault("REDIS_KEY_PREFIX", "notification-service"),
+		DB:        getEnvAsIntOrDefault("REDIS_DB", 0),
 		PoolSize:         getEnvAsIntOrDefault("REDIS_POOL_SIZE", 10),
 		MinIdleConns:     getEnvAsIntOrDefault("REDIS_MIN_IDLE_CONNS", 2),
 	}

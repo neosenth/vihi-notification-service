@@ -78,6 +78,10 @@ Uses **TimescaleDB** (PostgreSQL extension) for:
 4. Set `FCM_PROJECT_ID` to your project ID
 5. Enable FCM: `FCM_ENABLED=true`
 
+## Chat notifications
+
+Chat message push notifications are only created when the recipient is **offline**. **vihi-chat-service** checks presence (Redis) before publishing to Kafka; this service only receives events for offline recipients and sends one FCM per event. Chat notifications use a collapse key per (recipient, sender) so the device replaces previous chat notifications from the same sender.
+
 ## Kafka Topics Consumed
 
 The service consumes from versioned topics (format `vihi.<domain>.<stream>.v1`):

@@ -18,9 +18,6 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-const presenceKeyPrefix = "presence:user:"
-const presenceTTL = 5 * time.Minute
-
 // NotificationService handles notification business logic
 type NotificationService struct {
 	notifRepo  *repository.NotificationRepository
@@ -140,7 +137,7 @@ func parseTimeOfDay(s string) (hour, min int) {
 	return h, m
 }
 
-// sendPushNotification sends push notification to user's devices (respects quiet hours and presence for chat)
+// sendPushNotification sends push notification to user's devices (respects quiet hours)
 func (s *NotificationService) sendPushNotification(
 	ctx context.Context,
 	userID uuid.UUID,
@@ -156,12 +153,6 @@ func (s *NotificationService) sendPushNotification(
 	if inQuietHours(prefs) {
 		return
 	}
-	if notifType == models.NotificationTypeMessage && s.redis != nil {
-		key := presenceKeyPrefix + userID.String()
-		if s.redis.Get(ctx, key).Err() == nil {
-			return
-		}
-	}
 	devices, err := s.deviceRepo.GetUserDevices(ctx, userID)
 	if err != nil {
 		log.Printf("Failed to get devices for user %s: %v", userID, err)
@@ -170,7 +161,14 @@ func (s *NotificationService) sendPushNotification(
 	if len(devices) == 0 {
 		return
 	}
-	msg := fcm.BuildMessage(title, body, data, priority)
+	var msg *fcm.Message
+	if notifType == models.NotificationTypeMessage {
+		senderID := data["userId"]
+		collapseKey := "chat:" + userID.String() + ":" + senderID
+		msg = fcm.BuildMessageWithCollapseKey(title, body, data, priority, collapseKey)
+	} else {
+		msg = fcm.BuildMessage(title, body, data, priority)
+	}
 	tokens := make([]string, len(devices))
 	for i, d := range devices {
 		tokens[i] = d.FCMToken

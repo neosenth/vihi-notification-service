@@ -93,8 +93,9 @@ type Notification struct {
 
 // AndroidConfig for Android-specific settings
 type AndroidConfig struct {
-	Priority string            `json:"priority,omitempty"` // "normal" or "high"
-	Data     map[string]string `json:"data,omitempty"`
+	Priority   string            `json:"priority,omitempty"`   // "normal" or "high"
+	CollapseKey string           `json:"collapseKey,omitempty"` // same key replaces previous notification
+	Data       map[string]string `json:"data,omitempty"`
 }
 
 // APNSConfig for iOS-specific settings
@@ -186,8 +187,15 @@ func (c *Client) SendToMultiple(ctx context.Context, tokens []string, msg *Messa
 	return nil
 }
 
-// BuildMessage creates a message with proper platform configs
+// BuildMessage creates a message with proper platform configs.
+// Use BuildMessageWithCollapseKey to set a collapse key (e.g. for chat so the same sender replaces previous).
 func BuildMessage(title, body string, data map[string]string, priority string) *Message {
+	return BuildMessageWithCollapseKey(title, body, data, priority, "")
+}
+
+// BuildMessageWithCollapseKey creates a message and sets collapseKey on Android and apns-collapse-id on iOS.
+// When non-empty, the device replaces the previous notification with the same collapse key (e.g. chat:recipientID:senderID).
+func BuildMessageWithCollapseKey(title, body string, data map[string]string, priority, collapseKey string) *Message {
 	msg := &Message{
 		Notification: &Notification{
 			Title: title,
@@ -196,25 +204,31 @@ func BuildMessage(title, body string, data map[string]string, priority string) *
 		Data: data,
 	}
 
-	// Android config
 	androidPriority := "normal"
 	if priority == "high" {
 		androidPriority = "high"
 	}
-	msg.Android = &AndroidConfig{
+	android := &AndroidConfig{
 		Priority: androidPriority,
 		Data:     data,
 	}
+	if collapseKey != "" {
+		android.CollapseKey = collapseKey
+	}
+	msg.Android = android
 
-	// iOS config
-	apsPriority := 5 // low
+	apsPriority := 5
 	if priority == "high" {
-		apsPriority = 10 // high
+		apsPriority = 10
+	}
+	headers := map[string]string{
+		"apns-priority": fmt.Sprintf("%d", apsPriority),
+	}
+	if collapseKey != "" {
+		headers["apns-collapse-id"] = collapseKey
 	}
 	msg.APNS = &APNSConfig{
-		Headers: map[string]string{
-			"apns-priority": fmt.Sprintf("%d", apsPriority),
-		},
+		Headers: headers,
 		Payload: &APNSPayload{
 			Aps: &Aps{
 				Alert: &Alert{
