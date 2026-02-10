@@ -73,12 +73,11 @@ Uses **TimescaleDB** (PostgreSQL extension) for:
 ## FCM Setup
 
 1. Create a Firebase project
-2. Download the **full** service account JSON (Firebase Console → Project settings → Service accounts → Generate new private key). The file must contain `"type": "service_account"`.
-3. Set `FCM_CREDENTIALS` to the JSON file path
-4. Set `FCM_PROJECT_ID` to your project ID
-5. Enable FCM: `FCM_ENABLED=true`
+2. Download the **full** service account JSON (Firebase Console → Project settings → Service accounts → Generate new private key). The file must contain `"type": "service_account"` and `"project_id": "your-project-id"`.
+3. Set `FCM_CREDENTIALS` to the JSON file path (project ID is read from the JSON; no separate env var).
+4. Enable FCM: `FCM_ENABLED=true`
 
-**Kubernetes / External Secrets:** The secret key `fcm.credentials_json` must be the **raw** full Google service account JSON (not base64, not a partial object). It is mounted at the path set in `FCM_CREDENTIALS` (e.g. `/etc/notification-service/fcm-credentials.json`). If the service logs "expected Google service account JSON with \"type\": \"service_account\"", the secret value is wrong or incomplete—re-sync from the downloaded JSON file.
+**Kubernetes / External Secrets:** The secret key `fcm.credentials_json` must be the **raw** full Google service account JSON (not base64, not a partial object). It is mounted at the path set in `FCM_CREDENTIALS` (e.g. `/etc/notification-service/fcm-credentials.json`). Project ID is read from the JSON; do not set `FCM_PROJECT_ID`. If the service logs "expected Google service account JSON with \"type\": \"service_account\"", the secret value is wrong or incomplete—re-sync from the downloaded JSON file.
 
 ## Chat notifications
 

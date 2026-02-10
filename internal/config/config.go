@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strconv"
@@ -124,10 +125,18 @@ func Load() (*Config, error) {
 			},
 		},
 		FCM: FCMConfig{
-			ProjectID:   getEnvOrDefault("FCM_PROJECT_ID", ""),
 			Credentials: getEnvOrDefault("FCM_CREDENTIALS", ""),
 			Enabled:     getEnvAsBoolOrDefault("FCM_ENABLED", false),
 		},
+	}
+
+	// Project ID is always read from the credentials JSON file (no FCM_PROJECT_ID env)
+	if cfg.FCM.Credentials != "" {
+		projectID, err := readProjectIDFromCredentialsFile(cfg.FCM.Credentials)
+		if err != nil {
+			return nil, fmt.Errorf("FCM: reading project_id from credentials file: %w", err)
+		}
+		cfg.FCM.ProjectID = projectID
 	}
 
 	if err := cfg.Validate(); err != nil {
@@ -270,4 +279,25 @@ func getEnvAsSlice(key string, defaultSlice []string, sep string) []string {
 		return defaultSlice
 	}
 	return out
+}
+
+// fcmCredentialsShape is used only to read project_id from the service account JSON (do not log).
+type fcmCredentialsShape struct {
+	ProjectID string `json:"project_id"`
+}
+
+// readProjectIDFromCredentialsFile reads the Google service account JSON file and returns project_id.
+func readProjectIDFromCredentialsFile(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	var shape fcmCredentialsShape
+	if err := json.Unmarshal(data, &shape); err != nil {
+		return "", fmt.Errorf("invalid JSON: %w", err)
+	}
+	if shape.ProjectID == "" {
+		return "", fmt.Errorf("missing project_id in credentials file")
+	}
+	return shape.ProjectID, nil
 }
