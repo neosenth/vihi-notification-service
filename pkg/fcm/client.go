@@ -117,9 +117,9 @@ type Notification struct {
 
 // AndroidConfig for Android-specific settings
 type AndroidConfig struct {
-	Priority   string            `json:"priority,omitempty"`   // "normal" or "high"
-	CollapseKey string           `json:"collapseKey,omitempty"` // same key replaces previous notification
-	Data       map[string]string `json:"data,omitempty"`
+	Priority    string            `json:"priority,omitempty"`    // "normal" or "high"
+	CollapseKey string            `json:"collapseKey,omitempty"` // same key replaces previous notification
+	Data        map[string]string `json:"data,omitempty"`
 }
 
 // APNSConfig for iOS-specific settings

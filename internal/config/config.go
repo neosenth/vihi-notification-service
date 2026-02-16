@@ -50,18 +50,18 @@ type DatabaseConfig struct {
 
 // RedisConfig holds Redis settings (standalone or sentinel)
 type RedisConfig struct {
-	Mode                   string   // "standalone" or "sentinel"
-	Host                   string
-	Port                   int
-	addr                   string   // REDIS_ADDR for standalone (host:port), used by Addr()
-	Password               string
-	SentinelPassword       string
-	SentinelAddrs          []string
-	MasterName             string
+	Mode             string // "standalone" or "sentinel"
+	Host             string
+	Port             int
+	addr             string // REDIS_ADDR for standalone (host:port), used by Addr()
+	Password         string
+	SentinelPassword string
+	SentinelAddrs    []string
+	MasterName       string
 	KeyPrefix        string
 	DB               int
-	PoolSize               int
-	MinIdleConns           int
+	PoolSize         int
+	MinIdleConns     int
 }
 
 // KafkaConfig holds Kafka settings
@@ -74,9 +74,9 @@ type KafkaConfig struct {
 // KafkaTopics defines the topics to consume
 type KafkaTopics struct {
 	InteractionEvents string // Like/comment/share (CloudEvents)
-	UserEvents       string // User events: follow, etc.
-	VideoEvents      string // Video lifecycle: processed, etc.
-	ChatEvents       string // Chat events: message, reactions, etc.
+	UserEvents        string // User events: follow, etc.
+	VideoEvents       string // Video lifecycle: processed, etc.
+	ChatEvents        string // Chat events: message, reactions, etc.
 }
 
 // FCMConfig holds Firebase Cloud Messaging settings
@@ -119,9 +119,9 @@ func Load() (*Config, error) {
 			ConsumerGroup: getEnvOrDefault("KAFKA_CONSUMER_GROUP", "notification-service"),
 			Topics: KafkaTopics{
 				InteractionEvents: getEnvOrDefault("KAFKA_TOPIC_INTERACTION_EVENTS", "vihi.interaction.engagement.events.v1"),
-				UserEvents:       getEnvOrDefault("KAFKA_TOPIC_USER_EVENTS", "vihi.user.events.v1"),
-				VideoEvents:      getEnvOrDefault("KAFKA_TOPIC_VIDEO_EVENTS", "vihi.video.processing.events.v1"),
-				ChatEvents:       getEnvOrDefault("KAFKA_TOPIC_CHAT_EVENTS", "vihi.chat.events.v1"),
+				UserEvents:        getEnvOrDefault("KAFKA_TOPIC_USER_EVENTS", "vihi.user.events.v1"),
+				VideoEvents:       getEnvOrDefault("KAFKA_TOPIC_VIDEO_EVENTS", "vihi.video.processing.events.v1"),
+				ChatEvents:        getEnvOrDefault("KAFKA_TOPIC_CHAT_EVENTS", "vihi.chat.events.v1"),
 			},
 		},
 		FCM: FCMConfig{
@@ -220,8 +220,8 @@ func loadRedisConfig() RedisConfig {
 		SentinelPassword: getEnvOrDefault("REDIS_SENTINEL_PASSWORD", ""),
 		SentinelAddrs:    sentinelAddrs,
 		MasterName:       getEnvOrDefault("REDIS_MASTER_NAME", "mymaster"),
-		KeyPrefix: getEnvOrDefault("REDIS_KEY_PREFIX", "notification-service"),
-		DB:        getEnvAsIntOrDefault("REDIS_DB", 0),
+		KeyPrefix:        getEnvOrDefault("REDIS_KEY_PREFIX", "notification-service"),
+		DB:               getEnvAsIntOrDefault("REDIS_DB", 0),
 		PoolSize:         getEnvAsIntOrDefault("REDIS_POOL_SIZE", 10),
 		MinIdleConns:     getEnvAsIntOrDefault("REDIS_MIN_IDLE_CONNS", 2),
 	}

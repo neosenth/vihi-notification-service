@@ -60,9 +60,9 @@ func (c *EventConsumer) Start(ctx context.Context) error {
 			MinBytes: 1,
 			MaxBytes: 10e6,
 			// MaxWait below Cilium/L4 idle timeout to avoid "Request Timed Out" noise
-			MaxWait:         500 * time.Millisecond,
+			MaxWait:          500 * time.Millisecond,
 			ReadBatchTimeout: 10 * time.Second,
-			CommitInterval:  1 * time.Second,
+			CommitInterval:   1 * time.Second,
 
 			SessionTimeout:    30 * time.Second,
 			RebalanceTimeout:  30 * time.Second,
