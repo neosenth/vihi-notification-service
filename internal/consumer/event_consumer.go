@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"strconv"
 	"time"
 
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
@@ -39,6 +40,7 @@ func (c *EventConsumer) Start(ctx context.Context) error {
 		c.cfg.Topics.UserEvents,
 		c.cfg.Topics.VideoEvents,
 		c.cfg.Topics.ChatEvents,
+		c.cfg.Topics.JobEvents,
 	}
 
 	// Dialer aligned with media-service: Cilium/K8s-friendly timeouts and DualStack
@@ -136,6 +138,8 @@ func (c *EventConsumer) handleMessage(ctx context.Context, topic string, msg kaf
 		return c.handleVideoProcessedEvent(ctx, msg)
 	case c.cfg.Topics.ChatEvents:
 		return c.handleChatMessageEvent(ctx, msg)
+	case c.cfg.Topics.JobEvents:
+		return c.handleJobEvent(ctx, msg)
 	default:
 		log.Printf("Unknown topic: %s", topic)
 		return nil
@@ -447,4 +451,159 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, msg kafka.Me
 	}
 	log.Printf("[chat] notification created for event_id=%s recipient=%s", ce.ID, recipientID)
 	return nil
+}
+
+// Job event types (published by job-service to vihi.job.events.v1)
+const (
+	jobEventBidPlaced     = "job.bid.placed"
+	jobEventBidAccepted   = "job.bid.accepted"
+	jobEventBidRejected   = "job.bid.rejected"
+	jobEventHired         = "job.hired"
+	jobEventCompleted     = "job.completed"
+	jobEventCancelled     = "job.cancelled"
+	jobEventQuotaRefunded = "job.quota_refunded"
+)
+
+// jobEventPayload is the JSON payload for job events (job-service producer)
+type jobEventPayload struct {
+	Event             string   `json:"event"`
+	JobID             string   `json:"job_id"`
+	PosterID          string   `json:"poster_id"`
+	BidderID          string   `json:"bidder_id"`
+	HiredUserID       string   `json:"hired_user_id"`
+	WorkerID          string   `json:"worker_id"`
+	JobTitle          string   `json:"job_title"`
+	Amount            int64    `json:"amount"`
+	QuotaRefunded     bool     `json:"quota_refunded"`
+	RejectedBidderIDs []string `json:"rejected_bidder_ids"`
+	CancelledBy       string   `json:"cancelled_by"`
+}
+
+func (c *EventConsumer) handleJobEvent(ctx context.Context, msg kafka.Message) error {
+	var payload jobEventPayload
+	if err := json.Unmarshal(msg.Value, &payload); err != nil {
+		log.Printf("[job] failed to unmarshal job event: %v", err)
+		return err
+	}
+	jobUUID, _ := uuid.Parse(payload.JobID)
+	data := map[string]string{"job_id": payload.JobID, "type": "job"}
+	if payload.JobTitle != "" {
+		data["job_title"] = payload.JobTitle
+	}
+
+	switch payload.Event {
+	case jobEventBidPlaced:
+		posterID, err := uuid.Parse(payload.PosterID)
+		if err != nil || payload.BidderID == "" {
+			return nil
+		}
+		bidderID, err := uuid.Parse(payload.BidderID)
+		if err != nil {
+			return nil
+		}
+		if payload.Amount > 0 {
+			data["amount"] = strconv.FormatInt(payload.Amount, 10)
+		}
+		return c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeNewBid,
+			"New bid", "Someone placed a bid on your job",
+			data, bidderID, jobUUID, "job", models.PriorityHigh)
+
+	case jobEventBidAccepted:
+		bidderID, err := uuid.Parse(payload.BidderID)
+		if err != nil || payload.PosterID == "" {
+			return nil
+		}
+		posterID, _ := uuid.Parse(payload.PosterID)
+		return c.notifService.CreateNotification(ctx, bidderID, models.NotificationTypeBidAccepted,
+			"Bid accepted", "Your bid was accepted",
+			data, posterID, jobUUID, "job", models.PriorityHigh)
+
+	case jobEventBidRejected:
+		bidderID, err := uuid.Parse(payload.BidderID)
+		if err != nil {
+			return nil
+		}
+		posterID, _ := uuid.Parse(payload.PosterID)
+		notifType := models.NotificationTypeBidRejected
+		title, body := "Bid declined", "Your bid was not selected"
+		if payload.QuotaRefunded {
+			notifType = models.NotificationTypeQuotaRefunded
+			title, body = "Bid declined", "Your bid was not selected. Your daily bid quota has been refunded."
+		}
+		return c.notifService.CreateNotification(ctx, bidderID, notifType, title, body,
+			data, posterID, jobUUID, "job", models.PriorityNormal)
+
+	case jobEventHired:
+		hiredID, err := uuid.Parse(payload.HiredUserID)
+		if err != nil {
+			return nil
+		}
+		posterID, _ := uuid.Parse(payload.PosterID)
+		if err := c.notifService.CreateNotification(ctx, hiredID, models.NotificationTypeHired,
+			"You're hired!", "You were selected for the job",
+			data, posterID, jobUUID, "job", models.PriorityHigh); err != nil {
+			return err
+		}
+		for _, bidderIDStr := range payload.RejectedBidderIDs {
+			rejID, err := uuid.Parse(bidderIDStr)
+			if err != nil {
+				continue
+			}
+			_ = c.notifService.CreateNotification(ctx, rejID, models.NotificationTypeQuotaRefunded,
+				"Job filled", "Another bidder was selected. Your bid quota has been refunded.",
+				data, posterID, jobUUID, "job", models.PriorityNormal)
+		}
+		return nil
+
+	case jobEventCompleted:
+		posterID, err := uuid.Parse(payload.PosterID)
+		if err != nil {
+			return nil
+		}
+		workerID, _ := uuid.Parse(payload.WorkerID)
+		if err := c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeJobCompleted,
+			"Job completed", "The job has been marked complete",
+			data, workerID, jobUUID, "job", models.PriorityNormal); err != nil {
+			return err
+		}
+		if payload.WorkerID != "" {
+			_ = c.notifService.CreateNotification(ctx, workerID, models.NotificationTypeJobCompleted,
+				"Job completed", "The job has been marked complete",
+				data, posterID, jobUUID, "job", models.PriorityNormal)
+		}
+		return nil
+
+	case jobEventCancelled:
+		posterID, _ := uuid.Parse(payload.PosterID)
+		workerID, _ := uuid.Parse(payload.WorkerID)
+		title, body := "Job cancelled", "The job was cancelled."
+		if payload.CancelledBy == "poster" && payload.WorkerID != "" {
+			_ = c.notifService.CreateNotification(ctx, workerID, models.NotificationTypeJobCancelled, title, body, data, posterID, jobUUID, "job", models.PriorityNormal)
+		} else if payload.CancelledBy == "worker" && payload.PosterID != "" {
+			_ = c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeJobCancelled, title, body, data, workerID, jobUUID, "job", models.PriorityNormal)
+		} else {
+			// CancelJob (before hire) or generic: notify both if present
+			if payload.PosterID != "" {
+				_ = c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeJobCancelled, title, body, data, uuid.Nil, jobUUID, "job", models.PriorityNormal)
+			}
+			if payload.WorkerID != "" {
+				_ = c.notifService.CreateNotification(ctx, workerID, models.NotificationTypeJobCancelled, title, body, data, uuid.Nil, jobUUID, "job", models.PriorityNormal)
+			}
+		}
+		return nil
+
+	case jobEventQuotaRefunded:
+		bidderID, err := uuid.Parse(payload.BidderID)
+		if err != nil {
+			return nil
+		}
+		posterID, _ := uuid.Parse(payload.PosterID)
+		return c.notifService.CreateNotification(ctx, bidderID, models.NotificationTypeQuotaRefunded,
+			"Bid quota refunded", "Your bid quota has been refunded.",
+			data, posterID, jobUUID, "job", models.PriorityNormal)
+
+	default:
+		log.Printf("[job] unknown job event type: %s", payload.Event)
+		return nil
+	}
 }

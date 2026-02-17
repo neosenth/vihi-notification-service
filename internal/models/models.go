@@ -74,6 +74,15 @@ const (
 	NotificationTypeMilestone  = "milestone"
 	NotificationTypeTrending   = "trending"
 	NotificationTypeMessage    = "message"
+	// Job / gig economy
+	NotificationTypeNewBid        = "new_bid"
+	NotificationTypeBidAccepted   = "bid_accepted"
+	NotificationTypeBidRejected   = "bid_rejected"
+	NotificationTypeHired         = "hired"
+	NotificationTypeJobCompleted  = "job_completed"
+	NotificationTypeJobCancelled  = "job_cancelled"
+	NotificationTypeSmartMessage  = "smart_message"
+	NotificationTypeQuotaRefunded = "quota_refunded"
 )
 
 // Priority constants

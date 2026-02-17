@@ -77,6 +77,7 @@ type KafkaTopics struct {
 	UserEvents        string // User events: follow, etc.
 	VideoEvents       string // Video lifecycle: processed, etc.
 	ChatEvents        string // Chat events: message, reactions, etc.
+	JobEvents         string // Job/gig events: bid placed, accepted, hired, etc.
 }
 
 // FCMConfig holds Firebase Cloud Messaging settings
@@ -122,6 +123,7 @@ func Load() (*Config, error) {
 				UserEvents:        getEnvOrDefault("KAFKA_TOPIC_USER_EVENTS", "vihi.user.events.v1"),
 				VideoEvents:       getEnvOrDefault("KAFKA_TOPIC_VIDEO_EVENTS", "vihi.video.processing.events.v1"),
 				ChatEvents:        getEnvOrDefault("KAFKA_TOPIC_CHAT_EVENTS", "vihi.chat.events.v1"),
+				JobEvents:         getEnvOrDefault("KAFKA_TOPIC_JOB_EVENTS", "vihi.job.events.v1"),
 			},
 		},
 		FCM: FCMConfig{

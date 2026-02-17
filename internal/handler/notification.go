@@ -394,6 +394,22 @@ func notificationTypeToString(nt notificationv1.NotificationType) string {
 		return models.NotificationTypeTrending
 	case notificationv1.NotificationType_NOTIFICATION_TYPE_MESSAGE:
 		return models.NotificationTypeMessage
+	case notificationv1.NotificationType_NOTIFICATION_TYPE_NEW_BID:
+		return models.NotificationTypeNewBid
+	case notificationv1.NotificationType_NOTIFICATION_TYPE_BID_ACCEPTED:
+		return models.NotificationTypeBidAccepted
+	case notificationv1.NotificationType_NOTIFICATION_TYPE_BID_REJECTED:
+		return models.NotificationTypeBidRejected
+	case notificationv1.NotificationType_NOTIFICATION_TYPE_HIRED:
+		return models.NotificationTypeHired
+	case notificationv1.NotificationType_NOTIFICATION_TYPE_JOB_COMPLETED:
+		return models.NotificationTypeJobCompleted
+	case notificationv1.NotificationType_NOTIFICATION_TYPE_JOB_CANCELLED:
+		return models.NotificationTypeJobCancelled
+	case notificationv1.NotificationType_NOTIFICATION_TYPE_SMART_MESSAGE:
+		return models.NotificationTypeSmartMessage
+	case notificationv1.NotificationType_NOTIFICATION_TYPE_QUOTA_REFUNDED:
+		return models.NotificationTypeQuotaRefunded
 	default:
 		return ""
 	}
@@ -419,6 +435,22 @@ func notificationTypeToProto(nt string) notificationv1.NotificationType {
 		return notificationv1.NotificationType_NOTIFICATION_TYPE_TRENDING
 	case models.NotificationTypeMessage:
 		return notificationv1.NotificationType_NOTIFICATION_TYPE_MESSAGE
+	case models.NotificationTypeNewBid:
+		return notificationv1.NotificationType_NOTIFICATION_TYPE_NEW_BID
+	case models.NotificationTypeBidAccepted:
+		return notificationv1.NotificationType_NOTIFICATION_TYPE_BID_ACCEPTED
+	case models.NotificationTypeBidRejected:
+		return notificationv1.NotificationType_NOTIFICATION_TYPE_BID_REJECTED
+	case models.NotificationTypeHired:
+		return notificationv1.NotificationType_NOTIFICATION_TYPE_HIRED
+	case models.NotificationTypeJobCompleted:
+		return notificationv1.NotificationType_NOTIFICATION_TYPE_JOB_COMPLETED
+	case models.NotificationTypeJobCancelled:
+		return notificationv1.NotificationType_NOTIFICATION_TYPE_JOB_CANCELLED
+	case models.NotificationTypeSmartMessage:
+		return notificationv1.NotificationType_NOTIFICATION_TYPE_SMART_MESSAGE
+	case models.NotificationTypeQuotaRefunded:
+		return notificationv1.NotificationType_NOTIFICATION_TYPE_QUOTA_REFUNDED
 	default:
 		return notificationv1.NotificationType_NOTIFICATION_TYPE_UNSPECIFIED
 	}
