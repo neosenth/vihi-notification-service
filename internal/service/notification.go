@@ -464,6 +464,31 @@ func normalizeNotificationData(
 	} else {
 		delete(out, "action_deep_link")
 	}
+
+	actionState := sanitizeActionState(strings.TrimSpace(out["action_state"]))
+	if actionState != "" {
+		out["action_state"] = actionState
+	} else {
+		delete(out, "action_state")
+	}
+
+	availableActions := sanitizeAvailableActions(out["available_actions"])
+	if availableActions != "" {
+		out["available_actions"] = availableActions
+	} else {
+		delete(out, "available_actions")
+	}
+
+	if primaryActionID := sanitizeActionMetadataID(strings.TrimSpace(out["primary_action_id"])); primaryActionID != "" {
+		out["primary_action_id"] = primaryActionID
+	} else {
+		delete(out, "primary_action_id")
+	}
+	if secondaryActionID := sanitizeActionMetadataID(strings.TrimSpace(out["secondary_action_id"])); secondaryActionID != "" {
+		out["secondary_action_id"] = secondaryActionID
+	} else {
+		delete(out, "secondary_action_id")
+	}
 	return out
 }
 
@@ -474,6 +499,50 @@ func isAllowedActionID(actionID string) bool {
 	default:
 		return false
 	}
+}
+
+func sanitizeActionMetadataID(actionID string) string {
+	actionID = strings.ToUpper(strings.TrimSpace(actionID))
+	switch actionID {
+	case "OPEN_VIDEO", "OPEN_PROFILE", "OPEN_CHAT", "OPEN_JOB", "ACCEPT_BID", "DENY_BID":
+		return actionID
+	default:
+		return ""
+	}
+}
+
+func sanitizeActionState(actionState string) string {
+	switch strings.ToLower(strings.TrimSpace(actionState)) {
+	case "pending", "accepted", "denied", "completed":
+		return strings.ToLower(strings.TrimSpace(actionState))
+	default:
+		return ""
+	}
+}
+
+func sanitizeAvailableActions(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	seen := make(map[string]struct{}, len(parts))
+	for _, part := range parts {
+		actionID := sanitizeActionMetadataID(part)
+		if actionID == "" {
+			continue
+		}
+		if _, ok := seen[actionID]; ok {
+			continue
+		}
+		seen[actionID] = struct{}{}
+		out = append(out, actionID)
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return strings.Join(out, ",")
 }
 
 func isValidActionDeepLink(actionID string, rawLink string) bool {

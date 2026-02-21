@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"strconv"
+	"strings"
 	"time"
 
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
@@ -550,6 +551,10 @@ type chatMessageEventData struct {
 	SenderID       string `json:"sender_id"`
 	RecipientID    string `json:"recipient_id"`
 	Content        string `json:"content"`
+	MessageType    string `json:"message_type"`
+	SmartType      string `json:"smart_message_type"`
+	SmartPayload   string `json:"smart_message_payload"`
+	JobID          string `json:"job_id"`
 	Timestamp      int64  `json:"timestamp"`
 }
 
@@ -585,15 +590,73 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, msg kafka.Me
 		"conversation_id": event.ConversationID,
 		"type":            "chat",
 		"userId":          event.SenderID,
+		"sender_id":       event.SenderID,
 		"event_id":        ce.ID,
+	}
+	notifType := models.NotificationTypeMessage
+	title := "New message"
+	if strings.EqualFold(event.MessageType, "MESSAGE_TYPE_SMART") || strings.EqualFold(event.MessageType, "smart") {
+		notifType = models.NotificationTypeSmartMessage
+		title = "New smart message"
+		data["type"] = "smart_message"
+		if event.JobID != "" {
+			data["job_id"] = event.JobID
+		}
+		if event.SmartType != "" {
+			data["smart_message_type"] = event.SmartType
+		}
+		if event.SmartPayload != "" {
+			data["smart_message_payload"] = event.SmartPayload
+			var payloadData map[string]interface{}
+			if err := json.Unmarshal([]byte(event.SmartPayload), &payloadData); err == nil {
+				if rawState, ok := payloadData["action_state"]; ok {
+					if stateValue, ok := rawState.(string); ok {
+						data["action_state"] = stateValue
+					}
+				}
+				if rawActions, ok := payloadData["available_actions"]; ok {
+					switch t := rawActions.(type) {
+					case []interface{}:
+						actions := make([]string, 0, len(t))
+						for _, item := range t {
+							if actionValue, ok := item.(string); ok {
+								actionValue = strings.TrimSpace(actionValue)
+								if actionValue != "" {
+									actions = append(actions, actionValue)
+								}
+							}
+						}
+						if len(actions) > 0 {
+							data["available_actions"] = strings.Join(actions, ",")
+						}
+					case string:
+						data["available_actions"] = t
+					}
+				}
+				if rawPrimary, ok := payloadData["primary_action_id"]; ok {
+					if primaryValue, ok := rawPrimary.(string); ok {
+						data["primary_action_id"] = primaryValue
+					}
+				}
+				if rawSecondary, ok := payloadData["secondary_action_id"]; ok {
+					if secondaryValue, ok := rawSecondary.(string); ok {
+						data["secondary_action_id"] = secondaryValue
+					}
+				}
+			}
+		}
 	}
 	body := event.Content
 	if len(body) > 100 {
 		body = body[:100] + "..."
 	}
+	if notifType == models.NotificationTypeSmartMessage {
+		data["action_id"] = "OPEN_CHAT"
+		data["action_deep_link"] = "vihi://chat/conversation/" + event.ConversationID
+	}
 	err = c.notifService.CreateNotification(
-		ctx, recipientID, models.NotificationTypeMessage,
-		"New message", body,
+		ctx, recipientID, notifType,
+		title, body,
 		data, senderID, uuid.Nil, "message", models.PriorityHigh,
 	)
 	if err != nil {
@@ -620,6 +683,7 @@ type jobEventPayload struct {
 	Event             string   `json:"event"`
 	JobID             string   `json:"job_id"`
 	BidID             string   `json:"bid_id"`
+	ConversationID    string   `json:"conversation_id"`
 	PosterID          string   `json:"poster_id"`
 	BidderID          string   `json:"bidder_id"`
 	HiredUserID       string   `json:"hired_user_id"`
@@ -661,6 +725,12 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, msg kafka.Message) e
 		}
 		data["action_id"] = "OPEN_JOB"
 		data["action_deep_link"] = "vihi://job/" + payload.JobID
+		data["action_state"] = "pending"
+		data["available_actions"] = "ACCEPT_BID,DENY_BID"
+		data["primary_action_id"] = "ACCEPT_BID"
+		data["secondary_action_id"] = "DENY_BID"
+		data["primary_action_label"] = "Accept"
+		data["secondary_action_label"] = "Deny"
 		return c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeNewBid,
 			"New bid", "Someone placed a bid on your job",
 			data, bidderID, jobUUID, "job", models.PriorityHigh)
@@ -671,8 +741,18 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, msg kafka.Message) e
 			return nil
 		}
 		posterID, _ := uuid.Parse(payload.PosterID)
-		data["action_id"] = "OPEN_JOB"
-		data["action_deep_link"] = "vihi://job/" + payload.JobID
+		data["action_state"] = "accepted"
+		data["available_actions"] = "OPEN_CHAT"
+		data["primary_action_id"] = "OPEN_CHAT"
+		data["primary_action_label"] = "Chat"
+		if payload.ConversationID != "" {
+			data["conversation_id"] = payload.ConversationID
+			data["action_id"] = "OPEN_CHAT"
+			data["action_deep_link"] = "vihi://chat/conversation/" + payload.ConversationID
+		} else {
+			data["action_id"] = "OPEN_JOB"
+			data["action_deep_link"] = "vihi://job/" + payload.JobID
+		}
 		return c.notifService.CreateNotification(ctx, bidderID, models.NotificationTypeBidAccepted,
 			"Bid accepted", "Your bid was accepted",
 			data, posterID, jobUUID, "job", models.PriorityHigh)
@@ -689,6 +769,8 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, msg kafka.Message) e
 			notifType = models.NotificationTypeQuotaRefunded
 			title, body = "Bid declined", "Your bid was not selected. Your daily bid quota has been refunded."
 		}
+		data["action_state"] = "denied"
+		data["available_actions"] = ""
 		data["action_id"] = "OPEN_JOB"
 		data["action_deep_link"] = "vihi://job/" + payload.JobID
 		return c.notifService.CreateNotification(ctx, bidderID, notifType, title, body,
