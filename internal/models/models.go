@@ -1,8 +1,10 @@
 package models
 
 import (
+	"database/sql/driver"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -61,6 +63,48 @@ type NullString struct {
 type NullUUID struct {
 	UUID  uuid.UUID
 	Valid bool
+}
+
+// Scan implements sql.Scanner for nullable UUID database fields.
+func (n *NullUUID) Scan(value interface{}) error {
+	if value == nil {
+		n.UUID = uuid.Nil
+		n.Valid = false
+		return nil
+	}
+
+	switch v := value.(type) {
+	case []byte:
+		parsed, err := uuid.ParseBytes(v)
+		if err != nil {
+			return fmt.Errorf("NullUUID scan from bytes: %w", err)
+		}
+		n.UUID = parsed
+		n.Valid = true
+		return nil
+	case string:
+		parsed, err := uuid.Parse(v)
+		if err != nil {
+			return fmt.Errorf("NullUUID scan from string: %w", err)
+		}
+		n.UUID = parsed
+		n.Valid = true
+		return nil
+	case uuid.UUID:
+		n.UUID = v
+		n.Valid = true
+		return nil
+	default:
+		return fmt.Errorf("NullUUID unsupported Scan type %T", value)
+	}
+}
+
+// Value implements driver.Valuer for nullable UUID fields.
+func (n NullUUID) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	return n.UUID.String(), nil
 }
 
 // Notification type constants
