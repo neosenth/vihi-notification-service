@@ -304,7 +304,7 @@ func (h *NotificationHandler) StreamNotifications(
 		}
 	}
 
-	heartbeat := time.NewTicker(25 * time.Second)
+	heartbeat := time.NewTicker(10 * time.Second)
 	defer heartbeat.Stop()
 
 	for {
@@ -384,17 +384,17 @@ func modelToProtoNotification(n models.Notification) *notificationv1.Notificatio
 		_ = json.Unmarshal(n.Data, &data)
 	}
 	protoNotif := &notificationv1.Notification{
-		Id:        n.ID.String(),
-		Type:      notificationTypeToProto(n.Type),
-		Title:     n.Title,
-		Body:      n.Body.String,
-		Data:      data,
-		Priority:  priorityToProto(n.Priority),
-		IsRead:    n.IsRead,
-		CreatedAt: n.CreatedAt.Unix(),
-		ActionId:  data["action_id"],
+		Id:             n.ID.String(),
+		Type:           notificationTypeToProto(n.Type),
+		Title:          n.Title,
+		Body:           n.Body.String,
+		Data:           data,
+		Priority:       priorityToProto(n.Priority),
+		IsRead:         n.IsRead,
+		CreatedAt:      n.CreatedAt.Unix(),
+		ActionId:       data["action_id"],
 		ActionDeepLink: data["action_deep_link"],
-		CategoryId: data["category_id"],
+		CategoryId:     data["category_id"],
 	}
 	if n.ActorID.Valid {
 		protoNotif.Actor = &notificationv1.Actor{
