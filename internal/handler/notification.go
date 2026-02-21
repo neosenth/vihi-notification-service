@@ -128,10 +128,14 @@ func (h *NotificationHandler) GetNotifications(
 		typeFilter = notificationTypeToString(req.Msg.TypeFilter)
 	}
 
-	notifications, totalItems, unreadCount, err := h.notifService.GetNotifications(
+	notifications, hasNext, unreadCount, err := h.notifService.GetNotifications(
 		ctx, userID, page, pageSize, req.Msg.UnreadOnly, typeFilter,
 	)
 	if err != nil {
+		log.Printf(
+			"[notif-handler] GetNotifications failed user=%s page=%d page_size=%d unread_only=%t type_filter=%q: %v",
+			userID, page, pageSize, req.Msg.UnreadOnly, typeFilter, err,
+		)
 		return nil, errutil.ToConnectError(err)
 	}
 
@@ -142,7 +146,12 @@ func (h *NotificationHandler) GetNotifications(
 
 	return connect.NewResponse(&notificationv1.GetNotificationsResponse{
 		Notifications: protoNotifs,
-		Pagination:    createPaginationResponse(page, pageSize, totalItems),
+		Pagination: &commonv1.PaginationResponse{
+			Page:        int32(page),
+			PageSize:    int32(pageSize),
+			HasNext:     hasNext,
+			HasPrevious: page > 1,
+		},
 		UnreadCount:   int32(unreadCount),
 	}), nil
 }

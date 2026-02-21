@@ -294,25 +294,28 @@ func (s *NotificationService) GetNotifications(
 	page, pageSize int,
 	unreadOnly bool,
 	typeFilter string,
-) ([]models.Notification, int64, int, error) {
+) ([]models.Notification, bool, int, error) {
 	offset := (page - 1) * pageSize
 
-	notifications, err := s.notifRepo.GetNotifications(ctx, userID, pageSize, offset, unreadOnly, typeFilter)
+	notifications, hasNext, err := s.notifRepo.GetNotifications(ctx, userID, pageSize, offset, unreadOnly, typeFilter)
 	if err != nil {
-		return nil, 0, 0, errutil.WrapError(err, "failed to get notifications")
-	}
-
-	totalItems, err := s.notifRepo.CountNotifications(ctx, userID, unreadOnly, typeFilter)
-	if err != nil {
-		return nil, 0, 0, errutil.WrapError(err, "failed to count notifications")
+		log.Printf(
+			"[notif] GetNotifications list failed user=%s page=%d page_size=%d unread_only=%t type_filter=%q: %v",
+			userID, page, pageSize, unreadOnly, typeFilter, err,
+		)
+		return nil, false, 0, errutil.WrapError(err, "failed to get notifications")
 	}
 
 	unreadCount, err := s.notifRepo.GetUnreadCount(ctx, userID)
 	if err != nil {
-		return nil, 0, 0, errutil.WrapError(err, "failed to get unread count")
+		log.Printf(
+			"[notif] GetNotifications unread count failed user=%s page=%d page_size=%d unread_only=%t type_filter=%q: %v",
+			userID, page, pageSize, unreadOnly, typeFilter, err,
+		)
+		return nil, false, 0, errutil.WrapError(err, "failed to get unread count")
 	}
 
-	return notifications, totalItems, unreadCount, nil
+	return notifications, hasNext, unreadCount, nil
 }
 
 // MarkAsRead marks a notification as read

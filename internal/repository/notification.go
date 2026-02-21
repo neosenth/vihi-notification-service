@@ -75,7 +75,7 @@ func (r *NotificationRepository) GetNotifications(
 	limit, offset int,
 	unreadOnly bool,
 	typeFilter string,
-) ([]models.Notification, error) {
+) ([]models.Notification, bool, error) {
 	query := `
 		SELECT id, user_id, type, title, body, data, actor_id, target_type, target_id,
 		       priority, is_read, created_at
@@ -101,11 +101,18 @@ func (r *NotificationRepository) GetNotifications(
 	}
 
 	query += " ORDER BY created_at DESC LIMIT $" + fmt.Sprintf("%d", argIdx) + " OFFSET $" + fmt.Sprintf("%d", argIdx+1)
-	args = append(args, limit, offset)
+	args = append(args, limit+1, offset)
 
 	var notifications []models.Notification
 	err := r.db.SelectContext(ctx, &notifications, query, args...)
-	return notifications, err
+	if err != nil {
+		return nil, false, err
+	}
+	hasNext := len(notifications) > limit
+	if hasNext {
+		notifications = notifications[:limit]
+	}
+	return notifications, hasNext, nil
 }
 
 // CountNotifications returns total notifications for a user under optional filters.
