@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"log"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +20,15 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
+
+const redisNotificationsChannelNamespace = "notifications:stream"
+
+type StreamEvent struct {
+	EventType      string `json:"event_type"`
+	UserID         string `json:"user_id"`
+	NotificationID string `json:"notification_id,omitempty"`
+	OccurredAt     int64  `json:"occurred_at"`
+}
 
 // pushJob is a unit of work for the push worker pool
 type pushJob struct {
@@ -123,6 +133,17 @@ func (s *NotificationService) CreateNotification(
 		log.Printf("[notif] skipping: user %s has disabled %s notifications", userID, notifType)
 		return nil // Not an error, just skip
 	}
+	if eventID := strings.TrimSpace(data["event_id"]); eventID != "" && s.redis != nil {
+		dedupeKey := "notifications:dedupe:" + userID.String() + ":" + notifType + ":" + eventID
+		ok, err := s.redis.SetNX(ctx, dedupeKey, "1", 24*time.Hour).Result()
+		if err != nil {
+			log.Printf("[notif] dedupe check failed user=%s type=%s event_id=%s: %v", userID, notifType, eventID, err)
+		} else if !ok {
+			return nil
+		}
+	}
+
+	data = normalizeNotificationData(data, notifType, targetType, targetID)
 
 	// Create notification record
 	dataJSON, _ := json.Marshal(data)
@@ -152,6 +173,12 @@ func (s *NotificationService) CreateNotification(
 		return errutil.WrapError(err, "failed to create notification")
 	}
 	log.Printf("[notif] notification record created user=%s type=%s id=%s", userID, notifType, notif.ID)
+	s.publishStreamEvent(ctx, StreamEvent{
+		EventType:      "created",
+		UserID:         userID.String(),
+		NotificationID: notif.ID.String(),
+		OccurredAt:     time.Now().Unix(),
+	})
 
 	// Send push notification if FCM is enabled (enqueue for worker pool)
 	if s.fcmClient == nil {
@@ -267,30 +294,53 @@ func (s *NotificationService) GetNotifications(
 	page, pageSize int,
 	unreadOnly bool,
 	typeFilter string,
-) ([]models.Notification, int, error) {
+) ([]models.Notification, int64, int, error) {
 	offset := (page - 1) * pageSize
 
 	notifications, err := s.notifRepo.GetNotifications(ctx, userID, pageSize, offset, unreadOnly, typeFilter)
 	if err != nil {
-		return nil, 0, errutil.WrapError(err, "failed to get notifications")
+		return nil, 0, 0, errutil.WrapError(err, "failed to get notifications")
+	}
+
+	totalItems, err := s.notifRepo.CountNotifications(ctx, userID, unreadOnly, typeFilter)
+	if err != nil {
+		return nil, 0, 0, errutil.WrapError(err, "failed to count notifications")
 	}
 
 	unreadCount, err := s.notifRepo.GetUnreadCount(ctx, userID)
 	if err != nil {
-		return nil, 0, errutil.WrapError(err, "failed to get unread count")
+		return nil, 0, 0, errutil.WrapError(err, "failed to get unread count")
 	}
 
-	return notifications, unreadCount, nil
+	return notifications, totalItems, unreadCount, nil
 }
 
 // MarkAsRead marks a notification as read
 func (s *NotificationService) MarkAsRead(ctx context.Context, notificationID uuid.UUID, userID uuid.UUID) error {
-	return s.notifRepo.MarkAsRead(ctx, notificationID, userID)
+	if err := s.notifRepo.MarkAsRead(ctx, notificationID, userID); err != nil {
+		return err
+	}
+	s.publishStreamEvent(ctx, StreamEvent{
+		EventType:      "updated",
+		UserID:         userID.String(),
+		NotificationID: notificationID.String(),
+		OccurredAt:     time.Now().Unix(),
+	})
+	return nil
 }
 
 // MarkAllAsRead marks all notifications as read
 func (s *NotificationService) MarkAllAsRead(ctx context.Context, userID uuid.UUID) (int64, error) {
-	return s.notifRepo.MarkAllAsRead(ctx, userID)
+	count, err := s.notifRepo.MarkAllAsRead(ctx, userID)
+	if err != nil {
+		return 0, err
+	}
+	s.publishStreamEvent(ctx, StreamEvent{
+		EventType:  "mark_all_read",
+		UserID:     userID.String(),
+		OccurredAt: time.Now().Unix(),
+	})
+	return count, nil
 }
 
 // GetUnreadCount returns unread count
@@ -300,7 +350,209 @@ func (s *NotificationService) GetUnreadCount(ctx context.Context, userID uuid.UU
 
 // DeleteNotification deletes a notification
 func (s *NotificationService) DeleteNotification(ctx context.Context, notificationID uuid.UUID, userID uuid.UUID) error {
-	return s.notifRepo.DeleteNotification(ctx, notificationID, userID)
+	if err := s.notifRepo.DeleteNotification(ctx, notificationID, userID); err != nil {
+		return err
+	}
+	s.publishStreamEvent(ctx, StreamEvent{
+		EventType:      "deleted",
+		UserID:         userID.String(),
+		NotificationID: notificationID.String(),
+		OccurredAt:     time.Now().Unix(),
+	})
+	return nil
+}
+
+func (s *NotificationService) GetNotificationByID(
+	ctx context.Context,
+	userID uuid.UUID,
+	notificationID uuid.UUID,
+) (*models.Notification, error) {
+	return s.notifRepo.GetNotificationByID(ctx, userID, notificationID)
+}
+
+func (s *NotificationService) streamChannel(userID uuid.UUID) string {
+	return redisNotificationsChannelNamespace + ":" + userID.String()
+}
+
+func (s *NotificationService) publishStreamEvent(ctx context.Context, evt StreamEvent) {
+	if s.redis == nil || evt.UserID == "" {
+		return
+	}
+	channel := redisNotificationsChannelNamespace + ":" + evt.UserID
+	payload, err := json.Marshal(evt)
+	if err != nil {
+		return
+	}
+	if err := s.redis.Publish(ctx, channel, payload).Err(); err != nil {
+		log.Printf("[notif] failed to publish stream event user=%s type=%s: %v", evt.UserID, evt.EventType, err)
+	}
+}
+
+func (s *NotificationService) SubscribeStreamEvents(
+	ctx context.Context,
+	userID uuid.UUID,
+) (<-chan StreamEvent, func() error, error) {
+	out := make(chan StreamEvent, 64)
+	if s.redis == nil {
+		close(out)
+		return out, func() error { return nil }, nil
+	}
+	pubsub := s.redis.Subscribe(ctx, s.streamChannel(userID))
+	if _, err := pubsub.Receive(ctx); err != nil {
+		_ = pubsub.Close()
+		close(out)
+		return nil, nil, err
+	}
+	ch := pubsub.Channel()
+	go func() {
+		defer close(out)
+		defer pubsub.Close()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case msg, ok := <-ch:
+				if !ok {
+					return
+				}
+				var evt StreamEvent
+				if err := json.Unmarshal([]byte(msg.Payload), &evt); err != nil {
+					continue
+				}
+				select {
+				case out <- evt:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}
+	}()
+	return out, pubsub.Close, nil
+}
+
+func normalizeNotificationData(
+	data map[string]string,
+	notifType string,
+	targetType string,
+	targetID uuid.UUID,
+) map[string]string {
+	out := make(map[string]string, len(data)+6)
+	for k, v := range data {
+		out[k] = v
+	}
+	out["type"] = notifType
+
+	actionID := strings.TrimSpace(out["action_id"])
+	if !isAllowedActionID(actionID) {
+		actionID = defaultActionID(notifType)
+	}
+	if actionID != "" {
+		out["action_id"] = actionID
+	} else {
+		delete(out, "action_id")
+	}
+
+	deepLink := strings.TrimSpace(out["action_deep_link"])
+	if deepLink == "" || !isValidActionDeepLink(actionID, deepLink) {
+		deepLink = defaultDeepLink(notifType, targetType, targetID, out)
+	}
+	if deepLink != "" && isValidActionDeepLink(actionID, deepLink) {
+		out["action_deep_link"] = deepLink
+	} else {
+		delete(out, "action_deep_link")
+	}
+	return out
+}
+
+func isAllowedActionID(actionID string) bool {
+	switch actionID {
+	case "OPEN_VIDEO", "OPEN_PROFILE", "OPEN_CHAT", "OPEN_JOB":
+		return true
+	default:
+		return false
+	}
+}
+
+func isValidActionDeepLink(actionID string, rawLink string) bool {
+	if actionID == "" || rawLink == "" {
+		return false
+	}
+	parsed, err := url.Parse(rawLink)
+	if err != nil {
+		return false
+	}
+	if parsed.Scheme != "vihi" {
+		return false
+	}
+	resource := strings.TrimSpace(parsed.Host)
+	if resource == "" {
+		return false
+	}
+	idPath := strings.Trim(strings.TrimSpace(parsed.Path), "/")
+	if idPath == "" {
+		return false
+	}
+
+	switch actionID {
+	case "OPEN_VIDEO":
+		return resource == "video"
+	case "OPEN_PROFILE":
+		return resource == "profile"
+	case "OPEN_JOB":
+		return resource == "job"
+	case "OPEN_CHAT":
+		return resource == "chat"
+	default:
+		return false
+	}
+}
+
+func defaultActionID(notifType string) string {
+	switch notifType {
+	case models.NotificationTypeLike, models.NotificationTypeComment, models.NotificationTypeMention, models.NotificationTypeReply, models.NotificationTypeTrending:
+		return "OPEN_VIDEO"
+	case models.NotificationTypeFollow:
+		return "OPEN_PROFILE"
+	case models.NotificationTypeMessage, models.NotificationTypeSmartMessage:
+		return "OPEN_CHAT"
+	case models.NotificationTypeNewBid, models.NotificationTypeBidAccepted, models.NotificationTypeBidRejected, models.NotificationTypeHired, models.NotificationTypeJobCompleted, models.NotificationTypeJobCancelled, models.NotificationTypeQuotaRefunded:
+		return "OPEN_JOB"
+	default:
+		return ""
+	}
+}
+
+func defaultDeepLink(
+	notifType string,
+	targetType string,
+	targetID uuid.UUID,
+	data map[string]string,
+) string {
+	switch notifType {
+	case models.NotificationTypeLike, models.NotificationTypeComment, models.NotificationTypeMention, models.NotificationTypeReply, models.NotificationTypeTrending:
+		if videoID := strings.TrimSpace(data["video_id"]); videoID != "" {
+			return "vihi://video/" + videoID
+		}
+	case models.NotificationTypeFollow:
+		if actorID := strings.TrimSpace(data["actor_id"]); actorID != "" {
+			return "vihi://profile/" + actorID
+		}
+	case models.NotificationTypeMessage, models.NotificationTypeSmartMessage:
+		if conversationID := strings.TrimSpace(data["conversation_id"]); conversationID != "" {
+			return "vihi://chat/conversation/" + conversationID
+		}
+	case models.NotificationTypeNewBid, models.NotificationTypeBidAccepted, models.NotificationTypeBidRejected, models.NotificationTypeHired, models.NotificationTypeJobCompleted, models.NotificationTypeJobCancelled, models.NotificationTypeQuotaRefunded:
+		if jobID := strings.TrimSpace(data["job_id"]); jobID != "" {
+			return "vihi://job/" + jobID
+		}
+	}
+	if targetType == "video" && targetID != uuid.Nil {
+		return "vihi://video/" + targetID.String()
+	}
+	if targetType == "job" && targetID != uuid.Nil {
+		return "vihi://job/" + targetID.String()
+	}
+	return ""
 }
 
 // RegisterDevice registers a device for push notifications

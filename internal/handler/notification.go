@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"log"
+	"time"
 
 	"connectrpc.com/connect"
 	commonv1 "git.xsenth.com/neosenth/vihi-gen-go/common/v1"
@@ -126,7 +128,7 @@ func (h *NotificationHandler) GetNotifications(
 		typeFilter = notificationTypeToString(req.Msg.TypeFilter)
 	}
 
-	notifications, unreadCount, err := h.notifService.GetNotifications(
+	notifications, totalItems, unreadCount, err := h.notifService.GetNotifications(
 		ctx, userID, page, pageSize, req.Msg.UnreadOnly, typeFilter,
 	)
 	if err != nil {
@@ -135,45 +137,12 @@ func (h *NotificationHandler) GetNotifications(
 
 	protoNotifs := make([]*notificationv1.Notification, len(notifications))
 	for i, n := range notifications {
-		data := make(map[string]string)
-		if len(n.Data) > 0 {
-			json.Unmarshal(n.Data, &data)
-		}
-
-		protoNotif := &notificationv1.Notification{
-			Id:        n.ID.String(),
-			Type:      notificationTypeToProto(n.Type),
-			Title:     n.Title,
-			Body:      n.Body.String,
-			Data:      data,
-			Priority:  priorityToProto(n.Priority),
-			IsRead:    n.IsRead,
-			CreatedAt: n.CreatedAt.Unix(),
-		}
-
-		if n.ActorID.Valid {
-			protoNotif.Actor = &notificationv1.Actor{
-				UserId: n.ActorID.UUID.String(),
-			}
-		}
-
-		if n.TargetType.Valid && n.TargetID.Valid {
-			protoNotif.Target = &notificationv1.Target{
-				Type: n.TargetType.String,
-				Id:   n.TargetID.UUID.String(),
-			}
-		}
-
-		// Action/CTA fields (action_id, action_deep_link, category_id) are in data map;
-		// after regenerating from notification.proto with fields 11-13, set:
-		// protoNotif.ActionId, protoNotif.ActionDeepLink, protoNotif.CategoryId from data.
-
-		protoNotifs[i] = protoNotif
+		protoNotifs[i] = modelToProtoNotification(n)
 	}
 
 	return connect.NewResponse(&notificationv1.GetNotificationsResponse{
 		Notifications: protoNotifs,
-		Pagination:    createPaginationResponse(page, pageSize, int64(len(notifications))),
+		Pagination:    createPaginationResponse(page, pageSize, totalItems),
 		UnreadCount:   int32(unreadCount),
 	}), nil
 }
@@ -309,8 +278,142 @@ func (h *NotificationHandler) StreamNotifications(
 	req *connect.Request[notificationv1.StreamNotificationsRequest],
 	stream *connect.ServerStream[notificationv1.Notification],
 ) error {
-	// TODO: Implement streaming via Redis pub/sub
-	return connect.NewError(connect.CodeUnimplemented, errutil.ErrInternal)
+	userID := middleware.MustGetUserID(ctx)
+	if userID == uuid.Nil {
+		return errutil.ToConnectError(errutil.ErrUnauthorized)
+	}
+
+	events, closeFn, err := h.notifService.SubscribeStreamEvents(ctx, userID)
+	if err != nil {
+		return errutil.ToConnectError(err)
+	}
+	defer func() {
+		if closeFn != nil {
+			_ = closeFn()
+		}
+	}()
+
+	// Seed stream by sending the latest unread notifications first, so clients can
+	// render quickly before incremental events arrive.
+	initial, _, _, err := h.notifService.GetNotifications(ctx, userID, 1, 20, false, "")
+	if err == nil {
+		for _, n := range initial {
+			if sendErr := stream.Send(modelToProtoNotification(n)); sendErr != nil {
+				return sendErr
+			}
+		}
+	}
+
+	heartbeat := time.NewTicker(25 * time.Second)
+	defer heartbeat.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-heartbeat.C:
+			// Keep stream active through intermediaries; send a lightweight synthetic ping.
+			if err := stream.Send(&notificationv1.Notification{
+				Id:        "",
+				Type:      notificationv1.NotificationType_NOTIFICATION_TYPE_UNSPECIFIED,
+				Title:     "",
+				Body:      "",
+				Data:      map[string]string{"event_type": "heartbeat"},
+				Priority:  notificationv1.NotificationPriority_NOTIFICATION_PRIORITY_LOW,
+				IsRead:    true,
+				CreatedAt: time.Now().Unix(),
+			}); err != nil {
+				return err
+			}
+		case evt, ok := <-events:
+			if !ok {
+				return nil
+			}
+			if evt.NotificationID == "" {
+				// Send state transition hints even when no single notification payload exists.
+				if err := stream.Send(&notificationv1.Notification{
+					Id:        "",
+					Type:      notificationv1.NotificationType_NOTIFICATION_TYPE_UNSPECIFIED,
+					Title:     "",
+					Body:      "",
+					Data:      map[string]string{"event_type": evt.EventType},
+					Priority:  notificationv1.NotificationPriority_NOTIFICATION_PRIORITY_LOW,
+					IsRead:    true,
+					CreatedAt: evt.OccurredAt,
+				}); err != nil {
+					return err
+				}
+				continue
+			}
+			notifID, parseErr := uuid.Parse(evt.NotificationID)
+			if parseErr != nil {
+				log.Printf("[notif-stream] invalid notification id %q: %v", evt.NotificationID, parseErr)
+				continue
+			}
+			notif, getErr := h.notifService.GetNotificationByID(ctx, userID, notifID)
+			if getErr != nil {
+				log.Printf("[notif-stream] fetch notification id=%s: %v", notifID, getErr)
+				continue
+			}
+			if notif == nil {
+				// Deleted notification event.
+				if err := stream.Send(&notificationv1.Notification{
+					Id:        evt.NotificationID,
+					Type:      notificationv1.NotificationType_NOTIFICATION_TYPE_UNSPECIFIED,
+					Title:     "",
+					Body:      "",
+					Data:      map[string]string{"event_type": evt.EventType},
+					Priority:  notificationv1.NotificationPriority_NOTIFICATION_PRIORITY_LOW,
+					IsRead:    true,
+					CreatedAt: evt.OccurredAt,
+				}); err != nil {
+					return err
+				}
+				continue
+			}
+			if err := stream.Send(modelToProtoNotification(*notif)); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+func modelToProtoNotification(n models.Notification) *notificationv1.Notification {
+	data := make(map[string]string)
+	if len(n.Data) > 0 {
+		_ = json.Unmarshal(n.Data, &data)
+	}
+	protoNotif := &notificationv1.Notification{
+		Id:        n.ID.String(),
+		Type:      notificationTypeToProto(n.Type),
+		Title:     n.Title,
+		Body:      n.Body.String,
+		Data:      data,
+		Priority:  priorityToProto(n.Priority),
+		IsRead:    n.IsRead,
+		CreatedAt: n.CreatedAt.Unix(),
+		ActionId:  data["action_id"],
+		ActionDeepLink: data["action_deep_link"],
+		CategoryId: data["category_id"],
+	}
+	if n.ActorID.Valid {
+		protoNotif.Actor = &notificationv1.Actor{
+			UserId: n.ActorID.UUID.String(),
+		}
+		if username := data["actor_username"]; username != "" {
+			protoNotif.Actor.Username = username
+		}
+		if avatarURL := data["actor_avatar_url"]; avatarURL != "" {
+			protoNotif.Actor.AvatarUrl = avatarURL
+		}
+	}
+	if n.TargetType.Valid && n.TargetID.Valid {
+		protoNotif.Target = &notificationv1.Target{
+			Type: n.TargetType.String,
+			Id:   n.TargetID.UUID.String(),
+		}
+	}
+	return protoNotif
 }
 
 // Helper functions

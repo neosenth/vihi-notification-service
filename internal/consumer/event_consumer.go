@@ -161,6 +161,8 @@ const (
 	interactionEventTypeLikeCreated    = "interaction.like.created"
 	interactionEventTypeCommentCreated = "interaction.comment.created"
 	interactionEventTypeShareCreated   = "interaction.share.created"
+	interactionEventTypeMentionCreated = "interaction.mention.created"
+	interactionEventTypeReplyCreated   = "interaction.reply.created"
 )
 
 // Interaction event payloads (match interaction-service publisher; OwnerID optional for notification target)
@@ -172,16 +174,23 @@ type interactionLikeData struct {
 	IsLiked   bool   `json:"is_liked"`
 	LikeCount int64  `json:"like_count"`
 	OwnerID   string `json:"owner_id,omitempty"` // optional; when set, notify this user
+	Username  string `json:"username,omitempty"`
+	AvatarURL string `json:"avatar_url,omitempty"`
 }
 type interactionCommentData struct {
-	EventID      string `json:"event_id"`
-	EventType    string `json:"event_type"`
-	UserID       string `json:"user_id"`
-	VideoID      string `json:"video_id"`
-	CommentID    string `json:"comment_id"`
-	Content      string `json:"content,omitempty"`
-	CommentCount int64  `json:"comment_count"`
-	OwnerID      string `json:"owner_id,omitempty"`
+	EventID          string   `json:"event_id"`
+	EventType        string   `json:"event_type"`
+	UserID           string   `json:"user_id"`
+	VideoID          string   `json:"video_id"`
+	CommentID        string   `json:"comment_id"`
+	ParentID         string   `json:"parent_id,omitempty"`
+	ParentUserID     string   `json:"parent_user_id,omitempty"`
+	Content          string   `json:"content,omitempty"`
+	CommentCount     int64    `json:"comment_count"`
+	OwnerID          string   `json:"owner_id,omitempty"`
+	MentionedUserIDs []string `json:"mentioned_user_ids,omitempty"`
+	Username         string   `json:"username,omitempty"`
+	AvatarURL        string   `json:"avatar_url,omitempty"`
 }
 type interactionShareData struct {
 	EventID    string `json:"event_id"`
@@ -212,6 +221,18 @@ func (c *EventConsumer) handleInteractionCloudEvent(ctx context.Context, msg kaf
 			return err
 		}
 		return c.handleInteractionComment(ctx, data)
+	case interactionEventTypeMentionCreated:
+		var data interactionCommentData
+		if err := json.Unmarshal(ce.Data, &data); err != nil {
+			return err
+		}
+		return c.handleInteractionMention(ctx, data)
+	case interactionEventTypeReplyCreated:
+		var data interactionCommentData
+		if err := json.Unmarshal(ce.Data, &data); err != nil {
+			return err
+		}
+		return c.handleInteractionReply(ctx, data)
 	case interactionEventTypeShareCreated:
 		var data interactionShareData
 		if err := json.Unmarshal(ce.Data, &data); err != nil {
@@ -246,7 +267,15 @@ func (c *EventConsumer) handleInteractionLike(ctx context.Context, data interact
 	if ownerUUID == userUUID {
 		return nil
 	}
-	dataMap := map[string]string{"video_id": data.VideoID, "type": "like"}
+	dataMap := map[string]string{"video_id": data.VideoID, "type": "like", "event_id": data.EventID}
+	if data.Username != "" {
+		dataMap["actor_username"] = data.Username
+	}
+	if data.AvatarURL != "" {
+		dataMap["actor_avatar_url"] = data.AvatarURL
+	}
+	dataMap["action_id"] = "OPEN_VIDEO"
+	dataMap["action_deep_link"] = "vihi://video/" + data.VideoID
 	return c.notifService.CreateNotification(
 		ctx, ownerUUID, models.NotificationTypeLike,
 		"New like", "Someone liked your video",
@@ -278,11 +307,110 @@ func (c *EventConsumer) handleInteractionComment(ctx context.Context, data inter
 	if len(body) > 100 {
 		body = body[:100] + "..."
 	}
-	dataMap := map[string]string{"video_id": data.VideoID, "comment_id": data.CommentID, "type": "comment"}
+	dataMap := map[string]string{"video_id": data.VideoID, "comment_id": data.CommentID, "type": "comment", "event_id": data.EventID}
+	if data.Username != "" {
+		dataMap["actor_username"] = data.Username
+	}
+	if data.AvatarURL != "" {
+		dataMap["actor_avatar_url"] = data.AvatarURL
+	}
+	dataMap["action_id"] = "OPEN_VIDEO"
+	dataMap["action_deep_link"] = "vihi://video/" + data.VideoID
 	return c.notifService.CreateNotification(
 		ctx, ownerUUID, models.NotificationTypeComment,
 		"New comment", body,
 		dataMap, userUUID, videoUUID, "video", models.PriorityNormal,
+	)
+}
+
+func (c *EventConsumer) handleInteractionMention(ctx context.Context, data interactionCommentData) error {
+	if len(data.MentionedUserIDs) == 0 {
+		return nil
+	}
+	actorID, err := uuid.Parse(data.UserID)
+	if err != nil {
+		return err
+	}
+	videoUUID, err := uuid.Parse(data.VideoID)
+	if err != nil {
+		return err
+	}
+	body := data.Content
+	if len(body) > 100 {
+		body = body[:100] + "..."
+	}
+	for _, mentionedUserID := range data.MentionedUserIDs {
+		mentionedUUID, parseErr := uuid.Parse(mentionedUserID)
+		if parseErr != nil || mentionedUUID == actorID {
+			continue
+		}
+		payload := map[string]string{
+			"video_id":         data.VideoID,
+			"comment_id":       data.CommentID,
+			"type":             "mention",
+			"event_id":         data.EventID,
+			"action_id":        "OPEN_VIDEO",
+			"action_deep_link": "vihi://video/" + data.VideoID,
+		}
+		if data.Username != "" {
+			payload["actor_username"] = data.Username
+		}
+		if data.AvatarURL != "" {
+			payload["actor_avatar_url"] = data.AvatarURL
+		}
+		if err := c.notifService.CreateNotification(
+			ctx, mentionedUUID, models.NotificationTypeMention,
+			"Mentioned in comment", body,
+			payload, actorID, videoUUID, "video", models.PriorityNormal,
+		); err != nil {
+			log.Printf("[mention] failed creating mention notification target=%s: %v", mentionedUserID, err)
+		}
+	}
+	return nil
+}
+
+func (c *EventConsumer) handleInteractionReply(ctx context.Context, data interactionCommentData) error {
+	if data.ParentUserID == "" {
+		return nil
+	}
+	parentUUID, err := uuid.Parse(data.ParentUserID)
+	if err != nil {
+		return err
+	}
+	actorID, err := uuid.Parse(data.UserID)
+	if err != nil {
+		return err
+	}
+	if parentUUID == actorID {
+		return nil
+	}
+	videoUUID, err := uuid.Parse(data.VideoID)
+	if err != nil {
+		return err
+	}
+	body := data.Content
+	if len(body) > 100 {
+		body = body[:100] + "..."
+	}
+	payload := map[string]string{
+		"video_id":          data.VideoID,
+		"comment_id":        data.CommentID,
+		"parent_comment_id": data.ParentID,
+		"type":              "reply",
+		"event_id":          data.EventID,
+		"action_id":         "OPEN_VIDEO",
+		"action_deep_link":  "vihi://video/" + data.VideoID,
+	}
+	if data.Username != "" {
+		payload["actor_username"] = data.Username
+	}
+	if data.AvatarURL != "" {
+		payload["actor_avatar_url"] = data.AvatarURL
+	}
+	return c.notifService.CreateNotification(
+		ctx, parentUUID, models.NotificationTypeReply,
+		"New reply", body,
+		payload, actorID, videoUUID, "video", models.PriorityNormal,
 	)
 }
 
@@ -306,7 +434,7 @@ func (c *EventConsumer) handleInteractionShare(ctx context.Context, data interac
 	if ownerUUID == userUUID {
 		return nil
 	}
-	dataMap := map[string]string{"video_id": data.VideoID, "platform": data.Platform, "type": "share"}
+	dataMap := map[string]string{"video_id": data.VideoID, "platform": data.Platform, "type": "share", "event_id": data.EventID}
 	return c.notifService.CreateNotification(
 		ctx, ownerUUID, models.NotificationTypeTrending,
 		"Video shared", "Someone shared your video",
@@ -319,9 +447,10 @@ const userEventTypeFollowCreated = "vihi.user.follow.created"
 
 // userFollowEventData is the CloudEvent data payload for follow events
 type userFollowEventData struct {
-	FollowerID  string `json:"follower_id"`
-	FollowingID string `json:"following_id"`
-	Timestamp   int64  `json:"timestamp"`
+	FollowerID    string `json:"follower_id"`
+	FollowingID   string `json:"following_id"`
+	Timestamp     int64  `json:"timestamp"`
+	FollowerCount int64  `json:"follower_count,omitempty"`
 }
 
 func (c *EventConsumer) handleFollowEvent(ctx context.Context, msg kafka.Message) error {
@@ -345,14 +474,35 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, msg kafka.Message
 		return err
 	}
 	dataMap := map[string]string{
-		"follower_id": data.FollowerID,
-		"type":        "follow",
+		"follower_id":      data.FollowerID,
+		"type":             "follow",
+		"event_id":         ce.ID,
+		"action_id":        "OPEN_PROFILE",
+		"action_deep_link": "vihi://profile/" + data.FollowerID,
 	}
-	return c.notifService.CreateNotification(
+	if err := c.notifService.CreateNotification(
 		ctx, followingID, models.NotificationTypeFollow,
 		"New follower", "Someone started following you",
 		dataMap, followerID, followingID, "user", models.PriorityHigh,
-	)
+	); err != nil {
+		return err
+	}
+	if isFollowerMilestone(data.FollowerCount) {
+		milestonePayload := map[string]string{
+			"type":             "milestone",
+			"event_id":         ce.ID + ":milestone",
+			"milestone_kind":   "followers",
+			"milestone_value":  strconv.FormatInt(data.FollowerCount, 10),
+			"action_id":        "OPEN_PROFILE",
+			"action_deep_link": "vihi://profile/" + data.FollowingID,
+		}
+		return c.notifService.CreateNotification(
+			ctx, followingID, models.NotificationTypeMilestone,
+			"Milestone reached!", "Your profile reached a new follower milestone.",
+			milestonePayload, followerID, followingID, "user", models.PriorityHigh,
+		)
+	}
+	return nil
 }
 
 // videoProcessedData matches media-service VideoProcessingCompletedEvent (from CloudEvent data)
@@ -382,7 +532,7 @@ func (c *EventConsumer) handleVideoProcessedEvent(ctx context.Context, msg kafka
 	if err != nil {
 		return err
 	}
-	dataMap := map[string]string{"video_id": data.VideoID, "type": "video_ready"}
+	dataMap := map[string]string{"video_id": data.VideoID, "type": "video_ready", "event_id": ce.ID}
 	return c.notifService.CreateNotification(
 		ctx, userID, models.NotificationTypeVideoReady,
 		"Video ready", "Your video is ready to watch",
@@ -435,6 +585,7 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, msg kafka.Me
 		"conversation_id": event.ConversationID,
 		"type":            "chat",
 		"userId":          event.SenderID,
+		"event_id":        ce.ID,
 	}
 	body := event.Content
 	if len(body) > 100 {
@@ -468,6 +619,7 @@ const (
 type jobEventPayload struct {
 	Event             string   `json:"event"`
 	JobID             string   `json:"job_id"`
+	BidID             string   `json:"bid_id"`
 	PosterID          string   `json:"poster_id"`
 	BidderID          string   `json:"bidder_id"`
 	HiredUserID       string   `json:"hired_user_id"`
@@ -487,6 +639,9 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, msg kafka.Message) e
 	}
 	jobUUID, _ := uuid.Parse(payload.JobID)
 	data := map[string]string{"job_id": payload.JobID, "type": "job"}
+	if payload.BidID != "" {
+		data["bid_id"] = payload.BidID
+	}
 	if payload.JobTitle != "" {
 		data["job_title"] = payload.JobTitle
 	}
@@ -504,6 +659,8 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, msg kafka.Message) e
 		if payload.Amount > 0 {
 			data["amount"] = strconv.FormatInt(payload.Amount, 10)
 		}
+		data["action_id"] = "OPEN_JOB"
+		data["action_deep_link"] = "vihi://job/" + payload.JobID
 		return c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeNewBid,
 			"New bid", "Someone placed a bid on your job",
 			data, bidderID, jobUUID, "job", models.PriorityHigh)
@@ -514,6 +671,8 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, msg kafka.Message) e
 			return nil
 		}
 		posterID, _ := uuid.Parse(payload.PosterID)
+		data["action_id"] = "OPEN_JOB"
+		data["action_deep_link"] = "vihi://job/" + payload.JobID
 		return c.notifService.CreateNotification(ctx, bidderID, models.NotificationTypeBidAccepted,
 			"Bid accepted", "Your bid was accepted",
 			data, posterID, jobUUID, "job", models.PriorityHigh)
@@ -530,6 +689,8 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, msg kafka.Message) e
 			notifType = models.NotificationTypeQuotaRefunded
 			title, body = "Bid declined", "Your bid was not selected. Your daily bid quota has been refunded."
 		}
+		data["action_id"] = "OPEN_JOB"
+		data["action_deep_link"] = "vihi://job/" + payload.JobID
 		return c.notifService.CreateNotification(ctx, bidderID, notifType, title, body,
 			data, posterID, jobUUID, "job", models.PriorityNormal)
 
@@ -605,5 +766,17 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, msg kafka.Message) e
 	default:
 		log.Printf("[job] unknown job event type: %s", payload.Event)
 		return nil
+	}
+}
+
+func isFollowerMilestone(count int64) bool {
+	if count <= 0 {
+		return false
+	}
+	switch count {
+	case 10, 50, 100, 500, 1000, 5000, 10000:
+		return true
+	default:
+		return false
 	}
 }

@@ -93,6 +93,11 @@ func (r *NotificationRepository) GetNotifications(
 		query += fmt.Sprintf(" AND type = $%d", argIdx)
 		args = append(args, typeFilter)
 		argIdx++
+	} else {
+		// Alerts feed excludes plain chat messages; smart messages remain visible.
+		query += fmt.Sprintf(" AND type <> $%d", argIdx)
+		args = append(args, models.NotificationTypeMessage)
+		argIdx++
 	}
 
 	query += " ORDER BY created_at DESC LIMIT $" + fmt.Sprintf("%d", argIdx) + " OFFSET $" + fmt.Sprintf("%d", argIdx+1)
@@ -103,11 +108,75 @@ func (r *NotificationRepository) GetNotifications(
 	return notifications, err
 }
 
+// CountNotifications returns total notifications for a user under optional filters.
+func (r *NotificationRepository) CountNotifications(
+	ctx context.Context,
+	userID uuid.UUID,
+	unreadOnly bool,
+	typeFilter string,
+) (int64, error) {
+	query := `
+		SELECT COUNT(*)
+		FROM notifications
+		WHERE user_id = $1
+	`
+	args := []interface{}{userID}
+	argIdx := 2
+
+	if unreadOnly {
+		query += " AND is_read = FALSE"
+	}
+
+	if typeFilter != "" {
+		query += fmt.Sprintf(" AND type = $%d", argIdx)
+		args = append(args, typeFilter)
+	} else {
+		// Keep total count aligned with list query behavior.
+		query += fmt.Sprintf(" AND type <> $%d", argIdx)
+		args = append(args, models.NotificationTypeMessage)
+	}
+
+	var total int64
+	if err := r.db.GetContext(ctx, &total, query, args...); err != nil {
+		return 0, err
+	}
+	return total, nil
+}
+
+// GetNotificationByID retrieves a single notification owned by a user.
+func (r *NotificationRepository) GetNotificationByID(
+	ctx context.Context,
+	userID uuid.UUID,
+	notificationID uuid.UUID,
+) (*models.Notification, error) {
+	const query = `
+		SELECT id, user_id, type, title, body, data, actor_id, target_type, target_id,
+		       priority, is_read, created_at
+		FROM notifications
+		WHERE id = $1 AND user_id = $2
+		LIMIT 1
+	`
+	var notif models.Notification
+	if err := r.db.GetContext(ctx, &notif, query, notificationID, userID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &notif, nil
+}
+
 // GetUnreadCount returns the unread notification count for a user
 func (r *NotificationRepository) GetUnreadCount(ctx context.Context, userID uuid.UUID) (int, error) {
 	var count int
-	query := `SELECT get_unread_count($1)`
-	err := r.db.GetContext(ctx, &count, query, userID)
+	query := `
+		SELECT COUNT(*)::INT
+		FROM notifications
+		WHERE user_id = $1
+		  AND is_read = FALSE
+		  AND type <> $2
+	`
+	err := r.db.GetContext(ctx, &count, query, userID, models.NotificationTypeMessage)
 	return count, err
 }
 
