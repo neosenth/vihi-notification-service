@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"strconv"
 	"strings"
@@ -294,7 +295,7 @@ func (c *EventConsumer) handleInteractionLike(ctx context.Context, data interact
 	}
 	dataMap["action_id"] = "OPEN_VIDEO"
 	dataMap["action_deep_link"] = "vihi://video/" + data.VideoID
-	body := actorDisplayName + " liked your video"
+	body := withActorOrFallback(actorDisplayName, "%s liked your video", "Your video was liked")
 	return c.notifService.CreateNotification(
 		ctx, ownerUUID, models.NotificationTypeLike,
 		"New like", body,
@@ -347,7 +348,7 @@ func (c *EventConsumer) handleInteractionComment(ctx context.Context, data inter
 	dataMap["action_deep_link"] = "vihi://video/" + data.VideoID
 	return c.notifService.CreateNotification(
 		ctx, ownerUUID, models.NotificationTypeComment,
-		"New comment from "+actorName, body,
+		withActorOrFallback(actorName, "New comment from %s", "New comment"), body,
 		dataMap, userUUID, videoUUID, "video", models.PriorityNormal,
 	)
 }
@@ -447,7 +448,8 @@ func (c *EventConsumer) handleInteractionReply(ctx context.Context, data interac
 	actorName := actorNameFromFields(data.DisplayName, data.Username)
 	return c.notifService.CreateNotification(
 		ctx, parentUUID, models.NotificationTypeReply,
-		"New reply from "+actorName, body,
+		withActorOrFallback(actorName, "New reply from %s", "New reply"),
+		body,
 		payload, actorID, videoUUID, "video", models.PriorityNormal,
 	)
 }
@@ -491,7 +493,7 @@ func (c *EventConsumer) handleInteractionShare(ctx context.Context, data interac
 	}
 	return c.notifService.CreateNotification(
 		ctx, ownerUUID, models.NotificationTypeTrending,
-		"Video shared", actorName+" shared your video",
+		"Video shared", withActorOrFallback(actorName, "%s shared your video", "Your video was shared"),
 		dataMap, userUUID, videoUUID, "video", models.PriorityNormal,
 	)
 }
@@ -543,7 +545,7 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, msg kafka.Message
 	}
 	if err := c.notifService.CreateNotification(
 		ctx, followingID, models.NotificationTypeFollow,
-		"New follower", actorName+" started following you",
+		"New follower", withActorOrFallback(actorName, "%s started following you", "You have a new follower"),
 		dataMap, followerID, followingID, "user", models.PriorityHigh,
 	); err != nil {
 		return err
@@ -670,10 +672,10 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, msg kafka.Me
 		data["thumbnail_url"] = event.ThumbnailURL
 	}
 	notifType := models.NotificationTypeMessage
-	title := "New message from " + actorName
+	title := withActorOrFallback(actorName, "New message from %s", "New message")
 	if strings.EqualFold(event.MessageType, "MESSAGE_TYPE_SMART") || strings.EqualFold(event.MessageType, "smart") {
 		notifType = models.NotificationTypeSmartMessage
-		title = "New update from " + actorName
+		title = withActorOrFallback(actorName, "New update from %s", "New update")
 		data["type"] = "smart_message"
 		if event.JobID != "" {
 			data["job_id"] = event.JobID
@@ -828,7 +830,7 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, msg kafka.Message) e
 		data["primary_action_label"] = "Accept"
 		data["secondary_action_label"] = "Deny"
 		return c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeNewBid,
-			"New bid", actorName+" placed a bid on your job",
+			"New bid", withActorOrFallback(actorName, "%s placed a bid on your job", "A bid was placed on your job"),
 			data, bidderID, jobUUID, "job", models.PriorityHigh)
 
 	case jobEventBidAccepted:
@@ -954,7 +956,14 @@ func actorNameFromFields(displayName, username string) string {
 	if v := strings.TrimSpace(username); v != "" {
 		return v
 	}
-	return "A user"
+	return ""
+}
+
+func withActorOrFallback(actorName, withNameFmt, fallback string) string {
+	if strings.TrimSpace(actorName) == "" {
+		return fallback
+	}
+	return fmt.Sprintf(withNameFmt, actorName)
 }
 
 func isFollowerMilestone(count int64) bool {

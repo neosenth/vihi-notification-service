@@ -9,7 +9,7 @@ func TestActorNameFromFields(t *testing.T) {
 	if got := actorNameFromFields("", "username"); got != "username" {
 		t.Fatalf("expected username fallback, got %q", got)
 	}
-	if got := actorNameFromFields("", ""); got != "A user" {
-		t.Fatalf("expected default fallback, got %q", got)
+	if got := actorNameFromFields("", ""); got != "" {
+		t.Fatalf("expected empty fallback, got %q", got)
 	}
 }
