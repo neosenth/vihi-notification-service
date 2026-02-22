@@ -268,12 +268,13 @@ func (s *NotificationService) sendPushNotification(
 		return
 	}
 	var msg *fcm.Message
+	imageURL := sanitizeNetworkURL(strings.TrimSpace(data["thumbnail_url"]))
 	if notifType == models.NotificationTypeMessage {
 		senderID := data["userId"]
 		collapseKey := "chat:" + userID.String() + ":" + senderID
-		msg = fcm.BuildMessageWithCollapseKey(title, body, data, priority, collapseKey)
+		msg = fcm.BuildMessageWithCollapseKey(title, body, data, priority, collapseKey, imageURL)
 	} else {
-		msg = fcm.BuildMessage(title, body, data, priority)
+		msg = fcm.BuildMessage(title, body, data, priority, imageURL)
 	}
 	tokens := make([]string, len(devices))
 	for i, d := range devices {
@@ -445,6 +446,57 @@ func normalizeNotificationData(
 	}
 	out["type"] = notifType
 
+	actorDisplayName := firstNonEmpty(
+		out["actor_display_name"],
+		out["actor_username"],
+		out["sender_display_name"],
+		out["sender_username"],
+		out["follower_display_name"],
+		out["follower_username"],
+	)
+	if actorDisplayName != "" {
+		out["actor_display_name"] = actorDisplayName
+	}
+
+	actorUsername := firstNonEmpty(
+		out["actor_username"],
+		out["sender_username"],
+		out["follower_username"],
+	)
+	if actorUsername != "" {
+		out["actor_username"] = actorUsername
+	}
+
+	actorAvatarURL := firstNonEmpty(
+		out["actor_avatar_url"],
+		out["sender_avatar_url"],
+		out["follower_avatar_url"],
+	)
+	if actorAvatarURL = sanitizeNetworkURL(actorAvatarURL); actorAvatarURL != "" {
+		out["actor_avatar_url"] = actorAvatarURL
+	} else {
+		delete(out, "actor_avatar_url")
+	}
+
+	thumbnailURL := firstNonEmpty(
+		out["thumbnail_url"],
+		out["video_thumbnail"],
+		out["thumbnail"],
+	)
+	if thumbnailURL = sanitizeNetworkURL(thumbnailURL); thumbnailURL != "" {
+		out["thumbnail_url"] = thumbnailURL
+	} else {
+		delete(out, "thumbnail_url")
+	}
+
+	messagePreview := firstNonEmpty(
+		out["message_preview"],
+		out["content"],
+	)
+	if messagePreview != "" {
+		out["message_preview"] = messagePreview
+	}
+
 	actionID := strings.TrimSpace(out["action_id"])
 	if !isAllowedActionID(actionID) {
 		actionID = defaultActionID(notifType)
@@ -490,6 +542,34 @@ func normalizeNotificationData(
 		delete(out, "secondary_action_id")
 	}
 	return out
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		trimmed := strings.TrimSpace(value)
+		if trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
+}
+
+func sanitizeNetworkURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return ""
+	}
+	if strings.TrimSpace(parsed.Host) == "" {
+		return ""
+	}
+	return parsed.String()
 }
 
 func isAllowedActionID(actionID string) bool {

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"log"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -152,7 +153,7 @@ func (h *NotificationHandler) GetNotifications(
 			HasNext:     hasNext,
 			HasPrevious: page > 1,
 		},
-		UnreadCount:   int32(unreadCount),
+		UnreadCount: int32(unreadCount),
 	}), nil
 }
 
@@ -409,10 +410,15 @@ func modelToProtoNotification(n models.Notification) *notificationv1.Notificatio
 		protoNotif.Actor = &notificationv1.Actor{
 			UserId: n.ActorID.UUID.String(),
 		}
-		if username := data["actor_username"]; username != "" {
+		if username := firstNonEmpty(
+			data["actor_display_name"],
+			data["actor_username"],
+			data["sender_display_name"],
+			data["sender_username"],
+		); username != "" {
 			protoNotif.Actor.Username = username
 		}
-		if avatarURL := data["actor_avatar_url"]; avatarURL != "" {
+		if avatarURL := firstNonEmpty(data["actor_avatar_url"], data["sender_avatar_url"]); avatarURL != "" {
 			protoNotif.Actor.AvatarUrl = avatarURL
 		}
 	}
@@ -423,6 +429,15 @@ func modelToProtoNotification(n models.Notification) *notificationv1.Notificatio
 		}
 	}
 	return protoNotif
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
 }
 
 // Helper functions

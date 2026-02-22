@@ -19,7 +19,11 @@ import (
 )
 
 // Max length in bytes for apns-collapse-id (APNS limit); Android collapse_key is more lenient.
-const maxCollapseKeyBytes = 64
+const (
+	maxCollapseKeyBytes       = 64
+	maxNotificationTitleBytes = 180
+	maxNotificationBodyBytes  = 1024
+)
 
 const firebaseMessagingScope = "https://www.googleapis.com/auth/firebase.messaging"
 
@@ -220,8 +224,8 @@ func (c *Client) SendToMultiple(ctx context.Context, tokens []string, msg *Messa
 
 // BuildMessage creates a message with proper platform configs.
 // Use BuildMessageWithCollapseKey to set a collapse key (e.g. for chat so the same sender replaces previous).
-func BuildMessage(title, body string, data map[string]string, priority string) *Message {
-	return BuildMessageWithCollapseKey(title, body, data, priority, "")
+func BuildMessage(title, body string, data map[string]string, priority, imageURL string) *Message {
+	return BuildMessageWithCollapseKey(title, body, data, priority, "", imageURL)
 }
 
 // truncateToMaxBytes truncates s to at most maxBytes UTF-8 bytes (avoids cutting a rune in half).
@@ -239,12 +243,15 @@ func truncateToMaxBytes(s string, maxBytes int) string {
 // BuildMessageWithCollapseKey creates a message and sets collapseKey on Android and apns-collapse-id on iOS.
 // When non-empty, the device replaces the previous notification with the same collapse key (e.g. chat:recipientID:senderID).
 // Collapse key is truncated to 64 bytes to satisfy APNS apns-collapse-id limit.
-func BuildMessageWithCollapseKey(title, body string, data map[string]string, priority, collapseKey string) *Message {
+func BuildMessageWithCollapseKey(title, body string, data map[string]string, priority, collapseKey, imageURL string) *Message {
 	collapseKey = truncateToMaxBytes(collapseKey, maxCollapseKeyBytes)
+	title = truncateToMaxBytes(title, maxNotificationTitleBytes)
+	body = truncateToMaxBytes(body, maxNotificationBodyBytes)
 	msg := &Message{
 		Notification: &Notification{
 			Title: title,
 			Body:  body,
+			Image: imageURL,
 		},
 		Data: data,
 	}
