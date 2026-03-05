@@ -84,15 +84,17 @@ func main() {
 		cfg,
 	)
 
-	// Initialize Kafka consumer
-	eventConsumer := consumer.NewEventConsumer(&cfg.Kafka, notifService)
+	// Initialize NATS consumer
+	eventConsumer := consumer.NewEventConsumer(&cfg.NATS, notifService)
+	consumerCtx, consumerCancel := context.WithCancel(context.Background())
 
-	// Start Kafka consumer
+	// Start NATS consumer
 	go func() {
-		if err := eventConsumer.Start(context.Background()); err != nil {
-			log.Printf("Kafka consumer error: %v", err)
+		if err := eventConsumer.Start(consumerCtx); err != nil && consumerCtx.Err() == nil {
+			log.Printf("NATS consumer error: %v", err)
 		}
 	}()
+	defer consumerCancel()
 	defer eventConsumer.Stop()
 
 	// Initialize handler
@@ -168,6 +170,7 @@ func main() {
 	<-quit
 
 	log.Println("Shutting down server...")
+	consumerCancel()
 
 	// Graceful shutdown with timeout
 	ctx, cancel = context.WithTimeout(context.Background(), 30*time.Second)

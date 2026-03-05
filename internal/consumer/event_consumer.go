@@ -3,7 +3,6 @@ package consumer
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"strconv"
@@ -14,19 +13,27 @@ import (
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/service"
 	"github.com/google/uuid"
-	"github.com/segmentio/kafka-go"
+	"github.com/nats-io/nats.go"
 )
 
-// EventConsumer consumes events from Kafka and creates notifications
+type subjectSubscription struct {
+	sub     *nats.Subscription
+	subject string
+	durable string
+}
+
+// EventConsumer consumes events from JetStream and creates notifications
 type EventConsumer struct {
-	readers      []*kafka.Reader
+	nc           *nats.Conn
+	js           nats.JetStreamContext
+	subs         []subjectSubscription
 	notifService *service.NotificationService
-	cfg          *config.KafkaConfig
+	cfg          *config.NATSConfig
 }
 
 // NewEventConsumer creates a new event consumer
 func NewEventConsumer(
-	cfg *config.KafkaConfig,
+	cfg *config.NATSConfig,
 	notifService *service.NotificationService,
 ) *EventConsumer {
 	return &EventConsumer{
@@ -35,49 +42,58 @@ func NewEventConsumer(
 	}
 }
 
-// Start starts consuming messages from all topics
+// Start starts consuming messages from all subjects
 func (c *EventConsumer) Start(ctx context.Context) error {
-	topics := []string{
-		c.cfg.Topics.InteractionEvents,
-		c.cfg.Topics.UserEvents,
-		c.cfg.Topics.VideoEvents,
-		c.cfg.Topics.ChatEvents,
-		c.cfg.Topics.JobEvents,
+	subjects := []string{
+		c.cfg.Subjects.InteractionEvents,
+		c.cfg.Subjects.UserEvents,
+		c.cfg.Subjects.VideoEvents,
+		c.cfg.Subjects.ChatEvents,
+		c.cfg.Subjects.JobEvents,
 	}
 
-	// Dialer aligned with media-service: Cilium/K8s-friendly timeouts and DualStack
-	dialer := &kafka.Dialer{
-		ClientID:  "vihi-notification-service-consumer",
-		Timeout:   30 * time.Second,
-		KeepAlive: 10 * time.Second,
-		DualStack: true,
+	if len(c.cfg.Servers) == 0 || strings.TrimSpace(strings.Join(c.cfg.Servers, ",")) == "" {
+		return fmt.Errorf("NATS_SERVERS is required")
 	}
+	if strings.TrimSpace(c.cfg.AuthToken) == "" {
+		return fmt.Errorf("NATS_AUTH_TOKEN is required")
+	}
+	nc, err := nats.Connect(strings.Join(c.cfg.Servers, ","), nats.Token(c.cfg.AuthToken), nats.Name("vihi-notification-service-consumer"))
+	if err != nil {
+		return fmt.Errorf("connect NATS: %w", err)
+	}
+	js, err := nc.JetStream()
+	if err != nil {
+		nc.Close()
+		return fmt.Errorf("create JetStream context: %w", err)
+	}
+	c.nc = nc
+	c.js = js
+	c.subs = make([]subjectSubscription, 0, len(subjects))
 
-	for _, topic := range topics {
-		reader := kafka.NewReader(kafka.ReaderConfig{
-			Brokers:     c.cfg.Brokers,
-			GroupID:     c.cfg.ConsumerGroup,
-			Topic:       topic,
-			StartOffset: kafka.LastOffset,
-			Dialer:      dialer,
-
-			MinBytes: 1,
-			MaxBytes: 10e6,
-			// MaxWait below Cilium/L4 idle timeout to avoid "Request Timed Out" noise
-			MaxWait:          500 * time.Millisecond,
-			ReadBatchTimeout: 10 * time.Second,
-			CommitInterval:   1 * time.Second,
-
-			SessionTimeout:    30 * time.Second,
-			RebalanceTimeout:  30 * time.Second,
-			HeartbeatInterval: 3 * time.Second,
-
-			Logger:      nil,
-			ErrorLogger: log.New(log.Writer(), "[kafka-go-error] ", log.LstdFlags),
-		})
-		c.readers = append(c.readers, reader)
-
-		go c.consumeTopic(ctx, reader, topic)
+	for _, subject := range subjects {
+		stream, err := streamForSubject(subject)
+		if err != nil {
+			log.Printf("Skipping subject=%s: %v", subject, err)
+			continue
+		}
+		durable := deriveDurableName(c.cfg.Durable, subject)
+		sub, err := js.PullSubscribe(
+			subject,
+			durable,
+			nats.BindStream(stream),
+			nats.ManualAck(),
+			nats.AckExplicit(),
+			nats.AckWait(30*time.Second),
+			nats.MaxDeliver(5),
+		)
+		if err != nil {
+			log.Printf("Subscribe failed subject=%s durable=%s: %v", subject, durable, err)
+			continue
+		}
+		ss := subjectSubscription{sub: sub, subject: subject, durable: durable}
+		c.subs = append(c.subs, ss)
+		go c.consumeSubject(ctx, ss)
 	}
 
 	return nil
@@ -85,65 +101,68 @@ func (c *EventConsumer) Start(ctx context.Context) error {
 
 // Stop stops all consumers
 func (c *EventConsumer) Stop() error {
-	for _, reader := range c.readers {
-		if err := reader.Close(); err != nil {
-			log.Printf("Error closing reader: %v", err)
+	for _, sub := range c.subs {
+		if sub.sub != nil {
+			_ = sub.sub.Drain()
 		}
+	}
+	if c.nc != nil {
+		c.nc.Close()
 	}
 	return nil
 }
 
-func (c *EventConsumer) consumeTopic(ctx context.Context, reader *kafka.Reader, topic string) {
-	log.Printf("Starting consumer for topic: %s", topic)
+func (c *EventConsumer) consumeSubject(ctx context.Context, ss subjectSubscription) {
+	subject := ss.subject
+	log.Printf("Starting consumer for subject: %s", subject)
 
 	for {
 		select {
 		case <-ctx.Done():
-			log.Printf("Stopping consumer for topic: %s", topic)
+			log.Printf("Stopping consumer for subject: %s", subject)
 			return
 		default:
 		}
 
-		fetchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		msg, err := reader.FetchMessage(fetchCtx)
-		cancel()
+		msgs, err := ss.sub.Fetch(1, nats.MaxWait(2*time.Second))
 		if err != nil {
 			if ctx.Err() != nil {
 				return
 			}
-			// Timeout with no message is normal for idle topics; don't log or back off
-			if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			if err == nats.ErrTimeout {
 				continue
 			}
-			log.Printf("Error fetching message from %s: %v", topic, err)
+			log.Printf("Error fetching message from %s: %v", subject, err)
 			time.Sleep(time.Second)
 			continue
 		}
 
-		if err := c.handleMessage(ctx, topic, msg); err != nil {
-			log.Printf("Error handling message from %s: %v", topic, err)
-		}
-
-		if err := reader.CommitMessages(ctx, msg); err != nil {
-			log.Printf("Error committing message from %s: %v", topic, err)
+		for _, msg := range msgs {
+			if err := c.handleMessage(ctx, subject, msg.Data); err != nil {
+				log.Printf("Error handling message from %s: %v", subject, err)
+				continue
+			}
+			if err := msg.Ack(); err != nil {
+				log.Printf("Error acking message from %s: %v", subject, err)
+			}
 		}
 	}
 }
 
-func (c *EventConsumer) handleMessage(ctx context.Context, topic string, msg kafka.Message) error {
-	switch topic {
-	case c.cfg.Topics.InteractionEvents:
-		return c.handleInteractionCloudEvent(ctx, msg)
-	case c.cfg.Topics.UserEvents:
-		return c.handleFollowEvent(ctx, msg)
-	case c.cfg.Topics.VideoEvents:
-		return c.handleVideoProcessedEvent(ctx, msg)
-	case c.cfg.Topics.ChatEvents:
-		return c.handleChatMessageEvent(ctx, msg)
-	case c.cfg.Topics.JobEvents:
-		return c.handleJobEvent(ctx, msg)
+func (c *EventConsumer) handleMessage(ctx context.Context, subject string, payload []byte) error {
+	switch subject {
+	case c.cfg.Subjects.InteractionEvents:
+		return c.handleInteractionCloudEvent(ctx, payload)
+	case c.cfg.Subjects.UserEvents:
+		return c.handleFollowEvent(ctx, payload)
+	case c.cfg.Subjects.VideoEvents:
+		return c.handleVideoProcessedEvent(ctx, payload)
+	case c.cfg.Subjects.ChatEvents:
+		return c.handleChatMessageEvent(ctx, payload)
+	case c.cfg.Subjects.JobEvents:
+		return c.handleJobEvent(ctx, payload)
 	default:
-		log.Printf("Unknown topic: %s", topic)
+		log.Printf("Unknown subject: %s", subject)
 		return nil
 	}
 }
@@ -213,9 +232,9 @@ type interactionShareData struct {
 }
 
 // handleInteractionCloudEvent routes interaction.events by CloudEvent type and parses ce.Data
-func (c *EventConsumer) handleInteractionCloudEvent(ctx context.Context, msg kafka.Message) error {
+func (c *EventConsumer) handleInteractionCloudEvent(ctx context.Context, payload []byte) error {
 	var ce cloudEventEnvelope
-	if err := json.Unmarshal(msg.Value, &ce); err != nil {
+	if err := json.Unmarshal(payload, &ce); err != nil {
 		return err
 	}
 	switch ce.Type {
@@ -512,9 +531,9 @@ type userFollowEventData struct {
 	FollowerCount       int64  `json:"follower_count,omitempty"`
 }
 
-func (c *EventConsumer) handleFollowEvent(ctx context.Context, msg kafka.Message) error {
+func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) error {
 	var ce cloudEventEnvelope
-	if err := json.Unmarshal(msg.Value, &ce); err != nil {
+	if err := json.Unmarshal(payload, &ce); err != nil {
 		return err
 	}
 	if ce.Type != userEventTypeFollowCreated {
@@ -575,9 +594,9 @@ type videoProcessedData struct {
 	UserID  string `json:"user_id"`
 }
 
-func (c *EventConsumer) handleVideoProcessedEvent(ctx context.Context, msg kafka.Message) error {
+func (c *EventConsumer) handleVideoProcessedEvent(ctx context.Context, payload []byte) error {
 	var ce cloudEventEnvelope
-	if err := json.Unmarshal(msg.Value, &ce); err != nil {
+	if err := json.Unmarshal(payload, &ce); err != nil {
 		return err
 	}
 	if ce.Type != "vihi.video.processing.completed" {
@@ -625,9 +644,9 @@ type chatMessageEventData struct {
 	Timestamp         int64  `json:"timestamp"`
 }
 
-func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, msg kafka.Message) error {
+func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []byte) error {
 	var ce cloudEventEnvelope
-	if err := json.Unmarshal(msg.Value, &ce); err != nil {
+	if err := json.Unmarshal(payload, &ce); err != nil {
 		log.Printf("[chat] failed to unmarshal CloudEvent: %v", err)
 		return err
 	}
@@ -780,9 +799,9 @@ type jobEventPayload struct {
 	CancelledBy       string   `json:"cancelled_by"`
 }
 
-func (c *EventConsumer) handleJobEvent(ctx context.Context, msg kafka.Message) error {
+func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 	var payload jobEventPayload
-	if err := json.Unmarshal(msg.Value, &payload); err != nil {
+	if err := json.Unmarshal(raw, &payload); err != nil {
 		log.Printf("[job] failed to unmarshal job event: %v", err)
 		return err
 	}
@@ -946,6 +965,34 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, msg kafka.Message) e
 	default:
 		log.Printf("[job] unknown job event type: %s", payload.Event)
 		return nil
+	}
+}
+
+func deriveDurableName(base, subject string) string {
+	switch subject {
+	case "vihi.user.events.v1":
+		return base + "-user"
+	case "vihi.chat.events.v1":
+		return base + "-chat"
+	case "vihi.job.events.v1":
+		return base + "-job"
+	default:
+		return base
+	}
+}
+
+func streamForSubject(subject string) (string, error) {
+	switch subject {
+	case "vihi.interaction.engagement.events.v1":
+		return "INTERACTION_EVENTS", nil
+	case "vihi.video.lifecycle.events.v1", "vihi.video.processing.events.v1":
+		return "VIDEO_EVENTS", nil
+	case "vihi.user.events.v1", "vihi.chat.events.v1":
+		return "USER_CHAT_EVENTS", nil
+	case "vihi.job.events.v1", "vihi.share.events.v1":
+		return "JOB_SHARE_EVENTS", nil
+	default:
+		return "", fmt.Errorf("unknown stream for subject %q", subject)
 	}
 }
 

@@ -14,7 +14,7 @@ type Config struct {
 	Service  ServiceConfig
 	Database DatabaseConfig
 	Redis    RedisConfig
-	Kafka    KafkaConfig
+	NATS     NATSConfig
 	FCM      FCMConfig
 }
 
@@ -64,15 +64,16 @@ type RedisConfig struct {
 	MinIdleConns     int
 }
 
-// KafkaConfig holds Kafka settings
-type KafkaConfig struct {
-	Brokers       []string
-	ConsumerGroup string
-	Topics        KafkaTopics
+// NATSConfig holds NATS settings
+type NATSConfig struct {
+	Servers       []string
+	AuthToken     string
+	Durable       string
+	Subjects      NATSSubjects
 }
 
-// KafkaTopics defines the topics to consume
-type KafkaTopics struct {
+// NATSSubjects defines the NATS subjects to consume
+type NATSSubjects struct {
 	InteractionEvents string // Like/comment/share (CloudEvents)
 	UserEvents        string // User events: follow, etc.
 	VideoEvents       string // Video lifecycle: processed, etc.
@@ -115,15 +116,16 @@ func Load() (*Config, error) {
 			ConnMaxLifetime: getEnvAsDurationOrDefault("DB_CONN_MAX_LIFETIME", 5*time.Minute),
 		},
 		Redis: loadRedisConfig(),
-		Kafka: KafkaConfig{
-			Brokers:       getEnvAsSlice("KAFKA_BROKERS", []string{"localhost:9092"}, ","),
-			ConsumerGroup: getEnvOrDefault("KAFKA_CONSUMER_GROUP", "notification-service"),
-			Topics: KafkaTopics{
-				InteractionEvents: getEnvOrDefault("KAFKA_TOPIC_INTERACTION_EVENTS", "vihi.interaction.engagement.events.v1"),
-				UserEvents:        getEnvOrDefault("KAFKA_TOPIC_USER_EVENTS", "vihi.user.events.v1"),
-				VideoEvents:       getEnvOrDefault("KAFKA_TOPIC_VIDEO_EVENTS", "vihi.video.processing.events.v1"),
-				ChatEvents:        getEnvOrDefault("KAFKA_TOPIC_CHAT_EVENTS", "vihi.chat.events.v1"),
-				JobEvents:         getEnvOrDefault("KAFKA_TOPIC_JOB_EVENTS", "vihi.job.events.v1"),
+		NATS: NATSConfig{
+			Servers:       getEnvAsSlice("NATS_SERVERS", []string{"nats://localhost:4222"}, ","),
+			AuthToken:     getEnvOrDefault("NATS_AUTH_TOKEN", ""),
+			Durable:       getEnvOrDefault("NATS_DURABLE", "notification-service"),
+			Subjects: NATSSubjects{
+				InteractionEvents: getEnvOrDefault("NATS_SUBJECT_INTERACTION_EVENTS", "vihi.interaction.engagement.events.v1"),
+				UserEvents:        getEnvOrDefault("NATS_SUBJECT_USER_EVENTS", "vihi.user.events.v1"),
+				VideoEvents:       getEnvOrDefault("NATS_SUBJECT_VIDEO_EVENTS", "vihi.video.processing.events.v1"),
+				ChatEvents:        getEnvOrDefault("NATS_SUBJECT_CHAT_EVENTS", "vihi.chat.events.v1"),
+				JobEvents:         getEnvOrDefault("NATS_SUBJECT_JOB_EVENTS", "vihi.job.events.v1"),
 			},
 		},
 		FCM: FCMConfig{
@@ -162,12 +164,15 @@ func (c *Config) Validate() error {
 	if c.Redis.Mode == "sentinel" && len(c.Redis.SentinelAddrs) == 0 {
 		return fmt.Errorf("REDIS_SENTINEL_ADDRS is required when REDIS_MODE=sentinel")
 	}
-	if len(c.Kafka.Brokers) == 0 {
-		return fmt.Errorf("KAFKA_BROKERS is required")
+	if len(c.NATS.Servers) == 0 {
+		return fmt.Errorf("NATS_SERVERS is required")
 	}
-	for i, b := range c.Kafka.Brokers {
+	if strings.TrimSpace(c.NATS.AuthToken) == "" {
+		return fmt.Errorf("NATS_AUTH_TOKEN is required")
+	}
+	for i, b := range c.NATS.Servers {
 		if strings.TrimSpace(b) == "" {
-			return fmt.Errorf("KAFKA_BROKERS contains empty broker at index %d", i)
+			return fmt.Errorf("NATS_SERVERS contains empty broker at index %d", i)
 		}
 	}
 	if c.Service.PushWorkerCount < 1 || c.Service.PushWorkerCount > 100 {

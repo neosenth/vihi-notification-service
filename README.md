@@ -8,7 +8,7 @@ Push notification and in-app notification service for the Vihi platform. Handles
 - **In-App Notifications**: TimescaleDB for efficient notification storage
 - **Device Management**: Register/unregister devices for push notifications
 - **User Preferences**: Granular control over notification types
-- **Event-Driven**: Consumes Kafka events from other services
+- **Event-Driven**: Consumes NATS events from other services
 - **Real-time**: Optional streaming notifications (future)
 
 ## Architecture
@@ -21,7 +21,7 @@ vihi-notification-service
 │   ├── handler/          # Connect-RPC handlers
 │   ├── service/          # Business logic
 │   ├── repository/       # Database operations
-│   ├── consumer/         # Kafka event consumers
+│   ├── consumer/         # NATS event consumers
 │   ├── models/           # Domain models
 │   └── middleware/       # Auth and logging
 ├── migrations/           # TimescaleDB migrations
@@ -81,11 +81,11 @@ Uses **TimescaleDB** (PostgreSQL extension) for:
 
 ## Chat notifications
 
-Chat message push notifications are only created when the recipient is **offline**. **vihi-chat-service** checks presence (Redis) before publishing to Kafka; this service only receives events for offline recipients and sends one FCM per event. Chat notifications use a collapse key per (recipient, sender) so the device replaces previous chat notifications from the same sender.
+Chat message push notifications are only created when the recipient is **offline**. **vihi-chat-service** checks presence (Redis) before publishing to NATS; this service only receives events for offline recipients and sends one FCM per event. Chat notifications use a collapse key per (recipient, sender) so the device replaces previous chat notifications from the same sender.
 
-## Kafka Topics Consumed
+## NATS Subjects Consumed
 
-The service consumes from versioned topics (format `vihi.<domain>.<stream>.v1`):
+The service consumes from versioned subjects (format `vihi.<domain>.<stream>.v1`):
 
 - `vihi.interaction.engagement.events.v1` - Like, comment, share events (CloudEvents)
 - `vihi.user.events.v1` - User events (e.g. follow)
