@@ -587,7 +587,7 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) e
 	return nil
 }
 
-// videoProcessedData matches media-service VideoProcessingCompletedEvent (from CloudEvent data)
+// videoProcessedData matches vihi-video-worker VideoProcessingCompletedEvent (from CloudEvent data)
 type videoProcessedData struct {
 	VideoID string `json:"video_id"`
 	JobID   string `json:"job_id"`
