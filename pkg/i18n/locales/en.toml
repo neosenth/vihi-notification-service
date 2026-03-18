@@ -1,0 +1,110 @@
+[like.title]
+other = "New Like"
+
+[like.body_actor]
+other = "{{.Actor}} liked your video"
+
+[like.body]
+other = "Your video was liked"
+
+[comment.title]
+other = "New Comment"
+
+[comment.title_actor]
+other = "New comment from {{.Actor}}"
+
+[follow.title]
+other = "New Follower"
+
+[follow.body_actor]
+other = "{{.Actor}} started following you"
+
+[follow.body]
+other = "You have a new follower"
+
+[mention.title]
+other = "Mention in a comment"
+
+[reply.title]
+other = "New Reply"
+
+[reply.title_actor]
+other = "New reply from {{.Actor}}"
+
+[video_ready.title]
+other = "Video Ready"
+
+[video_ready.body]
+other = "Your video is ready to publish!"
+
+[milestone.title]
+other = "Milestone!"
+
+[milestone.body]
+other = "Your profile reached the new follower milestone {{.Value}}."
+
+[trending.title]
+other = "Video Shared"
+
+[trending.body_actor]
+other = "{{.Actor}} shared your video"
+
+[trending.body]
+other = "Your video was shared"
+
+[message.title]
+other = "New Message"
+
+[message.title_actor]
+other = "New message from {{.Actor}}"
+
+[smart_message.title]
+other = "New Smart Message"
+
+[new_bid.title]
+other = "Bid Alert"
+
+[new_bid.body_actor]
+other = "{{.Actor}} has made a bid."
+
+[new_bid.body]
+other = "There is a new bid on your job."
+
+[bid_accepted.title]
+other = "Bid Accepted"
+
+[bid_accepted.body]
+other = "Your bid has been accepted."
+
+[bid_rejected.title]
+other = "Bid Rejected"
+
+[bid_rejected.body]
+other = "Your bid has been rejected."
+
+[hired.title]
+other = "You've been hired"
+
+[hired.body_actor]
+other = "{{.Actor}} has hired you."
+
+[hired.body]
+other = "You have been hired for a job."
+
+[job_completed.title]
+other = "Job Completed"
+
+[job_completed.body]
+other = "The job has been completed."
+
+[job_cancelled.title]
+other = "Job Cancelled"
+
+[job_cancelled.body]
+other = "The job has been cancelled."
+
+[quota_refunded.title]
+other = "Quota Refunded"
+
+[quota_refunded.body]
+other = "Your quota has been refunded due to job cancellation."

@@ -86,7 +86,7 @@ func (r *NotificationRepository) GetNotifications(
 	argIdx := 2
 
 	if unreadOnly {
-		query += fmt.Sprintf(" AND is_read = FALSE")
+		query += " AND is_read = FALSE"
 	}
 
 	if typeFilter != "" {
@@ -243,3 +243,66 @@ func (r *NotificationRepository) DeleteNotification(ctx context.Context, notific
 
 	return nil
 }
+
+// PatchNotificationData updates the JSON data payload for a notification matching the criteria.
+func (r *NotificationRepository) PatchNotificationData(
+	ctx context.Context,
+	userID uuid.UUID,
+	notifType string,
+	actorID *uuid.UUID,
+	targetID *uuid.UUID,
+	patchData map[string]string,
+) error {
+	query := `
+		UPDATE notifications
+		SET data = data || $1::jsonb
+		WHERE user_id = $2 AND type = $3
+	`
+	
+	patchBytes, err := json.Marshal(patchData)
+	if err != nil {
+		return err
+	}
+	
+	args := []interface{}{patchBytes, userID, notifType}
+	argIdx := 4
+
+	if actorID != nil {
+		query += fmt.Sprintf(" AND actor_id = $%d", argIdx)
+		args = append(args, *actorID)
+		argIdx++
+	}
+
+	if targetID != nil {
+		query += fmt.Sprintf(" AND target_id = $%d", argIdx)
+		args = append(args, *targetID)
+		argIdx++
+	}
+
+	_, err = r.db.ExecContext(ctx, query, args...)
+	return err
+}
+
+// BulkPatchNotificationData updates the JSON data payload for all notifications matching the criteria.
+func (r *NotificationRepository) BulkPatchNotificationData(
+	ctx context.Context,
+	userID uuid.UUID,
+	notifType string,
+	targetID uuid.UUID,
+	patchData map[string]string,
+) error {
+	query := `
+		UPDATE notifications
+		SET data = data || $1::jsonb
+		WHERE user_id = $2 AND type = $3 AND target_id = $4
+	`
+	
+	patchBytes, err := json.Marshal(patchData)
+	if err != nil {
+		return err
+	}
+	
+	_, err = r.db.ExecContext(ctx, query, patchBytes, userID, notifType, targetID)
+	return err
+}
+

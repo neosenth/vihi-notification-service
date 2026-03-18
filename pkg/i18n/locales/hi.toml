@@ -1,0 +1,110 @@
+[like.title]
+other = "नई पसंद"
+
+[like.body_actor]
+other = "{{.Actor}} ने आपका वीडियो पसंद किया"
+
+[like.body]
+other = "आपका वीडियो पसंद किया गया"
+
+[comment.title]
+other = "नई टिप्पणी"
+
+[comment.title_actor]
+other = "{{.Actor}} से नई टिप्पणी"
+
+[follow.title]
+other = "नया फ़ॉलोअर"
+
+[follow.body_actor]
+other = "{{.Actor}} ने आपको फ़ॉलो करना शुरू किया"
+
+[follow.body]
+other = "आपका एक नया फ़ॉलोअर है"
+
+[mention.title]
+other = "टिप्पणी में उल्लेख"
+
+[reply.title]
+other = "नया जवाब"
+
+[reply.title_actor]
+other = "{{.Actor}} से नया जवाब"
+
+[video_ready.title]
+other = "वीडियो तैयार है"
+
+[video_ready.body]
+other = "आपका वीडियो प्रकाशित होने के लिए तैयार है!"
+
+[milestone.title]
+other = "उपलब्धि!"
+
+[milestone.body]
+other = "आपकी प्रोफ़ाइल नए फ़ॉलोअर उपलब्धि {{.Value}} पर पहुँच गई है।"
+
+[trending.title]
+other = "वीडियो साझा किया गया"
+
+[trending.body_actor]
+other = "{{.Actor}} ने आपका वीडियो साझा किया"
+
+[trending.body]
+other = "आपका वीडियो साझा किया गया"
+
+[message.title]
+other = "नया संदेश"
+
+[message.title_actor]
+other = "{{.Actor}} से नया संदेश"
+
+[smart_message.title]
+other = "नया स्मार्ट संदेश"
+
+[new_bid.title]
+other = "बोली अलर्ट"
+
+[new_bid.body_actor]
+other = "{{.Actor}} ने एक बोली लगाई है।"
+
+[new_bid.body]
+other = "आपकी नौकरी पर एक नई बोली है।"
+
+[bid_accepted.title]
+other = "बोली स्वीकृत"
+
+[bid_accepted.body]
+other = "आपकी बोली स्वीकार कर ली गई है।"
+
+[bid_rejected.title]
+other = "बोली अस्वीकृत"
+
+[bid_rejected.body]
+other = "आपकी बोली अस्वीकार कर दी गई है।"
+
+[hired.title]
+other = "आपको काम पर रखा गया है"
+
+[hired.body_actor]
+other = "{{.Actor}} ने आपको काम पर रखा है।"
+
+[hired.body]
+other = "आपको एक नौकरी के लिए काम पर रखा गया है।"
+
+[job_completed.title]
+other = "नौकरी पूरी हुई"
+
+[job_completed.body]
+other = "नौकरी पूरी हो गई है।"
+
+[job_cancelled.title]
+other = "नौकरी रद्द"
+
+[job_cancelled.body]
+other = "नौकरी रद्द कर दी गई है।"
+
+[quota_refunded.title]
+other = "कोटा वापस कर दिया गया"
+
+[quota_refunded.body]
+other = "नौकरी रद्द होने के कारण आपका कोटा वापस कर दिया गया है।"

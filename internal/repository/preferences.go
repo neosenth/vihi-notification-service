@@ -29,7 +29,7 @@ func (r *PreferencesRepository) GetPreferences(ctx context.Context, userID uuid.
 	var prefs models.NotificationPreferences
 	query := `
 		SELECT user_id, likes, comments, follows, mentions, replies, messages,
-		       video_updates, marketing, quiet_hours_start, quiet_hours_end, updated_at
+		       video_updates, marketing, quiet_hours_start, quiet_hours_end, locale, updated_at
 		FROM notification_preferences
 		WHERE user_id = $1
 	`
@@ -65,7 +65,8 @@ func (r *PreferencesRepository) defaultPreferences(userID uuid.UUID) *models.Not
 		Messages:     true,
 		VideoUpdates: true,
 		Marketing:    false,
-		UpdatedAt:    time.Now(),
+		Locale:       "en",
+		UpdatedAt:    time.Time{},
 	}
 }
 
@@ -74,9 +75,9 @@ func (r *PreferencesRepository) UpdatePreferences(ctx context.Context, prefs *mo
 	query := `
 		INSERT INTO notification_preferences (
 			user_id, likes, comments, follows, mentions, replies, messages,
-			video_updates, marketing, quiet_hours_start, quiet_hours_end
+			video_updates, marketing, quiet_hours_start, quiet_hours_end, locale
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
 		)
 		ON CONFLICT (user_id) DO UPDATE SET
 			likes = EXCLUDED.likes,
@@ -89,6 +90,7 @@ func (r *PreferencesRepository) UpdatePreferences(ctx context.Context, prefs *mo
 			marketing = EXCLUDED.marketing,
 			quiet_hours_start = EXCLUDED.quiet_hours_start,
 			quiet_hours_end = EXCLUDED.quiet_hours_end,
+			locale = EXCLUDED.locale,
 			updated_at = NOW()
 	`
 
@@ -107,7 +109,7 @@ func (r *PreferencesRepository) UpdatePreferences(ctx context.Context, prefs *mo
 	_, err := r.db.ExecContext(ctx, query,
 		prefs.UserID, prefs.Likes, prefs.Comments, prefs.Follows, prefs.Mentions,
 		prefs.Replies, prefs.Messages, prefs.VideoUpdates, prefs.Marketing,
-		quietStart, quietEnd,
+		quietStart, quietEnd, prefs.Locale,
 	)
 
 	if err == nil {

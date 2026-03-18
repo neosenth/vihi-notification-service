@@ -1,0 +1,110 @@
+[like.title]
+other = "പുതിയ ലൈക്ക്"
+
+[like.body_actor]
+other = "{{.Actor}} നിങ്ങളുടെ വീഡിയോ ലൈക്ക് ചെയ്തു"
+
+[like.body]
+other = "നിങ്ങളുടെ വീഡിയോ ലൈക്ക് ചെയ്യപ്പെട്ടു"
+
+[comment.title]
+other = "പുതിയ കമന്റ്"
+
+[comment.title_actor]
+other = "{{.Actor}}-ൽ നിന്നുള്ള പുതിയ കമന്റ്"
+
+[follow.title]
+other = "പുതിയ ഫോളോവർ"
+
+[follow.body_actor]
+other = "{{.Actor}} നിങ്ങളെ പിന്തുടരാൻ തുടങ്ങി"
+
+[follow.body]
+other = "നിങ്ങൾക്ക് പുതിയ ഫോളോവർ ഉണ്ട്"
+
+[mention.title]
+other = "കമന്റിൽ പരാമർശം"
+
+[reply.title]
+other = "പുതിയ മറുപടി"
+
+[reply.title_actor]
+other = "{{.Actor}}-ൽ നിന്നുള്ള പുതിയ മറുപടി"
+
+[video_ready.title]
+other = "വീഡിയോ തയ്യാറാണ്"
+
+[video_ready.body]
+other = "നിങ്ങളുടെ വീഡിയോ പ്രസിദ്ധീകരിക്കാൻ തയ്യാറാണ്!"
+
+[milestone.title]
+other = "നാഴികക്കല്ല്!"
+
+[milestone.body]
+other = "നിങ്ങളുടെ പ്രൊഫൈൽ പുതിയ ഫോളോവർ നാഴികക്കല്ലായ {{.Value}} ൽ എത്തിയിരിക്കുന്നു."
+
+[trending.title]
+other = "വീഡിയോ ഷെയർ ചെയ്തു"
+
+[trending.body_actor]
+other = "{{.Actor}} നിങ്ങളുടെ വീഡിയോ ഷെയർ ചെയ്തു"
+
+[trending.body]
+other = "നിങ്ങളുടെ വീഡിയോ ഷെയർ ചെയ്യപ്പെട്ടു"
+
+[message.title]
+other = "പുതിയ സന്ദേശം"
+
+[message.title_actor]
+other = "{{.Actor}}-ൽ നിന്നുള്ള പുതിയ സന്ദേശം"
+
+[smart_message.title]
+other = "പുതിയ സ്മാർട്ട് സന്ദേശം"
+
+[new_bid.title]
+other = "ബിഡ് അലെർട്"
+
+[new_bid.body_actor]
+other = "{{.Actor}} ബിഡ് ചെയ്തു."
+
+[new_bid.body]
+other = "നിങ്ങളുടെ ജോലിക്ക് പുതിയ ബിഡ് ഉണ്ട്."
+
+[bid_accepted.title]
+other = "ബിഡ് സ്വീകരിച്ചു"
+
+[bid_accepted.body]
+other = "നിങ്ങളുടെ ബിഡ് സ്വീകരിച്ചു."
+
+[bid_rejected.title]
+other = "ബിഡ് നിരസിച്ചു"
+
+[bid_rejected.body]
+other = "നിങ്ങളുടെ ബിഡ് നിരസിച്ചു."
+
+[hired.title]
+other = "നിങ്ങളെ നിയമിച്ചിരിക്കുന്നു"
+
+[hired.body_actor]
+other = "{{.Actor}} നിങ്ങളെ നിയമിച്ചു."
+
+[hired.body]
+other = "നിങ്ങളെ ഒരു ജോലിക്ക് നിയമിച്ചിരിക്കുന്നു."
+
+[job_completed.title]
+other = "ജോലി പൂർത്തിയായി"
+
+[job_completed.body]
+other = "ജോലി പൂർത്തിയായി."
+
+[job_cancelled.title]
+other = "ജോലി റദ്ദാക്കി"
+
+[job_cancelled.body]
+other = "ജോലി റദ്ദാക്കിയിരിക്കുന്നു."
+
+[quota_refunded.title]
+other = "ക്വാട്ട തിരികെ ലഭിച്ചു"
+
+[quota_refunded.body]
+other = "ജോലി റദ്ദാക്കിയതിനാൽ നിങ്ങളുടെ ക്വാട്ട തിരികെ ലഭിച്ചു."

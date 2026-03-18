@@ -1,0 +1,110 @@
+[like.title]
+other = "కొత్త ఇష్టం"
+
+[like.body_actor]
+other = "{{.Actor}} మీ వీడియోను ఇష్టపడ్డారు"
+
+[like.body]
+other = "మీ వీడియోను ఇష్టపడ్డారు"
+
+[comment.title]
+other = "కొత్త వ్యాఖ్య"
+
+[comment.title_actor]
+other = "{{.Actor}} నుండి కొత్త వ్యాఖ్య"
+
+[follow.title]
+other = "కొత్త అనుచరుడు"
+
+[follow.body_actor]
+other = "{{.Actor}} మిమ్మల్ని అనుసరించడం ప్రారంభించారు"
+
+[follow.body]
+other = "మీకు కొత్త అనుచరుడు ఉన్నారు"
+
+[mention.title]
+other = "వ్యాఖ్యలో ప్రస్తావన"
+
+[reply.title]
+other = "కొత్త సమాధానం"
+
+[reply.title_actor]
+other = "{{.Actor}} నుండి కొత్త సమాధానం"
+
+[video_ready.title]
+other = "వీడియో సిద్ధం"
+
+[video_ready.body]
+other = "మీ వీడియో ప్రచురించడానికి సిద్ధంగా ఉంది!"
+
+[milestone.title]
+other = "మైలురాయి!"
+
+[milestone.body]
+other = "మీ ప్రొఫైల్ కొత్త అనుచరుల మైలురాయి {{.Value}} ని చేరుకుంది."
+
+[trending.title]
+other = "వీడియో భాగస్వామ్యం చేయబడింది"
+
+[trending.body_actor]
+other = "{{.Actor}} మీ వీడియోను పంచుకున్నారు"
+
+[trending.body]
+other = "మీ వీడియో భాగస్వామ్యం చేయబడింది"
+
+[message.title]
+other = "కొత్త సందేశం"
+
+[message.title_actor]
+other = "{{.Actor}} నుండి కొత్త సందేశం"
+
+[smart_message.title]
+other = "కొత్త స్మార్ట్ సందేశం"
+
+[new_bid.title]
+other = "బిడ్ హెచ్చరిక"
+
+[new_bid.body_actor]
+other = "{{.Actor}} బిడ్ వేసారు."
+
+[new_bid.body]
+other = "మీ ఉద్యోగానికి కొత్త బిడ్ ఉంది."
+
+[bid_accepted.title]
+other = "బిడ్ అంగీకరించబడింది"
+
+[bid_accepted.body]
+other = "మీ బిడ్ అంగీకరించబడింది."
+
+[bid_rejected.title]
+other = "బిడ్ తిరస్కరించబడింది"
+
+[bid_rejected.body]
+other = "మీ బిడ్ తిరస్కరించబడింది."
+
+[hired.title]
+other = "మీరు నియమించబడ్డారు"
+
+[hired.body_actor]
+other = "{{.Actor}} మిమ్మల్ని నియమించారు."
+
+[hired.body]
+other = "ఉద్యోగం కోసం మిమ్మల్ని నియమించారు."
+
+[job_completed.title]
+other = "ఉద్యోగం పూర్తయింది"
+
+[job_completed.body]
+other = "ఉద్యోగం పూర్తయింది."
+
+[job_cancelled.title]
+other = "ఉద్యోగం రద్దు చేయబడింది"
+
+[job_cancelled.body]
+other = "ఉద్యోగం రద్దు చేయబడింది."
+
+[quota_refunded.title]
+other = "కోటా తిరిగి ఇవ్వబడింది"
+
+[quota_refunded.body]
+other = "ఉద్యోగం రద్దయినందున మీ కోటా తిరిగి ఇవ్వబడింది."

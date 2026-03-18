@@ -1,0 +1,110 @@
+[like.title]
+other = "नवीन लाईक"
+
+[like.body_actor]
+other = "{{.Actor}} ने तुमचा व्हिडिओ लाईक केला"
+
+[like.body]
+other = "तुमचा व्हिडिओ लाईक केला आहे"
+
+[comment.title]
+other = "नवीन टिप्पणी"
+
+[comment.title_actor]
+other = "{{.Actor}} कडून नवीन टिप्पणी"
+
+[follow.title]
+other = "नवीन फॉलोअर"
+
+[follow.body_actor]
+other = "{{.Actor}} ने तुम्हाला फॉलो करणे सुरू केले"
+
+[follow.body]
+other = "तुमचा नवीन फॉलोअर आहे"
+
+[mention.title]
+other = "टिप्पणीमध्ये उल्लेख"
+
+[reply.title]
+other = "नवीन उत्तर"
+
+[reply.title_actor]
+other = "{{.Actor}} कडून नवीन उत्तर"
+
+[video_ready.title]
+other = "व्हिडिओ तयार"
+
+[video_ready.body]
+other = "तुमचा व्हिडिओ प्रकाशित होण्यासाठी तयार आहे!"
+
+[milestone.title]
+other = "टप्पा!"
+
+[milestone.body]
+other = "तुमच्या प्रोफाइलने नवीन फॉलोअर टप्पा {{.Value}} गाठला आहे."
+
+[trending.title]
+other = "व्हिडिओ शेअर केला"
+
+[trending.body_actor]
+other = "{{.Actor}} ने तुमचा व्हिडिओ शेअर केला"
+
+[trending.body]
+other = "तुमचा व्हिडिओ शेअर केला आहे"
+
+[message.title]
+other = "नवीन संदेश"
+
+[message.title_actor]
+other = "{{.Actor}} कडून नवीन संदेश"
+
+[smart_message.title]
+other = "नवीन स्मार्ट संदेश"
+
+[new_bid.title]
+other = "बोली अलर्ट"
+
+[new_bid.body_actor]
+other = "{{.Actor}} ने बोली लावली आहे."
+
+[new_bid.body]
+other = "तुमच्या नोकरीवर नवीन बोली आहे."
+
+[bid_accepted.title]
+other = "बोली स्वीकारली"
+
+[bid_accepted.body]
+other = "तुमची बोली स्वीकारली गेली आहे."
+
+[bid_rejected.title]
+other = "बोली नाकारली"
+
+[bid_rejected.body]
+other = "तुमची बोली नाकारली गेली आहे."
+
+[hired.title]
+other = "तुम्हाला कामावर ठेवले आहे"
+
+[hired.body_actor]
+other = "{{.Actor}} ने तुम्हाला कामावर ठेवले आहे."
+
+[hired.body]
+other = "तुम्हाला एका नोकरीसाठी कामावर ठेवले आहे."
+
+[job_completed.title]
+other = "नोकरी पूर्ण झाली"
+
+[job_completed.body]
+other = "नोकरी पूर्ण झाली आहे."
+
+[job_cancelled.title]
+other = "नोकरी रद्द केली"
+
+[job_cancelled.body]
+other = "नोकरी रद्द केली आहे."
+
+[quota_refunded.title]
+other = "कोटा परत केला"
+
+[quota_refunded.body]
+other = "नोकरी रद्द झाल्यामुळे तुमचा कोटा परत केला आहे."

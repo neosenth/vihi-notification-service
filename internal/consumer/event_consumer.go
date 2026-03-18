@@ -519,6 +519,7 @@ func (c *EventConsumer) handleInteractionShare(ctx context.Context, data interac
 
 // User event types (CloudEvents type field; unknown types are ignored for future compatibility)
 const userEventTypeFollowCreated = "vihi.user.follow.created"
+const userEventTypeUnfollowCreated = "vihi.user.unfollow.created"
 
 // userFollowEventData is the CloudEvent data payload for follow events
 type userFollowEventData struct {
@@ -536,7 +537,7 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) e
 	if err := json.Unmarshal(payload, &ce); err != nil {
 		return err
 	}
-	if ce.Type != userEventTypeFollowCreated {
+	if ce.Type != userEventTypeFollowCreated && ce.Type != userEventTypeUnfollowCreated {
 		return nil
 	}
 	var data userFollowEventData
@@ -551,6 +552,19 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) e
 	if err != nil {
 		return err
 	}
+
+	if ce.Type == userEventTypeUnfollowCreated {
+		_ = c.notifService.PatchNotificationData(ctx, followerID, models.NotificationTypeFollow, &followingID, nil, map[string]string{
+			"i_follow_actor": "false",
+		})
+		return nil
+	}
+
+	// For FollowCreated: Update existing reciprocal notification if any
+	_ = c.notifService.PatchNotificationData(ctx, followerID, models.NotificationTypeFollow, &followingID, nil, map[string]string{
+		"i_follow_actor": "true",
+	})
+
 	actorName := actorNameFromFields(data.FollowerDisplayName, data.FollowerUsername)
 	dataMap := map[string]string{
 		"follower_id":        data.FollowerID,
@@ -777,6 +791,7 @@ const (
 	jobEventCompleted     = "job.completed"
 	jobEventCancelled     = "job.cancelled"
 	jobEventQuotaRefunded = "job.quota_refunded"
+	jobEventBidWithdrawn  = "job.bid.withdrawn"
 )
 
 // jobEventPayload is the JSON payload for job events (job-service producer)
@@ -862,6 +877,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 		data["available_actions"] = "OPEN_CHAT"
 		data["primary_action_id"] = "OPEN_CHAT"
 		data["primary_action_label"] = "Chat"
+
+		// Update the poster's original NEW_BID notification to reflect the accepted state
+		_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, &bidderID, &jobUUID, map[string]string{
+			"action_state":      "accepted",
+			"available_actions": "OPEN_CHAT",
+			"primary_action_id": "OPEN_CHAT",
+		})
+
 		if payload.ConversationID != "" {
 			data["conversation_id"] = payload.ConversationID
 			data["action_id"] = "OPEN_CHAT"
@@ -888,10 +911,31 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 		}
 		data["action_state"] = "denied"
 		data["available_actions"] = ""
+		
+		// Update the poster's original NEW_BID notification to reflect the denied state
+		_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, &bidderID, &jobUUID, map[string]string{
+			"action_state":      "denied",
+			"available_actions": "",
+		})
+
 		data["action_id"] = "OPEN_JOB"
 		data["action_deep_link"] = "vihi://job/" + payload.JobID
 		return c.notifService.CreateNotification(ctx, bidderID, notifType, title, body,
 			data, posterID, jobUUID, "job", models.PriorityNormal)
+
+	case jobEventBidWithdrawn:
+		posterID, err := uuid.Parse(payload.PosterID)
+		if err != nil {
+			return nil
+		}
+		bidderID, _ := uuid.Parse(payload.BidderID)
+
+		// Update the poster's original NEW_BID notification to reflect the withdrawn state
+		_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, &bidderID, &jobUUID, map[string]string{
+			"action_state":      "withdrawn",
+			"available_actions": "",
+		})
+		return nil
 
 	case jobEventHired:
 		hiredID, err := uuid.Parse(payload.HiredUserID)
@@ -904,11 +948,25 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			data, posterID, jobUUID, "job", models.PriorityHigh); err != nil {
 			return err
 		}
+
+		// Update the poster's original NEW_BID notification for the hired person
+		_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, &hiredID, &jobUUID, map[string]string{
+			"action_state":      "completed",
+			"available_actions": "OPEN_CHAT",
+		})
+
 		for _, bidderIDStr := range payload.RejectedBidderIDs {
 			rejID, err := uuid.Parse(bidderIDStr)
 			if err != nil {
 				continue
 			}
+
+			// Update the poster's original NEW_BID notifications for the rejected bidders
+			_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, &rejID, &jobUUID, map[string]string{
+				"action_state":      "denied",
+				"available_actions": "",
+			})
+
 			_ = c.notifService.CreateNotification(ctx, rejID, models.NotificationTypeQuotaRefunded,
 				"Job filled", "Another bidder was selected. Your bid quota has been refunded.",
 				data, posterID, jobUUID, "job", models.PriorityNormal)
@@ -937,6 +995,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 		posterID, _ := uuid.Parse(payload.PosterID)
 		workerID, _ := uuid.Parse(payload.WorkerID)
 		title, body := "Job cancelled", "The job was cancelled."
+
+		if posterID != uuid.Nil {
+			_ = c.notifService.BulkPatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, jobUUID, map[string]string{
+				"action_state":      "cancelled",
+				"available_actions": "",
+			})
+		}
+
 		if payload.CancelledBy == "poster" && payload.WorkerID != "" {
 			_ = c.notifService.CreateNotification(ctx, workerID, models.NotificationTypeJobCancelled, title, body, data, posterID, jobUUID, "job", models.PriorityNormal)
 		} else if payload.CancelledBy == "worker" && payload.PosterID != "" {

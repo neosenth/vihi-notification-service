@@ -17,6 +17,7 @@ import (
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/repository"
 	"git.xsenth.com/neosenth/vihi-notification-service/pkg/errutil"
 	"git.xsenth.com/neosenth/vihi-notification-service/pkg/fcm"
+	"git.xsenth.com/neosenth/vihi-notification-service/pkg/i18n"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
@@ -269,12 +270,15 @@ func (s *NotificationService) sendPushNotification(
 	}
 	var msg *fcm.Message
 	imageURL := sanitizeNetworkURL(strings.TrimSpace(data["thumbnail_url"]))
+	
+	locTitle, locBody := i18n.TranslatePushNotification(prefs.Locale, notifType, title, body, data)
+	
 	if notifType == models.NotificationTypeMessage {
 		senderID := data["userId"]
 		collapseKey := "chat:" + userID.String() + ":" + senderID
-		msg = fcm.BuildMessageWithCollapseKey(title, body, data, priority, collapseKey, imageURL)
+		msg = fcm.BuildMessageWithCollapseKey(locTitle, locBody, data, priority, collapseKey, imageURL)
 	} else {
-		msg = fcm.BuildMessage(title, body, data, priority, imageURL)
+		msg = fcm.BuildMessage(locTitle, locBody, data, priority, imageURL)
 	}
 	tokens := make([]string, len(devices))
 	for i, d := range devices {
@@ -751,4 +755,27 @@ func (s *NotificationService) UpdatePreferences(
 ) error {
 	prefs.UserID = userID
 	return s.prefsRepo.UpdatePreferences(ctx, prefs)
+}
+
+// PatchNotificationData applies a delta payload to the JSON data of matching notifications
+func (s *NotificationService) PatchNotificationData(
+	ctx context.Context,
+	userID uuid.UUID,
+	notifType string,
+	actorID *uuid.UUID,
+	targetID *uuid.UUID,
+	patchData map[string]string,
+) error {
+	return s.notifRepo.PatchNotificationData(ctx, userID, notifType, actorID, targetID, patchData)
+}
+
+// BulkPatchNotificationData applies a delta payload to the JSON data of matching notifications
+func (s *NotificationService) BulkPatchNotificationData(
+	ctx context.Context,
+	userID uuid.UUID,
+	notifType string,
+	targetID uuid.UUID,
+	patchData map[string]string,
+) error {
+	return s.notifRepo.BulkPatchNotificationData(ctx, userID, notifType, targetID, patchData)
 }

@@ -1,0 +1,110 @@
+[like.title]
+other = "નવી પસંદ"
+
+[like.body_actor]
+other = "{{.Actor}} એ તમારો વિડિઓ પસંદ કર્યો"
+
+[like.body]
+other = "તમારો વિડિઓ પસંદ કરવામાં આવ્યો"
+
+[comment.title]
+other = "નવી ટિપ્પણી"
+
+[comment.title_actor]
+other = "{{.Actor}} થી નવી ટિપ્પણી"
+
+[follow.title]
+other = "નવો ફોલોઅર"
+
+[follow.body_actor]
+other = "{{.Actor}} તમને ફોલો કરવાનું શરૂ કર્યું"
+
+[follow.body]
+other = "તમારો નવો ફોલોઅર છે"
+
+[mention.title]
+other = "ટિપ્પણીમાં ઉલ્લેખ"
+
+[reply.title]
+other = "નવો જવાબ"
+
+[reply.title_actor]
+other = "{{.Actor}} થી નવો જવાબ"
+
+[video_ready.title]
+other = "વિડિઓ તૈયાર"
+
+[video_ready.body]
+other = "તમારો વિડિઓ પ્રકાશિત થવા માટે તૈયાર છે!"
+
+[milestone.title]
+other = "માઈલસ્ટોન!"
+
+[milestone.body]
+other = "તમારી પ્રોફાઇલ નવા ફોલોઅર માઈલસ્ટોન {{.Value}} પર પહોંચી ગઈ છે."
+
+[trending.title]
+other = "વિડિઓ શેર કરવામાં આવ્યો"
+
+[trending.body_actor]
+other = "{{.Actor}} એ તમારો વિડિઓ શેર કર્યો"
+
+[trending.body]
+other = "તમારો વિડિઓ શેર કરવામાં આવ્યો"
+
+[message.title]
+other = "નવો સંદેશ"
+
+[message.title_actor]
+other = "{{.Actor}} થી નવો સંદેશ"
+
+[smart_message.title]
+other = "નવો સ્માર્ટ સંદેશ"
+
+[new_bid.title]
+other = "બોલી એલર્ટ"
+
+[new_bid.body_actor]
+other = "{{.Actor}} એ બોલી લગાવી છે."
+
+[new_bid.body]
+other = "તમારી નોકરી પર નવી બોલી છે."
+
+[bid_accepted.title]
+other = "બોલી સ્વીકૃત"
+
+[bid_accepted.body]
+other = "તમારી બોલી સ્વીકારવામાં આવી છે."
+
+[bid_rejected.title]
+other = "બોલી નકારાયેલ"
+
+[bid_rejected.body]
+other = "તમારી બોલી નકારવામાં આવી છે."
+
+[hired.title]
+other = "તમને નોકરી પર રાખવામાં આવ્યા છે"
+
+[hired.body_actor]
+other = "{{.Actor}} એ તમને નોકરી પર રાખ્યા છે."
+
+[hired.body]
+other = "તમને એક નોકરી માટે રાખવામાં આવ્યા છે."
+
+[job_completed.title]
+other = "નોકરી પૂર્ણ"
+
+[job_completed.body]
+other = "નોકરી પૂર્ણ થઈ છે."
+
+[job_cancelled.title]
+other = "નોકરી રદ"
+
+[job_cancelled.body]
+other = "નોકરી રદ કરવામાં આવી છે."
+
+[quota_refunded.title]
+other = "ક્વોટા પરત કરવામાં આવ્યો"
+
+[quota_refunded.body]
+other = "નોકરી રદ થવાને કારણે તમારો ક્વોટા પરત કરવામાં આવ્યો છે."

@@ -51,6 +51,7 @@ type NotificationPreferences struct {
 	Marketing       bool       `db:"marketing"`
 	QuietHoursStart NullString `db:"quiet_hours_start"`
 	QuietHoursEnd   NullString `db:"quiet_hours_end"`
+	Locale          string     `db:"locale"`
 	UpdatedAt       time.Time  `db:"updated_at"`
 }
 

@@ -606,6 +606,7 @@ func preferencesToProto(p *models.NotificationPreferences) *notificationv1.Notif
 		Messages:     p.Messages,
 		VideoUpdates: p.VideoUpdates,
 		Marketing:    p.Marketing,
+		Locale:       p.Locale,
 	}
 	if p.QuietHoursStart.Valid {
 		prefs.QuietHoursStart = p.QuietHoursStart.String
@@ -626,6 +627,7 @@ func preferencesFromProto(p *notificationv1.NotificationPreferences) *models.Not
 		Messages:     p.Messages,
 		VideoUpdates: p.VideoUpdates,
 		Marketing:    p.Marketing,
+		Locale:       p.Locale,
 	}
 	if p.QuietHoursStart != "" {
 		prefs.QuietHoursStart = models.NullString{NullString: sql.NullString{String: p.QuietHoursStart, Valid: true}}

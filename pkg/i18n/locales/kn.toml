@@ -1,0 +1,110 @@
+[like.title]
+other = "ಹೊಸ ಇಷ್ಟ"
+
+[like.body_actor]
+other = "{{.Actor}} ನಿಮ್ಮ ವೀಡಿಯೊವನ್ನು ಇಷ್ಟಪಟ್ಟಿದ್ದಾರೆ"
+
+[like.body]
+other = "ನಿಮ್ಮ ವೀಡಿಯೊವನ್ನು ಇಷ್ಟಪಡಲಾಗಿದೆ"
+
+[comment.title]
+other = "ಹೊಸ ಕಾಮೆಂಟ್"
+
+[comment.title_actor]
+other = "{{.Actor}}-ರಿಂದ ಹೊಸ ಕಾಮೆಂಟ್"
+
+[follow.title]
+other = "ಹೊಸ ಅನುಯಾಯಿ"
+
+[follow.body_actor]
+other = "{{.Actor}} ನಿಮ್ಮನ್ನು ಹಿಂಬಾಲಿಸಲು ಪ್ರಾರಂಭಿಸಿದ್ದಾರೆ"
+
+[follow.body]
+other = "ನೀವು ಹೊಸ ಅನುಯಾಯಿಯನ್ನು ಹೊಂದಿದ್ದೀರಿ"
+
+[mention.title]
+other = "ಕಾಮೆಂಟ್‌ನಲ್ಲಿ ಪ್ರಸ್ತಾಪ"
+
+[reply.title]
+other = "ಹೊಸ ಪ್ರತ್ಯುತ್ತರ"
+
+[reply.title_actor]
+other = "{{.Actor}}-ರಿಂದ ಹೊಸ ಪ್ರತ್ಯುತ್ತರ"
+
+[video_ready.title]
+other = "ವೀಡಿಯೊ ಸಿದ್ಧವಾಗಿದೆ"
+
+[video_ready.body]
+other = "ನಿಮ್ಮ ವೀಡಿಯೊ ಪ್ರಕಟಿಸಲು ಸಿದ್ಧವಾಗಿದೆ!"
+
+[milestone.title]
+other = "ಮೈಲಿಗಲ್ಲು!"
+
+[milestone.body]
+other = "ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಹೊಸ ಅನುಯಾಯಿ ಮೈಲಿಗಲ್ಲು {{.Value}} ಅನ್ನು ತಲುಪಿದೆ."
+
+[trending.title]
+other = "ವೀಡಿಯೊ ಹಂಚಿಕೊಳ್ಳಲಾಗಿದೆ"
+
+[trending.body_actor]
+other = "{{.Actor}} ನಿಮ್ಮ ವೀಡಿಯೊವನ್ನು ಹಂಚಿಕೊಂಡಿದ್ದಾರೆ"
+
+[trending.body]
+other = "ನಿಮ್ಮ ವೀಡಿಯೊವನ್ನು ಹಂಚಿಕೊಳ್ಳಲಾಗಿದೆ"
+
+[message.title]
+other = "ಹೊಸ ಸಂದೇಶ"
+
+[message.title_actor]
+other = "{{.Actor}}-ರಿಂದ ಹೊಸ ಸಂದೇಶ"
+
+[smart_message.title]
+other = "ಹೊಸ ಸ್ಮಾರ್ಟ್ ಸಂದೇಶ"
+
+[new_bid.title]
+other = "ಬಿಡ್ ಎಚ್ಚರಿಕೆ"
+
+[new_bid.body_actor]
+other = "{{.Actor}} ಬಿಡ್ ಮಾಡಿದ್ದಾರೆ."
+
+[new_bid.body]
+other = "ನಿಮ್ಮ ಕೆಲಸಕ್ಕೆ ಹೊಸ ಬಿಡ್ ಇದೆ."
+
+[bid_accepted.title]
+other = "ಬಿಡ್ ಅಂಗೀಕರಿಸಲಾಗಿದೆ"
+
+[bid_accepted.body]
+other = "ನಿಮ್ಮ ಬಿಡ್ ಅಂಗೀಕರಿಸಲಾಗಿದೆ."
+
+[bid_rejected.title]
+other = "ಬಿಡ್ ನಿರಾಕರಿಸಲಾಗಿದೆ"
+
+[bid_rejected.body]
+other = "ನಿಮ್ಮ ಬಿಡ್ ಅನ್ನು ನಿರಾಕರಿಸಲಾಗಿದೆ."
+
+[hired.title]
+other = "ನಿಮ್ಮನ್ನು ನೇಮಿಸಿಕೊಳ್ಳಲಾಗಿದೆ"
+
+[hired.body_actor]
+other = "{{.Actor}} ನಿಮ್ಮನ್ನು ನೇಮಿಸಿಕೊಂಡಿದ್ದಾರೆ."
+
+[hired.body]
+other = "ನಿಮ್ಮನ್ನು ಕೆಲಸಕ್ಕೆ ನೇಮಿಸಿಕೊಳ್ಳಲಾಗಿದೆ."
+
+[job_completed.title]
+other = "ಕೆಲಸ ಮುಗಿದಿದೆ"
+
+[job_completed.body]
+other = "ಕೆಲಸ ಮುಗಿದಿದೆ."
+
+[job_cancelled.title]
+other = "ಕೆಲಸ ರದ್ದುಗೊಂಡಿದೆ"
+
+[job_cancelled.body]
+other = "ಕೆಲಸ ರದ್ದುಪಡಿಸಲಾಗಿದೆ."
+
+[quota_refunded.title]
+other = "ಕೋಟಾ ಮರುಪಾವತಿಸಲಾಗಿದೆ"
+
+[quota_refunded.body]
+other = "ಕೆಲಸ ರದ್ದಾದ ಕಾರಣ ನಿಮ್ಮ ಕೋಟಾವನ್ನು ಮರುಪಾವತಿಸಲಾಗಿದೆ."

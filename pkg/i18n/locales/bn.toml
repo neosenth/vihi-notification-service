@@ -1,0 +1,110 @@
+[like.title]
+other = "নতুন পছন্দ"
+
+[like.body_actor]
+other = "{{.Actor}} আপনার ভিডিও পছন্দ করেছে"
+
+[like.body]
+other = "আপনার ভিডিও পছন্দ করা হয়েছে"
+
+[comment.title]
+other = "নতুন মন্তব্য"
+
+[comment.title_actor]
+other = "{{.Actor}} থেকে নতুন মন্তব্য"
+
+[follow.title]
+other = "নতুন অনুসারী"
+
+[follow.body_actor]
+other = "{{.Actor}} আপনাকে অনুসরণ করা শুরু করেছে"
+
+[follow.body]
+other = "আপনার নতুন অনুসারী আছে"
+
+[mention.title]
+other = "মন্তব্যে উল্লেখ"
+
+[reply.title]
+other = "নতুন উত্তর"
+
+[reply.title_actor]
+other = "{{.Actor}} থেকে নতুন উত্তর"
+
+[video_ready.title]
+other = "ভিডিও প্রস্তুত"
+
+[video_ready.body]
+other = "আপনার ভিডিও প্রকাশের জন্য প্রস্তুত!"
+
+[milestone.title]
+other = "মাইলফলক!"
+
+[milestone.body]
+other = "আপনার প্রোফাইল নতুন অনুসারী মাইলফলক {{.Value}} এ পৌঁছেছে।"
+
+[trending.title]
+other = "ভিডিও শেয়ার করা হয়েছে"
+
+[trending.body_actor]
+other = "{{.Actor}} আপনার ভিডিও শেয়ার করেছেন"
+
+[trending.body]
+other = "আপনার ভিডিও শেয়ার করা হয়েছে"
+
+[message.title]
+other = "নতুন বার্তা"
+
+[message.title_actor]
+other = "{{.Actor}} থেকে নতুন বার্তা"
+
+[smart_message.title]
+other = "নতুন স্মার্ট বার্তা"
+
+[new_bid.title]
+other = "বিড সতর্কতা"
+
+[new_bid.body_actor]
+other = "{{.Actor}} একটি বিড করেছে।"
+
+[new_bid.body]
+other = "আপনার চাকরিতে একটি নতুন বিড আছে।"
+
+[bid_accepted.title]
+other = "বিড গৃহীত"
+
+[bid_accepted.body]
+other = "আপনার বিড গ্রহণ করা হয়েছে।"
+
+[bid_rejected.title]
+other = "বিড প্রত্যাখ্যাত"
+
+[bid_rejected.body]
+other = "আপনার বিড প্রত্যাখ্যান করা হয়েছে।"
+
+[hired.title]
+other = "আপনাকে নিয়োগ করা হয়েছে"
+
+[hired.body_actor]
+other = "{{.Actor}} আপনাকে নিয়োগ দিয়েছে।"
+
+[hired.body]
+other = "আপনাকে একটি চাকরির জন্য নিয়োগ করা হয়েছে।"
+
+[job_completed.title]
+other = "চাকরি সম্পন্ন"
+
+[job_completed.body]
+other = "চাকরি সম্পন্ন হয়েছে।"
+
+[job_cancelled.title]
+other = "চাকরি বাতিল করা হয়েছে"
+
+[job_cancelled.body]
+other = "চাকরি বাতিল করা হয়েছে।"
+
+[quota_refunded.title]
+other = "কোটা ফেরত দেওয়া হয়েছে"
+
+[quota_refunded.body]
+other = "চাকরি বাতিলের কারণে আপনার কোটা ফেরত দেওয়া হয়েছে।"

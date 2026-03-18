@@ -1,0 +1,110 @@
+[like.title]
+other = "புதிய விருப்பம்"
+
+[like.body_actor]
+other = "{{.Actor}} உங்கள் வீடியோவை விரும்பினார்"
+
+[like.body]
+other = "உங்கள் வீடியோ விரும்பப்பட்டது"
+
+[comment.title]
+other = "புதிய கருத்து"
+
+[comment.title_actor]
+other = "{{.Actor}} இலிருந்து புதிய கருத்து"
+
+[follow.title]
+other = "புதிய பின்தொடர்பவர்"
+
+[follow.body_actor]
+other = "{{.Actor}} உங்களைப் பின்தொடரத் தொடங்கினார்"
+
+[follow.body]
+other = "உங்களுக்கு புதிய பின்தொடர்பவர் உள்ளார்"
+
+[mention.title]
+other = "கருத்தில் குறிப்பிடுதல்"
+
+[reply.title]
+other = "புதிய பதில்"
+
+[reply.title_actor]
+other = "{{.Actor}} இலிருந்து புதிய பதில்"
+
+[video_ready.title]
+other = "வீடியோ தயார்"
+
+[video_ready.body]
+other = "உங்கள் வீடியோ வெளியிடத் தயாராக உள்ளது!"
+
+[milestone.title]
+other = "மைல்கல்!"
+
+[milestone.body]
+other = "உங்கள் சுயவிவரம் புதிய பின்தொடர்பவர் மைல்கல் {{.Value}} ஐ அடைந்துள்ளது."
+
+[trending.title]
+other = "வீடியோ பகிரப்பட்டது"
+
+[trending.body_actor]
+other = "{{.Actor}} உங்கள் வீடியோவைப் பகிர்ந்தார்"
+
+[trending.body]
+other = "உங்கள் வீடியோ பகிரப்பட்டது"
+
+[message.title]
+other = "புதிய செய்தி"
+
+[message.title_actor]
+other = "{{.Actor}} இலிருந்து புதிய செய்தி"
+
+[smart_message.title]
+other = "புதிய ஸ்மார்ட் செய்தி"
+
+[new_bid.title]
+other = "ஏல எச்சரிக்கை"
+
+[new_bid.body_actor]
+other = "{{.Actor}} ஒரு ஏலம் கேட்டுள்ளார்."
+
+[new_bid.body]
+other = "உங்கள் வேலைக்கு புதிய ஏலம் உள்ளது."
+
+[bid_accepted.title]
+other = "ஏலம் ஏற்கப்பட்டது"
+
+[bid_accepted.body]
+other = "உங்கள் ஏலம் ஏற்கப்பட்டது."
+
+[bid_rejected.title]
+other = "ஏலம் மறுக்கப்பட்டது"
+
+[bid_rejected.body]
+other = "உங்கள் ஏலம் மறுக்கப்பட்டது."
+
+[hired.title]
+other = "நீங்கள் வேலைக்கு அமர்த்தப்பட்டுள்ளீர்கள்"
+
+[hired.body_actor]
+other = "{{.Actor}} உங்களை வேலைக்கு அமர்த்தியுள்ளார்."
+
+[hired.body]
+other = "நீங்கள் ஒரு வேலைக்கு அமர்த்தப்பட்டுள்ளீர்கள்."
+
+[job_completed.title]
+other = "வேலை முடிந்தது"
+
+[job_completed.body]
+other = "வேலை முடிந்துவிட்டது."
+
+[job_cancelled.title]
+other = "வேலை ரத்து செய்யப்பட்டது"
+
+[job_cancelled.body]
+other = "வேலை ரத்து செய்யப்பட்டது."
+
+[quota_refunded.title]
+other = "ஒதுக்கீடு திரும்பப் பெறப்பட்டது"
+
+[quota_refunded.body]
+other = "வேலை ரத்து செய்யப்பட்டதால் உங்கள் ஒதுக்கீடு திரும்பப் பெறப்பட்டது."
