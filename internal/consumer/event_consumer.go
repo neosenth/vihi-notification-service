@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	alertprojector "git.xsenth.com/neosenth/vihi-notification-service/internal/alerts/projector"
-	alertrepo "git.xsenth.com/neosenth/vihi-notification-service/internal/alerts/repository"
-	alertservice "git.xsenth.com/neosenth/vihi-notification-service/internal/alerts/service"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
+	notificationprojector "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/projector"
+	notificationsrepo "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/repository"
+	feedservice "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/service"
 	notifservice "git.xsenth.com/neosenth/vihi-notification-service/internal/service"
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
@@ -32,7 +32,7 @@ type EventConsumer struct {
 	js           nats.JetStreamContext
 	subs         []subjectSubscription
 	notifService *notifservice.NotificationService
-	alertService *alertservice.AlertService
+	feedService  *feedservice.FeedService
 	cfg          *config.NATSConfig
 }
 
@@ -40,12 +40,12 @@ type EventConsumer struct {
 func NewEventConsumer(
 	cfg *config.NATSConfig,
 	notifService *notifservice.NotificationService,
-	alertService *alertservice.AlertService,
+	feedService *feedservice.FeedService,
 ) *EventConsumer {
 	return &EventConsumer{
 		cfg:          cfg,
 		notifService: notifService,
-		alertService: alertService,
+		feedService:  feedService,
 	}
 }
 
@@ -174,21 +174,21 @@ func (c *EventConsumer) handleMessage(ctx context.Context, subject string, paylo
 	}
 }
 
-func (c *EventConsumer) applyAlertThread(
+func (c *EventConsumer) applyNotificationThread(
 	ctx context.Context,
 	eventID string,
-	thread *alertrepo.AlertThread,
+	thread *notificationsrepo.NotificationThread,
 	payload map[string]string,
 	occurredAt time.Time,
 ) error {
-	if c.alertService == nil || thread == nil {
+	if c.feedService == nil || thread == nil {
 		return nil
 	}
-	_, _, err := c.alertService.UpsertThreadFromEvent(ctx, strings.TrimSpace(eventID), thread, payload, occurredAt)
+	_, _, err := c.feedService.UpsertThreadFromEvent(ctx, strings.TrimSpace(eventID), thread, payload, occurredAt)
 	return err
 }
 
-func (c *EventConsumer) deleteAlertThread(
+func (c *EventConsumer) deleteNotificationThread(
 	ctx context.Context,
 	eventID string,
 	userID uuid.UUID,
@@ -197,10 +197,10 @@ func (c *EventConsumer) deleteAlertThread(
 	payload map[string]string,
 	occurredAt time.Time,
 ) error {
-	if c.alertService == nil || userID == uuid.Nil || strings.TrimSpace(aggregateKey) == "" {
+	if c.feedService == nil || userID == uuid.Nil || strings.TrimSpace(aggregateKey) == "" {
 		return nil
 	}
-	return c.alertService.DeleteThreadFromEvent(ctx, strings.TrimSpace(eventID), userID, aggregateKey, kind, payload, occurredAt)
+	return c.feedService.DeleteThreadFromEvent(ctx, strings.TrimSpace(eventID), userID, aggregateKey, kind, payload, occurredAt)
 }
 
 func (c *EventConsumer) upsertExistingFollowThread(
@@ -211,14 +211,14 @@ func (c *EventConsumer) upsertExistingFollowThread(
 	title string,
 	body string,
 	metadata map[string]string,
-	primary alertrepo.AlertActionRecord,
+	primary notificationsrepo.NotificationActionRecord,
 	occurredAt time.Time,
 ) error {
-	if c.alertService == nil || viewerID == uuid.Nil || actorID == uuid.Nil {
+	if c.feedService == nil || viewerID == uuid.Nil || actorID == uuid.Nil {
 		return nil
 	}
-	aggregateKey := alertprojector.FollowAggregateKey(viewerID.String(), actorID.String())
-	thread, err := c.alertService.GetThreadByAggregateKey(ctx, viewerID, aggregateKey)
+	aggregateKey := notificationprojector.FollowAggregateKey(viewerID.String(), actorID.String())
+	thread, err := c.feedService.GetThreadByAggregateKey(ctx, viewerID, aggregateKey)
 	if err != nil || thread == nil {
 		return err
 	}
@@ -236,17 +236,17 @@ func (c *EventConsumer) upsertExistingFollowThread(
 	if strings.TrimSpace(body) != "" {
 		updated.Body = body
 	}
-	updated.State = alertprojector.StateInfo
+	updated.State = notificationprojector.StateInfo
 	updated.Metadata, _ = json.Marshal(mergedMetadata)
 	updated.PrimaryActionType = nullableString(primary.Type)
 	updated.PrimaryActionLabel = nullableString(primary.Label)
 	updated.PrimaryActionStyle = nullableString(primary.Style)
 	updated.PrimaryActionDeepLink = nullableString(primary.DeepLink)
 	updated.PrimaryActionEnabled = primary.Enabled
-	return c.applyAlertThread(ctx, strings.TrimSpace(eventID), &updated, mergedMetadata, occurredAt)
+	return c.applyNotificationThread(ctx, strings.TrimSpace(eventID), &updated, mergedMetadata, occurredAt)
 }
 
-func buildAlertThread(
+func buildNotificationThread(
 	userID uuid.UUID,
 	aggregateKey string,
 	kind string,
@@ -261,19 +261,19 @@ func buildAlertThread(
 	targetType string,
 	targetID string,
 	targetParentID string,
-	primaryAction alertrepo.AlertActionRecord,
-	secondaryAction alertrepo.AlertActionRecord,
+	primaryAction notificationsrepo.NotificationActionRecord,
+	secondaryAction notificationsrepo.NotificationActionRecord,
 	conversationID string,
 	jobID string,
 	bidID string,
 	videoID string,
 	isRead bool,
-) *alertrepo.AlertThread {
+) *notificationsrepo.NotificationThread {
 	if metadata == nil {
 		metadata = map[string]string{}
 	}
 	metadataJSON, _ := json.Marshal(metadata)
-	thread := &alertrepo.AlertThread{
+	thread := &notificationsrepo.NotificationThread{
 		UserID:                  userID,
 		AggregateKey:            aggregateKey,
 		Kind:                    kind,
@@ -345,17 +345,17 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-func sanitizeAlertState(raw string) string {
+func sanitizeNotificationState(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case alertprojector.StatePending,
-		alertprojector.StateAccepted,
-		alertprojector.StateRejected,
+	case notificationprojector.StatePending,
+		notificationprojector.StateAccepted,
+		notificationprojector.StateRejected,
 		"denied",
-		alertprojector.StateWithdrawn,
-		alertprojector.StateCancelled,
-		alertprojector.StateCompleted,
-		alertprojector.StateExpired,
-		alertprojector.StateInfo:
+		notificationprojector.StateWithdrawn,
+		notificationprojector.StateCancelled,
+		notificationprojector.StateCompleted,
+		notificationprojector.StateExpired,
+		notificationprojector.StateInfo:
 		return strings.ToLower(strings.TrimSpace(raw))
 	default:
 		return ""
@@ -517,14 +517,14 @@ func (c *EventConsumer) handleInteractionLike(ctx context.Context, data interact
 	); err != nil {
 		return err
 	}
-	return c.applyAlertThread(
+	return c.applyNotificationThread(
 		ctx,
 		data.EventID,
-		buildAlertThread(
+		buildNotificationThread(
 			ownerUUID,
-			alertprojector.SocialAggregateKey(data.EventID),
-			alertprojector.KindSocialLike,
-			alertprojector.StateInfo,
+			notificationprojector.SocialAggregateKey(data.EventID),
+			notificationprojector.KindSocialLike,
+			notificationprojector.StateInfo,
 			"New like",
 			body,
 			dataMap,
@@ -532,11 +532,11 @@ func (c *EventConsumer) handleInteractionLike(ctx context.Context, data interact
 			actorDisplayName,
 			data.Username,
 			data.AvatarURL,
-			alertprojector.TargetVideo,
+			notificationprojector.TargetVideo,
 			data.VideoID,
 			"",
-			alertprojector.Action(alertprojector.ActionOpenVideo, "Open Video", alertprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
-			alertrepo.AlertActionRecord{},
+			notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
+			notificationsrepo.NotificationActionRecord{},
 			"",
 			"",
 			"",
@@ -598,14 +598,14 @@ func (c *EventConsumer) handleInteractionComment(ctx context.Context, data inter
 	); err != nil {
 		return err
 	}
-	return c.applyAlertThread(
+	return c.applyNotificationThread(
 		ctx,
 		data.EventID,
-		buildAlertThread(
+		buildNotificationThread(
 			ownerUUID,
-			alertprojector.SocialAggregateKey(data.EventID),
-			alertprojector.KindSocialComment,
-			alertprojector.StateInfo,
+			notificationprojector.SocialAggregateKey(data.EventID),
+			notificationprojector.KindSocialComment,
+			notificationprojector.StateInfo,
 			withActorOrFallback(actorName, "New comment from %s", "New comment"),
 			body,
 			dataMap,
@@ -613,11 +613,11 @@ func (c *EventConsumer) handleInteractionComment(ctx context.Context, data inter
 			actorName,
 			data.Username,
 			data.AvatarURL,
-			alertprojector.TargetComment,
+			notificationprojector.TargetComment,
 			data.CommentID,
 			"",
-			alertprojector.Action(alertprojector.ActionOpenVideo, "Open Video", alertprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
-			alertrepo.AlertActionRecord{},
+			notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
+			notificationsrepo.NotificationActionRecord{},
 			"",
 			"",
 			"",
@@ -675,14 +675,14 @@ func (c *EventConsumer) handleInteractionMention(ctx context.Context, data inter
 		); err != nil {
 			log.Printf("[mention] failed creating mention notification target=%s: %v", mentionedUserID, err)
 		}
-		_ = c.applyAlertThread(
+		_ = c.applyNotificationThread(
 			ctx,
 			data.EventID+":"+mentionedUserID,
-			buildAlertThread(
+			buildNotificationThread(
 				mentionedUUID,
-				alertprojector.SocialAggregateKey(data.EventID+":"+mentionedUserID),
-				alertprojector.KindSocialMention,
-				alertprojector.StateInfo,
+				notificationprojector.SocialAggregateKey(data.EventID+":"+mentionedUserID),
+				notificationprojector.KindSocialMention,
+				notificationprojector.StateInfo,
 				"Mentioned in comment",
 				body,
 				payload,
@@ -690,11 +690,11 @@ func (c *EventConsumer) handleInteractionMention(ctx context.Context, data inter
 				actorNameFromFields(data.DisplayName, data.Username),
 				data.Username,
 				data.AvatarURL,
-				alertprojector.TargetComment,
+				notificationprojector.TargetComment,
 				data.CommentID,
 				"",
-				alertprojector.Action(alertprojector.ActionOpenVideo, "Open Video", alertprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
-				alertrepo.AlertActionRecord{},
+				notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
+				notificationsrepo.NotificationActionRecord{},
 				"",
 				"",
 				"",
@@ -759,14 +759,14 @@ func (c *EventConsumer) handleInteractionReply(ctx context.Context, data interac
 	); err != nil {
 		return err
 	}
-	return c.applyAlertThread(
+	return c.applyNotificationThread(
 		ctx,
 		data.EventID,
-		buildAlertThread(
+		buildNotificationThread(
 			parentUUID,
-			alertprojector.SocialAggregateKey(data.EventID),
-			alertprojector.KindSocialReply,
-			alertprojector.StateInfo,
+			notificationprojector.SocialAggregateKey(data.EventID),
+			notificationprojector.KindSocialReply,
+			notificationprojector.StateInfo,
 			withActorOrFallback(actorName, "New reply from %s", "New reply"),
 			body,
 			payload,
@@ -774,11 +774,11 @@ func (c *EventConsumer) handleInteractionReply(ctx context.Context, data interac
 			actorName,
 			data.Username,
 			data.AvatarURL,
-			alertprojector.TargetComment,
+			notificationprojector.TargetComment,
 			data.CommentID,
 			data.ParentID,
-			alertprojector.Action(alertprojector.ActionOpenVideo, "Open Video", alertprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
-			alertrepo.AlertActionRecord{},
+			notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
+			notificationsrepo.NotificationActionRecord{},
 			"",
 			"",
 			"",
@@ -834,14 +834,14 @@ func (c *EventConsumer) handleInteractionShare(ctx context.Context, data interac
 	); err != nil {
 		return err
 	}
-	return c.applyAlertThread(
+	return c.applyNotificationThread(
 		ctx,
 		data.EventID,
-		buildAlertThread(
+		buildNotificationThread(
 			ownerUUID,
-			alertprojector.SocialAggregateKey(data.EventID),
-			alertprojector.KindSocialTrending,
-			alertprojector.StateInfo,
+			notificationprojector.SocialAggregateKey(data.EventID),
+			notificationprojector.KindSocialTrending,
+			notificationprojector.StateInfo,
 			"Video shared",
 			withActorOrFallback(actorName, "%s shared your video", "Your video was shared"),
 			dataMap,
@@ -849,11 +849,11 @@ func (c *EventConsumer) handleInteractionShare(ctx context.Context, data interac
 			actorName,
 			data.Username,
 			data.AvatarURL,
-			alertprojector.TargetVideo,
+			notificationprojector.TargetVideo,
 			data.VideoID,
 			"",
-			alertprojector.Action(alertprojector.ActionOpenVideo, "Open Video", alertprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
-			alertrepo.AlertActionRecord{},
+			notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
+			notificationsrepo.NotificationActionRecord{},
 			"",
 			"",
 			"",
@@ -911,7 +911,7 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) e
 	}
 	aggregateKey := strings.TrimSpace(data.AggregateKey)
 	if aggregateKey == "" {
-		aggregateKey = alertprojector.FollowAggregateKey(data.FollowingID, data.FollowerID)
+		aggregateKey = notificationprojector.FollowAggregateKey(data.FollowingID, data.FollowerID)
 	}
 	viewerFollowsActor := data.ViewerFollowsActor != nil && *data.ViewerFollowsActor
 	eventPayload := map[string]string{
@@ -927,7 +927,7 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) e
 		_ = c.notifService.PatchNotificationData(ctx, followerID, models.NotificationTypeFollow, &followingID, nil, map[string]string{
 			"i_follow_actor": "false",
 		})
-		_ = c.deleteAlertThread(ctx, firstNonEmpty(data.EventID, ce.ID), followingID, aggregateKey, alertprojector.KindFollowReceived, eventPayload, occurredAt)
+		_ = c.deleteNotificationThread(ctx, firstNonEmpty(data.EventID, ce.ID), followingID, aggregateKey, notificationprojector.KindFollowReceived, eventPayload, occurredAt)
 		_ = c.upsertExistingFollowThread(
 			ctx,
 			firstNonEmpty(data.EventID, ce.ID)+":"+followerID.String(),
@@ -938,7 +938,7 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) e
 			map[string]string{
 				"follower_id": data.FollowingID,
 			},
-			alertprojector.Action(alertprojector.ActionFollowBack, "Follow Back", alertprojector.ActionStylePrimary, "", true),
+			notificationprojector.Action(notificationprojector.ActionFollowBack, "Follow Back", notificationprojector.ActionStylePrimary, "", true),
 			occurredAt,
 		)
 		return nil
@@ -967,18 +967,18 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) e
 	); err != nil {
 		return err
 	}
-	primaryAction := alertprojector.Action(alertprojector.ActionFollowBack, "Follow Back", alertprojector.ActionStylePrimary, "", true)
+	primaryAction := notificationprojector.Action(notificationprojector.ActionFollowBack, "Follow Back", notificationprojector.ActionStylePrimary, "", true)
 	if viewerFollowsActor {
-		primaryAction = alertprojector.Action(alertprojector.ActionOpenChat, "Message", alertprojector.ActionStylePrimary, "", true)
+		primaryAction = notificationprojector.Action(notificationprojector.ActionOpenChat, "Message", notificationprojector.ActionStylePrimary, "", true)
 	}
-	if err := c.applyAlertThread(
+	if err := c.applyNotificationThread(
 		ctx,
 		firstNonEmpty(data.EventID, ce.ID),
-		buildAlertThread(
+		buildNotificationThread(
 			followingID,
 			aggregateKey,
-			alertprojector.KindFollowReceived,
-			alertprojector.StateInfo,
+			notificationprojector.KindFollowReceived,
+			notificationprojector.StateInfo,
 			"New follower",
 			withActorOrFallback(actorName, "%s started following you", "You have a new follower"),
 			map[string]string{
@@ -989,11 +989,11 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) e
 			actorName,
 			data.FollowerUsername,
 			data.FollowerAvatarURL,
-			alertprojector.TargetUser,
+			notificationprojector.TargetUser,
 			data.FollowerID,
 			"",
 			primaryAction,
-			alertrepo.AlertActionRecord{},
+			notificationsrepo.NotificationActionRecord{},
 			"",
 			"",
 			"",
@@ -1016,7 +1016,7 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) e
 			map[string]string{
 				"viewer_follows_actor": "true",
 			},
-			alertprojector.Action(alertprojector.ActionOpenChat, "Message", alertprojector.ActionStylePrimary, "", true),
+			notificationprojector.Action(notificationprojector.ActionOpenChat, "Message", notificationprojector.ActionStylePrimary, "", true),
 			occurredAt,
 		)
 	}
@@ -1073,14 +1073,14 @@ func (c *EventConsumer) handleVideoProcessedEvent(ctx context.Context, payload [
 	); err != nil {
 		return err
 	}
-	return c.applyAlertThread(
+	return c.applyNotificationThread(
 		ctx,
 		ce.ID,
-		buildAlertThread(
+		buildNotificationThread(
 			userID,
-			alertprojector.VideoWorkflowAggregateKey(data.UserID, data.VideoID, "ready"),
-			alertprojector.KindVideoWorkflow,
-			alertprojector.StateCompleted,
+			notificationprojector.VideoWorkflowAggregateKey(data.UserID, data.VideoID, "ready"),
+			notificationprojector.KindVideoWorkflow,
+			notificationprojector.StateCompleted,
 			"Video ready",
 			"Your video is ready to watch",
 			dataMap,
@@ -1088,11 +1088,11 @@ func (c *EventConsumer) handleVideoProcessedEvent(ctx context.Context, payload [
 			"",
 			"",
 			"",
-			alertprojector.TargetVideo,
+			notificationprojector.TargetVideo,
 			data.VideoID,
 			"",
-			alertprojector.Action(alertprojector.ActionOpenVideo, "Watch", alertprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
-			alertrepo.AlertActionRecord{},
+			notificationprojector.Action(notificationprojector.ActionOpenVideo, "Watch", notificationprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
+			notificationsrepo.NotificationActionRecord{},
 			"",
 			"",
 			"",
@@ -1109,25 +1109,25 @@ const chatEventTypeMessageSent = "vihi.chat.message.sent"
 
 // chatMessageEventData is the CloudEvent data payload for message-sent
 type chatMessageEventData struct {
-	MessageID         string `json:"message_id"`
-	EventID           string `json:"event_id,omitempty"`
-	AggregateKey      string `json:"aggregate_key,omitempty"`
-	ConversationID    string `json:"conversation_id"`
-	SenderID          string `json:"sender_id"`
-	SenderDisplayName string `json:"sender_display_name"`
-	SenderUsername    string `json:"sender_username"`
-	SenderAvatarURL   string `json:"sender_avatar_url"`
-	RecipientID       string `json:"recipient_id"`
-	Content           string `json:"content"`
-	MessagePreview    string `json:"message_preview"`
-	ThumbnailURL      string `json:"thumbnail_url"`
-	MessageType       string `json:"message_type"`
-	SmartType         string `json:"smart_message_type"`
-	SmartPayload      string `json:"smart_message_payload"`
-	AlertEligible     bool   `json:"alert_eligible,omitempty"`
-	AlertKind         string `json:"alert_kind,omitempty"`
-	JobID             string `json:"job_id"`
-	Timestamp         int64  `json:"timestamp"`
+	MessageID            string `json:"message_id"`
+	EventID              string `json:"event_id,omitempty"`
+	AggregateKey         string `json:"aggregate_key,omitempty"`
+	ConversationID       string `json:"conversation_id"`
+	SenderID             string `json:"sender_id"`
+	SenderDisplayName    string `json:"sender_display_name"`
+	SenderUsername       string `json:"sender_username"`
+	SenderAvatarURL      string `json:"sender_avatar_url"`
+	RecipientID          string `json:"recipient_id"`
+	Content              string `json:"content"`
+	MessagePreview       string `json:"message_preview"`
+	ThumbnailURL         string `json:"thumbnail_url"`
+	MessageType          string `json:"message_type"`
+	SmartType            string `json:"smart_message_type"`
+	SmartPayload         string `json:"smart_message_payload"`
+	NotificationEligible bool   `json:"notification_eligible,omitempty"`
+	NotificationKind     string `json:"notification_kind,omitempty"`
+	JobID                string `json:"job_id"`
+	Timestamp            int64  `json:"timestamp"`
 }
 
 func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []byte) error {
@@ -1221,7 +1221,7 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 	data["message_preview"] = body
 	if notifType == models.NotificationTypeSmartMessage {
 		data["action_id"] = "OPEN_CHAT"
-		data["action_deep_link"] = alertprojector.CanonicalChatDeepLink(event.ConversationID)
+		data["action_deep_link"] = notificationprojector.CanonicalChatDeepLink(event.ConversationID)
 	}
 	err = c.notifService.CreateNotification(
 		ctx, recipientID, notifType,
@@ -1232,26 +1232,26 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 		log.Printf("[chat] CreateNotification failed event_id=%s: %v", ce.ID, err)
 		return err
 	}
-	if notifType == models.NotificationTypeSmartMessage && event.AlertEligible {
-		state := alertprojector.StateInfo
-		if normalizedState := sanitizeAlertState(data["interaction_state"]); normalizedState != "" {
+	if notifType == models.NotificationTypeSmartMessage && event.NotificationEligible {
+		state := notificationprojector.StateInfo
+		if normalizedState := sanitizeNotificationState(data["interaction_state"]); normalizedState != "" {
 			state = normalizedState
 		}
 		aggregateKey := strings.TrimSpace(event.AggregateKey)
 		if aggregateKey == "" {
-			aggregateKey = alertprojector.SmartJobAggregateKey(event.RecipientID, event.MessageID)
+			aggregateKey = notificationprojector.SmartJobAggregateKey(event.RecipientID, event.MessageID)
 		}
-		alertKind := alertprojector.KindSmartJob
-		if strings.TrimSpace(event.AlertKind) == alertprojector.KindJobRating {
-			alertKind = alertprojector.KindJobRating
+		kind := notificationprojector.KindSmartJob
+		if strings.TrimSpace(event.NotificationKind) == notificationprojector.KindJobRating {
+			kind = notificationprojector.KindJobRating
 		}
-		if err := c.applyAlertThread(
+		if err := c.applyNotificationThread(
 			ctx,
 			firstNonEmpty(event.EventID, ce.ID),
-			buildAlertThread(
+			buildNotificationThread(
 				recipientID,
 				aggregateKey,
-				alertKind,
+				kind,
 				state,
 				title,
 				body,
@@ -1260,11 +1260,11 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 				actorName,
 				event.SenderUsername,
 				event.SenderAvatarURL,
-				alertprojector.TargetConversation,
+				notificationprojector.TargetConversation,
 				event.ConversationID,
 				"",
-				alertprojector.Action(alertprojector.ActionOpenChat, "Open Chat", alertprojector.ActionStylePrimary, alertprojector.CanonicalChatDeepLink(event.ConversationID), true),
-				alertrepo.AlertActionRecord{},
+				notificationprojector.Action(notificationprojector.ActionOpenChat, "Open Chat", notificationprojector.ActionStylePrimary, notificationprojector.CanonicalChatDeepLink(event.ConversationID), true),
+				notificationsrepo.NotificationActionRecord{},
 				event.ConversationID,
 				event.JobID,
 				"",
@@ -1392,7 +1392,7 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 	if payload.ThumbnailURL != "" {
 		data["thumbnail_url"] = payload.ThumbnailURL
 	}
-	chatDeepLink := alertprojector.CanonicalChatDeepLink(payload.ConversationID)
+	chatDeepLink := notificationprojector.CanonicalChatDeepLink(payload.ConversationID)
 
 	switch payload.Event {
 	case jobEventBidPlaced:
@@ -1421,14 +1421,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			data, bidderID, jobUUID, "job", models.PriorityHigh); err != nil {
 			return err
 		}
-		return c.applyAlertThread(
+		return c.applyNotificationThread(
 			ctx,
 			eventID,
-			buildAlertThread(
+			buildNotificationThread(
 				posterID,
-				alertprojector.BidReceivedAggregateKey(payload.PosterID, payload.BidID),
-				alertprojector.KindJobBidReceived,
-				alertprojector.StatePending,
+				notificationprojector.BidReceivedAggregateKey(payload.PosterID, payload.BidID),
+				notificationprojector.KindJobBidReceived,
+				notificationprojector.StatePending,
 				"New bid",
 				withActorOrFallback(actorName, "%s placed a bid on your job", "A bid was placed on your job"),
 				data,
@@ -1436,11 +1436,11 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 				actorName,
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				alertprojector.TargetJob,
+				notificationprojector.TargetJob,
 				payload.JobID,
 				"",
-				alertprojector.Action(alertprojector.ActionAcceptBid, "Accept", alertprojector.ActionStylePrimary, "", true),
-				alertprojector.Action(alertprojector.ActionRejectBid, "Reject", alertprojector.ActionStyleDestructive, "", true),
+				notificationprojector.Action(notificationprojector.ActionAcceptBid, "Accept", notificationprojector.ActionStylePrimary, "", true),
+				notificationprojector.Action(notificationprojector.ActionRejectBid, "Reject", notificationprojector.ActionStyleDestructive, "", true),
 				"",
 				payload.JobID,
 				payload.BidID,
@@ -1484,14 +1484,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			data, posterID, jobUUID, "job", models.PriorityHigh); err != nil {
 			return err
 		}
-		if err := c.applyAlertThread(
+		if err := c.applyNotificationThread(
 			ctx,
 			eventID,
-			buildAlertThread(
+			buildNotificationThread(
 				posterID,
-				alertprojector.BidReceivedAggregateKey(payload.PosterID, payload.BidID),
-				alertprojector.KindJobBidReceived,
-				alertprojector.StateAccepted,
+				notificationprojector.BidReceivedAggregateKey(payload.PosterID, payload.BidID),
+				notificationprojector.KindJobBidReceived,
+				notificationprojector.StateAccepted,
 				"Bid accepted",
 				"Accepted bid is ready for chat.",
 				data,
@@ -1499,11 +1499,11 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 				actorNameFromFields(payload.ActorUsername, payload.ActorUsername),
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				alertprojector.TargetJob,
+				notificationprojector.TargetJob,
 				payload.JobID,
 				"",
-				alertprojector.Action(alertprojector.ActionOpenChat, "Chat", alertprojector.ActionStylePrimary, chatDeepLink, payload.ConversationID != ""),
-				alertrepo.AlertActionRecord{},
+				notificationprojector.Action(notificationprojector.ActionOpenChat, "Chat", notificationprojector.ActionStylePrimary, chatDeepLink, payload.ConversationID != ""),
+				notificationsrepo.NotificationActionRecord{},
 				payload.ConversationID,
 				payload.JobID,
 				payload.BidID,
@@ -1515,14 +1515,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 		); err != nil {
 			return err
 		}
-		return c.applyAlertThread(
+		return c.applyNotificationThread(
 			ctx,
 			eventID,
-			buildAlertThread(
+			buildNotificationThread(
 				bidderID,
-				alertprojector.BidOutcomeAggregateKey(payload.BidderID, payload.BidID),
-				alertprojector.KindJobBidOutcome,
-				alertprojector.StateAccepted,
+				notificationprojector.BidOutcomeAggregateKey(payload.BidderID, payload.BidID),
+				notificationprojector.KindJobBidOutcome,
+				notificationprojector.StateAccepted,
 				"Bid accepted",
 				"Your bid was accepted.",
 				data,
@@ -1530,11 +1530,11 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 				actorNameFromFields(payload.ActorUsername, payload.ActorUsername),
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				alertprojector.TargetJob,
+				notificationprojector.TargetJob,
 				payload.JobID,
 				"",
-				alertprojector.Action(alertprojector.ActionOpenChat, "Chat", alertprojector.ActionStylePrimary, chatDeepLink, payload.ConversationID != ""),
-				alertrepo.AlertActionRecord{},
+				notificationprojector.Action(notificationprojector.ActionOpenChat, "Chat", notificationprojector.ActionStylePrimary, chatDeepLink, payload.ConversationID != ""),
+				notificationsrepo.NotificationActionRecord{},
 				payload.ConversationID,
 				payload.JobID,
 				payload.BidID,
@@ -1571,14 +1571,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			data, posterID, jobUUID, "job", models.PriorityNormal); err != nil {
 			return err
 		}
-		if err := c.applyAlertThread(
+		if err := c.applyNotificationThread(
 			ctx,
 			eventID,
-			buildAlertThread(
+			buildNotificationThread(
 				posterID,
-				alertprojector.BidReceivedAggregateKey(payload.PosterID, payload.BidID),
-				alertprojector.KindJobBidReceived,
-				alertprojector.StateRejected,
+				notificationprojector.BidReceivedAggregateKey(payload.PosterID, payload.BidID),
+				notificationprojector.KindJobBidReceived,
+				notificationprojector.StateRejected,
 				"Bid rejected",
 				"Rejected bid no longer needs action.",
 				data,
@@ -1586,11 +1586,11 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 				actorNameFromFields(payload.ActorUsername, payload.ActorUsername),
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				alertprojector.TargetJob,
+				notificationprojector.TargetJob,
 				payload.JobID,
 				"",
-				alertrepo.AlertActionRecord{},
-				alertrepo.AlertActionRecord{},
+				notificationsrepo.NotificationActionRecord{},
+				notificationsrepo.NotificationActionRecord{},
 				"",
 				payload.JobID,
 				payload.BidID,
@@ -1602,14 +1602,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 		); err != nil {
 			return err
 		}
-		return c.applyAlertThread(
+		return c.applyNotificationThread(
 			ctx,
 			eventID,
-			buildAlertThread(
+			buildNotificationThread(
 				bidderID,
-				alertprojector.BidOutcomeAggregateKey(payload.BidderID, payload.BidID),
-				alertprojector.KindJobBidOutcome,
-				alertprojector.StateRejected,
+				notificationprojector.BidOutcomeAggregateKey(payload.BidderID, payload.BidID),
+				notificationprojector.KindJobBidOutcome,
+				notificationprojector.StateRejected,
 				title,
 				body,
 				data,
@@ -1617,11 +1617,11 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 				actorNameFromFields(payload.ActorUsername, payload.ActorUsername),
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				alertprojector.TargetJob,
+				notificationprojector.TargetJob,
 				payload.JobID,
 				"",
-				alertprojector.Action(alertprojector.ActionOpenJob, "View Job", alertprojector.ActionStyleSecondary, "vihi://job/"+payload.JobID, true),
-				alertrepo.AlertActionRecord{},
+				notificationprojector.Action(notificationprojector.ActionOpenJob, "View Job", notificationprojector.ActionStyleSecondary, "vihi://job/"+payload.JobID, true),
+				notificationsrepo.NotificationActionRecord{},
 				"",
 				payload.JobID,
 				payload.BidID,
@@ -1644,14 +1644,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			"interaction_state": "withdrawn",
 			"client_actions":    "",
 		})
-		return c.applyAlertThread(
+		return c.applyNotificationThread(
 			ctx,
 			eventID,
-			buildAlertThread(
+			buildNotificationThread(
 				posterID,
-				alertprojector.BidReceivedAggregateKey(payload.PosterID, payload.BidID),
-				alertprojector.KindJobBidReceived,
-				alertprojector.StateWithdrawn,
+				notificationprojector.BidReceivedAggregateKey(payload.PosterID, payload.BidID),
+				notificationprojector.KindJobBidReceived,
+				notificationprojector.StateWithdrawn,
 				"Bid withdrawn",
 				"The bidder withdrew this bid.",
 				data,
@@ -1659,11 +1659,11 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 				actorNameFromFields(payload.ActorUsername, payload.ActorUsername),
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				alertprojector.TargetJob,
+				notificationprojector.TargetJob,
 				payload.JobID,
 				"",
-				alertrepo.AlertActionRecord{},
-				alertrepo.AlertActionRecord{},
+				notificationsrepo.NotificationActionRecord{},
+				notificationsrepo.NotificationActionRecord{},
 				"",
 				payload.JobID,
 				payload.BidID,
@@ -1693,14 +1693,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 				{"key": "OPEN_CHAT", "label": "Chat", "style": "primary"},
 			}),
 		})
-		_ = c.applyAlertThread(
+		_ = c.applyNotificationThread(
 			ctx,
 			eventID,
-			buildAlertThread(
+			buildNotificationThread(
 				posterID,
-				alertprojector.BidReceivedAggregateKey(payload.PosterID, payload.BidID),
-				alertprojector.KindJobBidReceived,
-				alertprojector.StateHired,
+				notificationprojector.BidReceivedAggregateKey(payload.PosterID, payload.BidID),
+				notificationprojector.KindJobBidReceived,
+				notificationprojector.StateHired,
 				"Worker hired",
 				"You hired this bidder.",
 				data,
@@ -1708,11 +1708,11 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 				actorNameFromFields(payload.ActorUsername, payload.ActorUsername),
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				alertprojector.TargetJob,
+				notificationprojector.TargetJob,
 				payload.JobID,
 				"",
-				alertprojector.Action(alertprojector.ActionOpenChat, "Chat", alertprojector.ActionStylePrimary, chatDeepLink, payload.ConversationID != ""),
-				alertrepo.AlertActionRecord{},
+				notificationprojector.Action(notificationprojector.ActionOpenChat, "Chat", notificationprojector.ActionStylePrimary, chatDeepLink, payload.ConversationID != ""),
+				notificationsrepo.NotificationActionRecord{},
 				payload.ConversationID,
 				payload.JobID,
 				payload.BidID,
@@ -1722,14 +1722,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			data,
 			time.Now().UTC(),
 		)
-		_ = c.applyAlertThread(
+		_ = c.applyNotificationThread(
 			ctx,
 			eventID,
-			buildAlertThread(
+			buildNotificationThread(
 				hiredID,
-				alertprojector.BidOutcomeAggregateKey(payload.HiredUserID, payload.BidID),
-				alertprojector.KindJobBidOutcome,
-				alertprojector.StateHired,
+				notificationprojector.BidOutcomeAggregateKey(payload.HiredUserID, payload.BidID),
+				notificationprojector.KindJobBidOutcome,
+				notificationprojector.StateHired,
 				"You're hired!",
 				"You were selected for this job.",
 				data,
@@ -1737,11 +1737,11 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 				actorNameFromFields(payload.ActorUsername, payload.ActorUsername),
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				alertprojector.TargetJob,
+				notificationprojector.TargetJob,
 				payload.JobID,
 				"",
-				alertprojector.Action(alertprojector.ActionOpenChat, "Chat", alertprojector.ActionStylePrimary, chatDeepLink, payload.ConversationID != ""),
-				alertrepo.AlertActionRecord{},
+				notificationprojector.Action(notificationprojector.ActionOpenChat, "Chat", notificationprojector.ActionStylePrimary, chatDeepLink, payload.ConversationID != ""),
+				notificationsrepo.NotificationActionRecord{},
 				payload.ConversationID,
 				payload.JobID,
 				payload.BidID,
@@ -1766,14 +1766,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			_ = c.notifService.CreateNotification(ctx, rejID, models.NotificationTypeQuotaRefunded,
 				"Job filled", "Another bidder was selected. Your bid quota has been refunded.",
 				data, posterID, jobUUID, "job", models.PriorityNormal)
-			_ = c.applyAlertThread(
+			_ = c.applyNotificationThread(
 				ctx,
 				eventID+":"+rejID.String(),
-				buildAlertThread(
+				buildNotificationThread(
 					rejID,
-					alertprojector.JobLifecycleAggregateKey(rejID.String(), payload.JobID, "quota_refunded"),
-					alertprojector.KindJobQuotaRefunded,
-					alertprojector.StateRejected,
+					notificationprojector.JobLifecycleAggregateKey(rejID.String(), payload.JobID, "quota_refunded"),
+					notificationprojector.KindJobQuotaRefunded,
+					notificationprojector.StateRejected,
 					"Job filled",
 					"Another bidder was selected. Your bid quota was refunded.",
 					data,
@@ -1781,11 +1781,11 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 					actorNameFromFields(payload.ActorUsername, payload.ActorUsername),
 					payload.ActorUsername,
 					payload.ActorAvatarURL,
-					alertprojector.TargetJob,
+					notificationprojector.TargetJob,
 					payload.JobID,
 					"",
-					alertprojector.Action(alertprojector.ActionOpenJob, "View Job", alertprojector.ActionStyleSecondary, "vihi://job/"+payload.JobID, true),
-					alertrepo.AlertActionRecord{},
+					notificationprojector.Action(notificationprojector.ActionOpenJob, "View Job", notificationprojector.ActionStyleSecondary, "vihi://job/"+payload.JobID, true),
+					notificationsrepo.NotificationActionRecord{},
 					"",
 					payload.JobID,
 					"",
@@ -1814,14 +1814,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 				"Job completed", "The job has been marked complete",
 				data, posterID, jobUUID, "job", models.PriorityNormal)
 		}
-		_ = c.applyAlertThread(
+		_ = c.applyNotificationThread(
 			ctx,
 			eventID+":poster",
-			buildAlertThread(
+			buildNotificationThread(
 				posterID,
-				alertprojector.JobLifecycleAggregateKey(payload.PosterID, payload.JobID, "completed"),
-				alertprojector.KindJobCompleted,
-				alertprojector.StateCompleted,
+				notificationprojector.JobLifecycleAggregateKey(payload.PosterID, payload.JobID, "completed"),
+				notificationprojector.KindJobCompleted,
+				notificationprojector.StateCompleted,
 				"Job completed",
 				"The job has been marked complete.",
 				data,
@@ -1829,11 +1829,11 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 				"",
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				alertprojector.TargetJob,
+				notificationprojector.TargetJob,
 				payload.JobID,
 				"",
-				alertprojector.Action(alertprojector.ActionOpenJob, "View Job", alertprojector.ActionStylePrimary, "vihi://job/"+payload.JobID, true),
-				alertrepo.AlertActionRecord{},
+				notificationprojector.Action(notificationprojector.ActionOpenJob, "View Job", notificationprojector.ActionStylePrimary, "vihi://job/"+payload.JobID, true),
+				notificationsrepo.NotificationActionRecord{},
 				payload.ConversationID,
 				payload.JobID,
 				"",
@@ -1844,14 +1844,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			time.Now().UTC(),
 		)
 		if workerID != uuid.Nil {
-			_ = c.applyAlertThread(
+			_ = c.applyNotificationThread(
 				ctx,
 				eventID+":worker",
-				buildAlertThread(
+				buildNotificationThread(
 					workerID,
-					alertprojector.JobLifecycleAggregateKey(payload.WorkerID, payload.JobID, "completed"),
-					alertprojector.KindJobCompleted,
-					alertprojector.StateCompleted,
+					notificationprojector.JobLifecycleAggregateKey(payload.WorkerID, payload.JobID, "completed"),
+					notificationprojector.KindJobCompleted,
+					notificationprojector.StateCompleted,
 					"Job completed",
 					"The job has been marked complete.",
 					data,
@@ -1859,11 +1859,11 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 					"",
 					payload.ActorUsername,
 					payload.ActorAvatarURL,
-					alertprojector.TargetJob,
+					notificationprojector.TargetJob,
 					payload.JobID,
 					"",
-					alertprojector.Action(alertprojector.ActionOpenJob, "View Job", alertprojector.ActionStylePrimary, "vihi://job/"+payload.JobID, true),
-					alertrepo.AlertActionRecord{},
+					notificationprojector.Action(notificationprojector.ActionOpenJob, "View Job", notificationprojector.ActionStylePrimary, "vihi://job/"+payload.JobID, true),
+					notificationsrepo.NotificationActionRecord{},
 					payload.ConversationID,
 					payload.JobID,
 					"",
@@ -1890,14 +1890,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 
 		if payload.CancelledBy == "poster" && payload.WorkerID != "" {
 			_ = c.notifService.CreateNotification(ctx, workerID, models.NotificationTypeJobCancelled, title, body, data, posterID, jobUUID, "job", models.PriorityNormal)
-			_ = c.applyAlertThread(
+			_ = c.applyNotificationThread(
 				ctx,
 				eventID+":worker",
-				buildAlertThread(
+				buildNotificationThread(
 					workerID,
-					alertprojector.JobLifecycleAggregateKey(payload.WorkerID, payload.JobID, "cancelled"),
-					alertprojector.KindJobCancelled,
-					alertprojector.StateCancelled,
+					notificationprojector.JobLifecycleAggregateKey(payload.WorkerID, payload.JobID, "cancelled"),
+					notificationprojector.KindJobCancelled,
+					notificationprojector.StateCancelled,
 					title,
 					body,
 					data,
@@ -1905,11 +1905,11 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 					"",
 					payload.ActorUsername,
 					payload.ActorAvatarURL,
-					alertprojector.TargetJob,
+					notificationprojector.TargetJob,
 					payload.JobID,
 					"",
-					alertprojector.Action(alertprojector.ActionOpenJob, "View Job", alertprojector.ActionStylePrimary, "vihi://job/"+payload.JobID, true),
-					alertrepo.AlertActionRecord{},
+					notificationprojector.Action(notificationprojector.ActionOpenJob, "View Job", notificationprojector.ActionStylePrimary, "vihi://job/"+payload.JobID, true),
+					notificationsrepo.NotificationActionRecord{},
 					payload.ConversationID,
 					payload.JobID,
 					"",
@@ -1921,14 +1921,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			)
 		} else if payload.CancelledBy == "worker" && payload.PosterID != "" {
 			_ = c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeJobCancelled, title, body, data, workerID, jobUUID, "job", models.PriorityNormal)
-			_ = c.applyAlertThread(
+			_ = c.applyNotificationThread(
 				ctx,
 				eventID+":poster",
-				buildAlertThread(
+				buildNotificationThread(
 					posterID,
-					alertprojector.JobLifecycleAggregateKey(payload.PosterID, payload.JobID, "cancelled"),
-					alertprojector.KindJobCancelled,
-					alertprojector.StateCancelled,
+					notificationprojector.JobLifecycleAggregateKey(payload.PosterID, payload.JobID, "cancelled"),
+					notificationprojector.KindJobCancelled,
+					notificationprojector.StateCancelled,
 					title,
 					body,
 					data,
@@ -1936,11 +1936,11 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 					"",
 					payload.ActorUsername,
 					payload.ActorAvatarURL,
-					alertprojector.TargetJob,
+					notificationprojector.TargetJob,
 					payload.JobID,
 					"",
-					alertprojector.Action(alertprojector.ActionOpenJob, "View Job", alertprojector.ActionStylePrimary, "vihi://job/"+payload.JobID, true),
-					alertrepo.AlertActionRecord{},
+					notificationprojector.Action(notificationprojector.ActionOpenJob, "View Job", notificationprojector.ActionStylePrimary, "vihi://job/"+payload.JobID, true),
+					notificationsrepo.NotificationActionRecord{},
 					payload.ConversationID,
 					payload.JobID,
 					"",
@@ -1972,14 +1972,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			data, posterID, jobUUID, "job", models.PriorityNormal); err != nil {
 			return err
 		}
-		return c.applyAlertThread(
+		return c.applyNotificationThread(
 			ctx,
 			eventID,
-			buildAlertThread(
+			buildNotificationThread(
 				bidderID,
-				alertprojector.JobLifecycleAggregateKey(payload.BidderID, payload.JobID, "quota_refunded"),
-				alertprojector.KindJobQuotaRefunded,
-				alertprojector.StateInfo,
+				notificationprojector.JobLifecycleAggregateKey(payload.BidderID, payload.JobID, "quota_refunded"),
+				notificationprojector.KindJobQuotaRefunded,
+				notificationprojector.StateInfo,
 				"Bid quota refunded",
 				"Your bid quota has been refunded.",
 				data,
@@ -1987,11 +1987,11 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 				"",
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				alertprojector.TargetJob,
+				notificationprojector.TargetJob,
 				payload.JobID,
 				"",
-				alertprojector.Action(alertprojector.ActionOpenJob, "View Job", alertprojector.ActionStyleSecondary, "vihi://job/"+payload.JobID, true),
-				alertrepo.AlertActionRecord{},
+				notificationprojector.Action(notificationprojector.ActionOpenJob, "View Job", notificationprojector.ActionStyleSecondary, "vihi://job/"+payload.JobID, true),
+				notificationsrepo.NotificationActionRecord{},
 				"",
 				payload.JobID,
 				payload.BidID,

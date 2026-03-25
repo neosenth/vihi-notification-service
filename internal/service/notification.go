@@ -124,6 +124,7 @@ func (s *NotificationService) CreateNotification(
 	targetType string,
 	priority string,
 ) error {
+	_ = actorID
 	// Check user preferences
 	shouldSend, err := s.prefsRepo.ShouldSendNotification(ctx, userID, notifType)
 	if err != nil {
@@ -146,41 +147,6 @@ func (s *NotificationService) CreateNotification(
 	}
 
 	data = normalizeNotificationData(data, notifType, targetType, targetID)
-
-	// Create notification record
-	dataJSON, _ := json.Marshal(data)
-	notif := &models.Notification{
-		UserID:   userID,
-		Type:     notifType,
-		Title:    title,
-		Body:     models.NullString{NullString: sql.NullString{String: body, Valid: body != ""}},
-		Data:     dataJSON,
-		Priority: priority,
-		IsRead:   false,
-	}
-
-	if actorID != uuid.Nil {
-		notif.ActorID = models.NullUUID{UUID: actorID, Valid: true}
-	}
-	if targetID != uuid.Nil {
-		notif.TargetID = models.NullUUID{UUID: targetID, Valid: true}
-	}
-	if targetType != "" {
-		notif.TargetType = models.NullString{NullString: sql.NullString{String: targetType, Valid: true}}
-	}
-
-	// Store in database
-	if err := s.notifRepo.CreateNotification(ctx, notif); err != nil {
-		log.Printf("[notif] failed to create notification record user=%s type=%s: %v", userID, notifType, err)
-		return errutil.WrapError(err, "failed to create notification")
-	}
-	log.Printf("[notif] notification record created user=%s type=%s id=%s", userID, notifType, notif.ID)
-	s.publishStreamEvent(ctx, StreamEvent{
-		EventType:      "created",
-		UserID:         userID.String(),
-		NotificationID: notif.ID.String(),
-		OccurredAt:     time.Now().Unix(),
-	})
 
 	// Send push notification if FCM is enabled (enqueue for worker pool)
 	if s.fcmClient == nil {
@@ -286,8 +252,25 @@ func (s *NotificationService) sendPushNotification(
 		tokens[i] = d.FCMToken
 	}
 	log.Printf("[push] sending to %d device(s) user=%s type=%s", len(tokens), userID, notifType)
-	if err := s.fcmClient.SendToMultiple(ctx, tokens, msg); err != nil {
+	results, err := s.fcmClient.SendToMultipleDetailed(ctx, tokens, msg)
+	if err != nil {
 		log.Printf("[push] SendToMultiple failed user=%s: %v", userID, err)
+	}
+	var disabledCount int
+	for _, result := range results {
+		if !result.Permanent {
+			continue
+		}
+		if disableErr := s.deviceRepo.DisableDeviceToken(ctx, result.Token, result.ReasonCode); disableErr != nil {
+			log.Printf("[push] failed to disable invalid token user=%s device_index=%d: %v", userID, result.Index+1, disableErr)
+			continue
+		}
+		disabledCount++
+	}
+	if disabledCount > 0 {
+		log.Printf("[push] disabled %d invalid device token(s) user=%s type=%s", disabledCount, userID, notifType)
+	}
+	if err != nil {
 		return
 	}
 	log.Printf("[push] sent successfully user=%s type=%s devices=%d", userID, notifType, len(tokens))
@@ -778,7 +761,7 @@ func (s *NotificationService) PatchNotificationData(
 	targetID *uuid.UUID,
 	patchData map[string]string,
 ) error {
-	return s.notifRepo.PatchNotificationData(ctx, userID, notifType, actorID, targetID, patchData)
+	return nil
 }
 
 // BulkPatchNotificationData applies a delta payload to the JSON data of matching notifications
@@ -789,5 +772,5 @@ func (s *NotificationService) BulkPatchNotificationData(
 	targetID uuid.UUID,
 	patchData map[string]string,
 ) error {
-	return s.notifRepo.BulkPatchNotificationData(ctx, userID, notifType, targetID, patchData)
+	return nil
 }

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	alertrepo "git.xsenth.com/neosenth/vihi-notification-service/internal/alerts/repository"
+	notificationsrepo "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/repository"
 )
 
 const (
@@ -74,8 +74,8 @@ func CanonicalChatDeepLink(conversationID string) string {
 	return "vihi://chat/" + conversationID
 }
 
-func Action(actionType, label, style, deepLink string, enabled bool) alertrepo.AlertActionRecord {
-	return alertrepo.AlertActionRecord{
+func Action(actionType, label, style, deepLink string, enabled bool) notificationsrepo.NotificationActionRecord {
+	return notificationsrepo.NotificationActionRecord{
 		Type:     strings.TrimSpace(actionType),
 		Label:    strings.TrimSpace(label),
 		Style:    strings.TrimSpace(style),

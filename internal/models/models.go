@@ -1,8 +1,8 @@
 package models
 
 import (
-	"database/sql/driver"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -28,14 +28,17 @@ type Notification struct {
 
 // Device represents a user device
 type Device struct {
-	ID           uuid.UUID  `db:"id"`
-	UserID       uuid.UUID  `db:"user_id"`
-	FCMToken     string     `db:"fcm_token"`
-	DeviceType   string     `db:"device_type"`
-	DeviceName   NullString `db:"device_name"`
-	AppVersion   NullString `db:"app_version"`
-	LastActiveAt time.Time  `db:"last_active_at"`
-	CreatedAt    time.Time  `db:"created_at"`
+	ID             uuid.UUID    `db:"id"`
+	UserID         uuid.UUID    `db:"user_id"`
+	FCMToken       string       `db:"fcm_token"`
+	DeviceType     string       `db:"device_type"`
+	DeviceName     NullString   `db:"device_name"`
+	AppVersion     NullString   `db:"app_version"`
+	IsActive       bool         `db:"is_active"`
+	DisabledReason NullString   `db:"disabled_reason"`
+	DisabledAt     sql.NullTime `db:"disabled_at"`
+	LastActiveAt   time.Time    `db:"last_active_at"`
+	CreatedAt      time.Time    `db:"created_at"`
 }
 
 // NotificationPreferences represents user notification preferences

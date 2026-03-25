@@ -23,13 +23,16 @@ func NewDeviceRepository(db *sqlx.DB) *DeviceRepository {
 // RegisterDevice registers or updates a device
 func (r *DeviceRepository) RegisterDevice(ctx context.Context, device *models.Device) error {
 	query := `
-		INSERT INTO user_devices (user_id, fcm_token, device_type, device_name, app_version)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO user_devices (user_id, fcm_token, device_type, device_name, app_version, is_active, disabled_reason, disabled_at)
+		VALUES ($1, $2, $3, $4, $5, TRUE, NULL, NULL)
 		ON CONFLICT (fcm_token) DO UPDATE SET
 			user_id = EXCLUDED.user_id,
 			device_type = EXCLUDED.device_type,
 			device_name = EXCLUDED.device_name,
 			app_version = EXCLUDED.app_version,
+			is_active = TRUE,
+			disabled_reason = NULL,
+			disabled_at = NULL,
 			last_active_at = NOW()
 		RETURNING id, last_active_at, created_at
 	`
@@ -76,9 +79,10 @@ func (r *DeviceRepository) UnregisterDevice(ctx context.Context, deviceID uuid.U
 func (r *DeviceRepository) GetUserDevices(ctx context.Context, userID uuid.UUID) ([]models.Device, error) {
 	query := `
 		SELECT id, user_id, fcm_token, device_type, device_name, app_version,
-		       last_active_at, created_at
+		       is_active, disabled_reason, disabled_at, last_active_at, created_at
 		FROM user_devices
 		WHERE user_id = $1
+		  AND is_active = TRUE
 		ORDER BY last_active_at DESC
 	`
 	var devices []models.Device
@@ -91,7 +95,7 @@ func (r *DeviceRepository) GetDeviceByToken(ctx context.Context, token string) (
 	var device models.Device
 	query := `
 		SELECT id, user_id, fcm_token, device_type, device_name, app_version,
-		       last_active_at, created_at
+		       is_active, disabled_reason, disabled_at, last_active_at, created_at
 		FROM user_devices
 		WHERE fcm_token = $1
 	`
@@ -109,5 +113,18 @@ func (r *DeviceRepository) GetDeviceByToken(ctx context.Context, token string) (
 func (r *DeviceRepository) UpdateLastActive(ctx context.Context, deviceID uuid.UUID) error {
 	query := `UPDATE user_devices SET last_active_at = NOW() WHERE id = $1`
 	_, err := r.db.ExecContext(ctx, query, deviceID)
+	return err
+}
+
+func (r *DeviceRepository) DisableDeviceToken(ctx context.Context, token string, reason string) error {
+	query := `
+		UPDATE user_devices
+		SET is_active = FALSE,
+		    disabled_reason = $2,
+		    disabled_at = NOW()
+		WHERE fcm_token = $1
+		  AND is_active = TRUE
+	`
+	_, err := r.db.ExecContext(ctx, query, token, reason)
 	return err
 }

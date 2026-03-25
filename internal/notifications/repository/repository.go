@@ -16,7 +16,7 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
-const alertThreadColumns = `
+const notificationThreadColumns = `
 	id, user_id, aggregate_key, kind, state, title, body, metadata,
 	actor_id, actor_username, actor_display_name, actor_avatar_url,
 	target_type, target_id, target_parent_id,
@@ -26,7 +26,7 @@ const alertThreadColumns = `
 	is_read, thread_version, created_at, updated_at
 `
 
-type AlertActionRecord struct {
+type NotificationActionRecord struct {
 	Type     string
 	Label    string
 	Style    string
@@ -34,7 +34,7 @@ type AlertActionRecord struct {
 	Enabled  bool
 }
 
-type AlertThread struct {
+type NotificationThread struct {
 	ID                      uuid.UUID             `db:"id"`
 	UserID                  uuid.UUID             `db:"user_id"`
 	AggregateKey            string                `db:"aggregate_key"`
@@ -75,11 +75,11 @@ type Cursor struct {
 	ID        uuid.UUID
 }
 
-type AlertRepository struct {
+type ThreadRepository struct {
 	db *sqlx.DB
 }
 
-type alertExecutor interface {
+type threadExecutor interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 	GetContext(ctx context.Context, dest any, query string, args ...any) error
@@ -87,11 +87,11 @@ type alertExecutor interface {
 	sqlx.ExtContext
 }
 
-func NewAlertRepository(db *sqlx.DB) *AlertRepository {
-	return &AlertRepository{db: db}
+func NewThreadRepository(db *sqlx.DB) *ThreadRepository {
+	return &ThreadRepository{db: db}
 }
 
-func (r *AlertRepository) StoreEvent(
+func (r *ThreadRepository) StoreEvent(
 	ctx context.Context,
 	eventID string,
 	userID uuid.UUID,
@@ -103,9 +103,9 @@ func (r *AlertRepository) StoreEvent(
 	return r.storeEvent(ctx, r.db, eventID, userID, aggregateKey, kind, payload, occurredAt)
 }
 
-func (r *AlertRepository) storeEvent(
+func (r *ThreadRepository) storeEvent(
 	ctx context.Context,
-	exec alertExecutor,
+	exec threadExecutor,
 	eventID string,
 	userID uuid.UUID,
 	aggregateKey string,
@@ -127,7 +127,7 @@ func (r *AlertRepository) storeEvent(
 		return false, err
 	}
 	const query = `
-		INSERT INTO alert_events (event_id, viewer_id, aggregate_key, kind, payload, occurred_at)
+		INSERT INTO notification_events (event_id, viewer_id, aggregate_key, kind, payload, occurred_at)
 		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (event_id, viewer_id) DO NOTHING
 	`
@@ -142,15 +142,15 @@ func (r *AlertRepository) storeEvent(
 	return rows > 0, nil
 }
 
-func (r *AlertRepository) UpsertThread(ctx context.Context, thread *AlertThread) (*AlertThread, error) {
+func (r *ThreadRepository) UpsertThread(ctx context.Context, thread *NotificationThread) (*NotificationThread, error) {
 	return r.upsertThread(ctx, r.db, thread)
 }
 
-func (r *AlertRepository) upsertThread(
+func (r *ThreadRepository) upsertThread(
 	ctx context.Context,
-	exec alertExecutor,
-	thread *AlertThread,
-) (*AlertThread, error) {
+	exec threadExecutor,
+	thread *NotificationThread,
+) (*NotificationThread, error) {
 	if thread == nil {
 		return nil, errors.New("thread is required")
 	}
@@ -161,7 +161,7 @@ func (r *AlertRepository) upsertThread(
 		thread.Metadata = json.RawMessage(`{}`)
 	}
 	query := `
-		INSERT INTO alert_threads (
+		INSERT INTO notification_threads (
 			id, user_id, aggregate_key, kind, state, title, body, metadata,
 			actor_id, actor_username, actor_display_name, actor_avatar_url,
 			target_type, target_id, target_parent_id,
@@ -206,9 +206,9 @@ func (r *AlertRepository) upsertThread(
 			bid_id = EXCLUDED.bid_id,
 			video_id = EXCLUDED.video_id,
 			is_read = EXCLUDED.is_read,
-			thread_version = alert_threads.thread_version + 1,
+			thread_version = notification_threads.thread_version + 1,
 			updated_at = NOW()
-		RETURNING ` + alertThreadColumns
+		RETURNING ` + notificationThreadColumns
 
 	rows, err := sqlx.NamedQueryContext(ctx, exec, query, map[string]any{
 		"id":                         thread.ID,
@@ -247,7 +247,7 @@ func (r *AlertRepository) upsertThread(
 	}
 	defer rows.Close()
 	if rows.Next() {
-		var out AlertThread
+		var out NotificationThread
 		if err := rows.StructScan(&out); err != nil {
 			return nil, err
 		}
@@ -256,18 +256,18 @@ func (r *AlertRepository) upsertThread(
 	return nil, sql.ErrNoRows
 }
 
-func (r *AlertRepository) GetThreadByID(ctx context.Context, userID, alertID uuid.UUID) (*AlertThread, error) {
-	return r.getThreadByID(ctx, r.db, userID, alertID)
+func (r *ThreadRepository) GetThreadByID(ctx context.Context, userID, notificationID uuid.UUID) (*NotificationThread, error) {
+	return r.getThreadByID(ctx, r.db, userID, notificationID)
 }
 
-func (r *AlertRepository) getThreadByID(
+func (r *ThreadRepository) getThreadByID(
 	ctx context.Context,
-	exec alertExecutor,
-	userID, alertID uuid.UUID,
-) (*AlertThread, error) {
-	const query = `SELECT ` + alertThreadColumns + ` FROM alert_threads WHERE user_id = $1 AND id = $2 LIMIT 1`
-	var thread AlertThread
-	if err := exec.GetContext(ctx, &thread, query, userID, alertID); err != nil {
+	exec threadExecutor,
+	userID, notificationID uuid.UUID,
+) (*NotificationThread, error) {
+	const query = `SELECT ` + notificationThreadColumns + ` FROM notification_threads WHERE user_id = $1 AND id = $2 LIMIT 1`
+	var thread NotificationThread
+	if err := exec.GetContext(ctx, &thread, query, userID, notificationID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
@@ -276,18 +276,18 @@ func (r *AlertRepository) getThreadByID(
 	return &thread, nil
 }
 
-func (r *AlertRepository) GetThreadByAggregateKey(ctx context.Context, userID uuid.UUID, aggregateKey string) (*AlertThread, error) {
+func (r *ThreadRepository) GetThreadByAggregateKey(ctx context.Context, userID uuid.UUID, aggregateKey string) (*NotificationThread, error) {
 	return r.getThreadByAggregateKey(ctx, r.db, userID, aggregateKey)
 }
 
-func (r *AlertRepository) getThreadByAggregateKey(
+func (r *ThreadRepository) getThreadByAggregateKey(
 	ctx context.Context,
-	exec alertExecutor,
+	exec threadExecutor,
 	userID uuid.UUID,
 	aggregateKey string,
-) (*AlertThread, error) {
-	const query = `SELECT ` + alertThreadColumns + ` FROM alert_threads WHERE user_id = $1 AND aggregate_key = $2 LIMIT 1`
-	var thread AlertThread
+) (*NotificationThread, error) {
+	const query = `SELECT ` + notificationThreadColumns + ` FROM notification_threads WHERE user_id = $1 AND aggregate_key = $2 LIMIT 1`
+	var thread NotificationThread
 	if err := exec.GetContext(ctx, &thread, query, userID, aggregateKey); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
@@ -297,25 +297,25 @@ func (r *AlertRepository) getThreadByAggregateKey(
 	return &thread, nil
 }
 
-func (r *AlertRepository) DeleteThread(ctx context.Context, userID uuid.UUID, aggregateKey string) (*AlertThread, error) {
+func (r *ThreadRepository) DeleteThread(ctx context.Context, userID uuid.UUID, aggregateKey string) (*NotificationThread, error) {
 	return r.deleteThread(ctx, r.db, userID, aggregateKey)
 }
 
-func (r *AlertRepository) deleteThread(
+func (r *ThreadRepository) deleteThread(
 	ctx context.Context,
-	exec alertExecutor,
+	exec threadExecutor,
 	userID uuid.UUID,
 	aggregateKey string,
-) (*AlertThread, error) {
+) (*NotificationThread, error) {
 	query := `
 		WITH deleted AS (
-			DELETE FROM alert_threads
+			DELETE FROM notification_threads
 			WHERE user_id = $1 AND aggregate_key = $2
-			RETURNING ` + alertThreadColumns + `
+			RETURNING ` + notificationThreadColumns + `
 		)
-		SELECT ` + alertThreadColumns + ` FROM deleted
+		SELECT ` + notificationThreadColumns + ` FROM deleted
 	`
-	var thread AlertThread
+	var thread NotificationThread
 	if err := exec.GetContext(ctx, &thread, query, userID, aggregateKey); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
@@ -325,13 +325,13 @@ func (r *AlertRepository) deleteThread(
 	return &thread, nil
 }
 
-func (r *AlertRepository) StoreAndUpsertThread(
+func (r *ThreadRepository) StoreAndUpsertThread(
 	ctx context.Context,
 	eventID string,
-	thread *AlertThread,
+	thread *NotificationThread,
 	payload map[string]string,
 	occurredAt time.Time,
-) (*AlertThread, bool, error) {
+) (*NotificationThread, bool, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return nil, false, err
@@ -365,7 +365,7 @@ func (r *AlertRepository) StoreAndUpsertThread(
 	return projected, true, nil
 }
 
-func (r *AlertRepository) StoreAndDeleteThread(
+func (r *ThreadRepository) StoreAndDeleteThread(
 	ctx context.Context,
 	eventID string,
 	userID uuid.UUID,
@@ -373,7 +373,7 @@ func (r *AlertRepository) StoreAndDeleteThread(
 	kind string,
 	payload map[string]string,
 	occurredAt time.Time,
-) (*AlertThread, bool, error) {
+) (*NotificationThread, bool, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return nil, false, err
@@ -403,15 +403,15 @@ func (r *AlertRepository) StoreAndDeleteThread(
 	return deleted, true, nil
 }
 
-func (r *AlertRepository) ListThreads(
+func (r *ThreadRepository) ListThreads(
 	ctx context.Context,
 	userID uuid.UUID,
 	limit int,
 	cursor *Cursor,
 	unreadOnly bool,
 	kindFilter string,
-) ([]AlertThread, error) {
-	query := `SELECT ` + alertThreadColumns + ` FROM alert_threads WHERE user_id = $1`
+) ([]NotificationThread, error) {
+	query := `SELECT ` + notificationThreadColumns + ` FROM notification_threads WHERE user_id = $1`
 	args := []any{userID}
 	argIdx := 2
 
@@ -431,15 +431,15 @@ func (r *AlertRepository) ListThreads(
 	query += fmt.Sprintf(` ORDER BY updated_at DESC, id DESC LIMIT $%d`, argIdx)
 	args = append(args, limit)
 
-	var threads []AlertThread
+	var threads []NotificationThread
 	if err := r.db.SelectContext(ctx, &threads, query, args...); err != nil {
 		return nil, err
 	}
 	return threads, nil
 }
 
-func (r *AlertRepository) CountUnread(ctx context.Context, userID uuid.UUID, kindFilter string) (int, error) {
-	query := `SELECT COUNT(*)::INT FROM alert_threads WHERE user_id = $1 AND is_read = FALSE`
+func (r *ThreadRepository) CountUnread(ctx context.Context, userID uuid.UUID, kindFilter string) (int, error) {
+	query := `SELECT COUNT(*)::INT FROM notification_threads WHERE user_id = $1 AND is_read = FALSE`
 	args := []any{userID}
 	if strings.TrimSpace(kindFilter) != "" {
 		query += ` AND kind = $2`
@@ -452,14 +452,14 @@ func (r *AlertRepository) CountUnread(ctx context.Context, userID uuid.UUID, kin
 	return count, nil
 }
 
-func (r *AlertRepository) MarkRead(ctx context.Context, userID, alertID uuid.UUID) (*AlertThread, error) {
+func (r *ThreadRepository) MarkRead(ctx context.Context, userID, notificationID uuid.UUID) (*NotificationThread, error) {
 	query := `
-		UPDATE alert_threads
+		UPDATE notification_threads
 		SET is_read = TRUE, thread_version = thread_version + 1
 		WHERE user_id = $1 AND id = $2 AND is_read = FALSE
-		RETURNING ` + alertThreadColumns
-	var thread AlertThread
-	if err := r.db.GetContext(ctx, &thread, query, userID, alertID); err != nil {
+		RETURNING ` + notificationThreadColumns
+	var thread NotificationThread
+	if err := r.db.GetContext(ctx, &thread, query, userID, notificationID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
@@ -468,9 +468,9 @@ func (r *AlertRepository) MarkRead(ctx context.Context, userID, alertID uuid.UUI
 	return &thread, nil
 }
 
-func (r *AlertRepository) MarkAllRead(ctx context.Context, userID uuid.UUID) (int64, error) {
+func (r *ThreadRepository) MarkAllRead(ctx context.Context, userID uuid.UUID) (int64, error) {
 	const query = `
-		UPDATE alert_threads
+		UPDATE notification_threads
 		SET is_read = TRUE, thread_version = thread_version + 1
 		WHERE user_id = $1 AND is_read = FALSE
 	`

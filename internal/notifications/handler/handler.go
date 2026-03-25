@@ -1,0 +1,680 @@
+package handler
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"strings"
+
+	"connectrpc.com/connect"
+	notificationv1 "git.xsenth.com/neosenth/vihi-gen-go/notification/v1"
+	"git.xsenth.com/neosenth/vihi-gen-go/notification/v1/notificationv1connect"
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/middleware"
+	basemodels "git.xsenth.com/neosenth/vihi-notification-service/internal/models"
+	notificationprojector "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/projector"
+	notificationsrepo "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/repository"
+	feedservice "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/service"
+	notificationstream "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/stream"
+	deliveryservice "git.xsenth.com/neosenth/vihi-notification-service/internal/service"
+	"git.xsenth.com/neosenth/vihi-notification-service/pkg/errutil"
+	"github.com/google/uuid"
+)
+
+type NotificationHandler struct {
+	deliveryService *deliveryservice.NotificationService
+	feedService     *feedservice.FeedService
+}
+
+func NewNotificationHandler(
+	deliveryService *deliveryservice.NotificationService,
+	feedService *feedservice.FeedService,
+) *NotificationHandler {
+	return &NotificationHandler{
+		deliveryService: deliveryService,
+		feedService:     feedService,
+	}
+}
+
+var _ notificationv1connect.NotificationServiceHandler = (*NotificationHandler)(nil)
+
+func (h *NotificationHandler) RegisterDevice(
+	ctx context.Context,
+	req *connect.Request[notificationv1.RegisterDeviceRequest],
+) (*connect.Response[notificationv1.RegisterDeviceResponse], error) {
+	userID := middleware.MustGetUserID(ctx)
+	if userID == uuid.Nil {
+		return nil, errutil.ToConnectError(errutil.ErrUnauthorized)
+	}
+
+	device, err := h.deliveryService.RegisterDevice(
+		ctx,
+		userID,
+		req.Msg.FcmToken,
+		deviceTypeToString(req.Msg.DeviceType),
+		req.Msg.DeviceName,
+		req.Msg.AppVersion,
+	)
+	if err != nil {
+		return nil, errutil.ToConnectError(err)
+	}
+
+	return connect.NewResponse(&notificationv1.RegisterDeviceResponse{
+		DeviceId: device.ID.String(),
+		Success:  true,
+	}), nil
+}
+
+func (h *NotificationHandler) UnregisterDevice(
+	ctx context.Context,
+	req *connect.Request[notificationv1.UnregisterDeviceRequest],
+) (*connect.Response[notificationv1.UnregisterDeviceResponse], error) {
+	userID := middleware.MustGetUserID(ctx)
+	if userID == uuid.Nil {
+		return nil, errutil.ToConnectError(errutil.ErrUnauthorized)
+	}
+
+	deviceID, err := uuid.Parse(req.Msg.DeviceId)
+	if err != nil {
+		return nil, errutil.ToConnectError(errutil.ErrInvalidInput)
+	}
+
+	if err := h.deliveryService.UnregisterDevice(ctx, deviceID, userID); err != nil {
+		return nil, errutil.ToConnectError(err)
+	}
+
+	return connect.NewResponse(&notificationv1.UnregisterDeviceResponse{Success: true}), nil
+}
+
+func (h *NotificationHandler) ListDevices(
+	ctx context.Context,
+	req *connect.Request[notificationv1.ListDevicesRequest],
+) (*connect.Response[notificationv1.ListDevicesResponse], error) {
+	userID := middleware.MustGetUserID(ctx)
+	if userID == uuid.Nil {
+		return nil, errutil.ToConnectError(errutil.ErrUnauthorized)
+	}
+
+	devices, err := h.deliveryService.ListDevices(ctx, userID)
+	if err != nil {
+		return nil, errutil.ToConnectError(err)
+	}
+
+	protoDevices := make([]*notificationv1.Device, len(devices))
+	for i, d := range devices {
+		protoDevices[i] = &notificationv1.Device{
+			Id:           d.ID.String(),
+			DeviceName:   d.DeviceName.String,
+			DeviceType:   deviceTypeToProto(d.DeviceType),
+			AppVersion:   d.AppVersion.String,
+			LastActiveAt: d.LastActiveAt.Unix(),
+			CreatedAt:    d.CreatedAt.Unix(),
+		}
+	}
+
+	return connect.NewResponse(&notificationv1.ListDevicesResponse{
+		Devices: protoDevices,
+	}), nil
+}
+
+func (h *NotificationHandler) GetPreferences(
+	ctx context.Context,
+	req *connect.Request[notificationv1.GetPreferencesRequest],
+) (*connect.Response[notificationv1.GetPreferencesResponse], error) {
+	userID := middleware.MustGetUserID(ctx)
+	if userID == uuid.Nil {
+		return nil, errutil.ToConnectError(errutil.ErrUnauthorized)
+	}
+
+	prefs, err := h.deliveryService.GetPreferences(ctx, userID)
+	if err != nil {
+		return nil, errutil.ToConnectError(err)
+	}
+
+	return connect.NewResponse(&notificationv1.GetPreferencesResponse{
+		Preferences: preferencesToProto(prefs),
+	}), nil
+}
+
+func (h *NotificationHandler) UpdatePreferences(
+	ctx context.Context,
+	req *connect.Request[notificationv1.UpdatePreferencesRequest],
+) (*connect.Response[notificationv1.UpdatePreferencesResponse], error) {
+	userID := middleware.MustGetUserID(ctx)
+	if userID == uuid.Nil {
+		return nil, errutil.ToConnectError(errutil.ErrUnauthorized)
+	}
+
+	prefs := preferencesFromProto(req.Msg.Preferences)
+	if err := h.deliveryService.UpdatePreferences(ctx, userID, prefs); err != nil {
+		return nil, errutil.ToConnectError(err)
+	}
+
+	return connect.NewResponse(&notificationv1.UpdatePreferencesResponse{
+		Preferences: preferencesToProto(prefs),
+	}), nil
+}
+
+func (h *NotificationHandler) ListNotifications(
+	ctx context.Context,
+	req *connect.Request[notificationv1.ListNotificationsRequest],
+) (*connect.Response[notificationv1.ListNotificationsResponse], error) {
+	userID := middleware.MustGetUserID(ctx)
+	if userID == uuid.Nil {
+		return nil, errutil.ToConnectError(errutil.ErrUnauthorized)
+	}
+
+	kindFilter := ""
+	if req.Msg.KindFilter != nil {
+		kindFilter = kindToString(*req.Msg.KindFilter)
+	}
+	threads, nextCursor, unreadCount, err := h.feedService.ListNotifications(
+		ctx,
+		userID,
+		int(req.Msg.PageSize),
+		req.Msg.Cursor,
+		req.Msg.UnreadOnly,
+		kindFilter,
+	)
+	if err != nil {
+		return nil, errutil.ToConnectError(err)
+	}
+	items := make([]*notificationv1.NotificationThread, 0, len(threads))
+	for _, thread := range threads {
+		items = append(items, threadToProto(thread))
+	}
+	return connect.NewResponse(&notificationv1.ListNotificationsResponse{
+		Notifications: items,
+		NextCursor:    nextCursor,
+		UnreadCount:   int32(unreadCount),
+	}), nil
+}
+
+func (h *NotificationHandler) StreamNotifications(
+	ctx context.Context,
+	req *connect.Request[notificationv1.StreamNotificationsRequest],
+	stream *connect.ServerStream[notificationv1.StreamNotificationsResponse],
+) error {
+	userID := middleware.MustGetUserID(ctx)
+	if userID == uuid.Nil {
+		return errutil.ToConnectError(errutil.ErrUnauthorized)
+	}
+	events, closeFn, err := h.feedService.SubscribeStreamEvents(ctx, userID)
+	if err != nil {
+		return errutil.ToConnectError(err)
+	}
+	defer func() {
+		if closeFn != nil {
+			_ = closeFn()
+		}
+	}()
+
+	initial, _, _, err := h.feedService.ListNotifications(ctx, userID, 20, "", false, "")
+	if err == nil {
+		for _, thread := range initial {
+			if err := stream.Send(&notificationv1.StreamNotificationsResponse{
+				Event: &notificationv1.NotificationStreamEvent{
+					EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_UPSERT_THREAD,
+					Payload: &notificationv1.NotificationStreamEvent_Thread{
+						Thread: threadToProto(thread),
+					},
+				},
+			}); err != nil {
+				return err
+			}
+		}
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case evt, ok := <-events:
+			if !ok {
+				return nil
+			}
+			switch evt.EventType {
+			case notificationstream.EventTypeMarkAllRead:
+				if err := stream.Send(&notificationv1.StreamNotificationsResponse{
+					Event: &notificationv1.NotificationStreamEvent{
+						EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_MARK_ALL_READ,
+						Payload: &notificationv1.NotificationStreamEvent_MarkAllRead{
+							MarkAllRead: &notificationv1.MarkAllNotificationsReadEvent{ThreadVersion: evt.ThreadVersion},
+						},
+					},
+				}); err != nil {
+					return err
+				}
+			case notificationstream.EventTypeDeleteThread:
+				if err := stream.Send(&notificationv1.StreamNotificationsResponse{
+					Event: &notificationv1.NotificationStreamEvent{
+						EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_DELETE_THREAD,
+						Payload: &notificationv1.NotificationStreamEvent_DeleteThread{
+							DeleteThread: &notificationv1.DeleteNotificationThreadEvent{
+								NotificationId: evt.NotificationID,
+								AggregateKey:   evt.AggregateKey,
+								ThreadVersion:  evt.ThreadVersion,
+							},
+						},
+					},
+				}); err != nil {
+					return err
+				}
+			default:
+				notificationID, err := uuid.Parse(evt.NotificationID)
+				if err != nil {
+					continue
+				}
+				thread, err := h.feedService.GetThreadByID(ctx, userID, notificationID)
+				if err != nil || thread == nil {
+					continue
+				}
+				if err := stream.Send(&notificationv1.StreamNotificationsResponse{
+					Event: &notificationv1.NotificationStreamEvent{
+						EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_UPSERT_THREAD,
+						Payload: &notificationv1.NotificationStreamEvent_Thread{
+							Thread: threadToProto(*thread),
+						},
+					},
+				}); err != nil {
+					return err
+				}
+			}
+		}
+	}
+}
+
+func (h *NotificationHandler) MarkNotificationRead(
+	ctx context.Context,
+	req *connect.Request[notificationv1.MarkNotificationReadRequest],
+) (*connect.Response[notificationv1.MarkNotificationReadResponse], error) {
+	userID := middleware.MustGetUserID(ctx)
+	if userID == uuid.Nil {
+		return nil, errutil.ToConnectError(errutil.ErrUnauthorized)
+	}
+	notificationID, err := uuid.Parse(req.Msg.NotificationId)
+	if err != nil {
+		return nil, errutil.ToConnectError(errutil.ErrInvalidInput)
+	}
+	thread, err := h.feedService.MarkNotificationRead(ctx, userID, notificationID)
+	if err != nil {
+		return nil, errutil.ToConnectError(err)
+	}
+	resp := &notificationv1.MarkNotificationReadResponse{Success: thread != nil}
+	if thread != nil {
+		resp.Notification = threadToProto(*thread)
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func (h *NotificationHandler) MarkAllNotificationsRead(
+	ctx context.Context,
+	req *connect.Request[notificationv1.MarkAllNotificationsReadRequest],
+) (*connect.Response[notificationv1.MarkAllNotificationsReadResponse], error) {
+	userID := middleware.MustGetUserID(ctx)
+	if userID == uuid.Nil {
+		return nil, errutil.ToConnectError(errutil.ErrUnauthorized)
+	}
+	count, version, err := h.feedService.MarkAllNotificationsRead(ctx, userID)
+	if err != nil {
+		return nil, errutil.ToConnectError(err)
+	}
+	return connect.NewResponse(&notificationv1.MarkAllNotificationsReadResponse{
+		Success:       true,
+		MarkedCount:   int32(count),
+		ThreadVersion: version,
+	}), nil
+}
+
+func (h *NotificationHandler) GetUnreadNotificationCount(
+	ctx context.Context,
+	req *connect.Request[notificationv1.GetUnreadNotificationCountRequest],
+) (*connect.Response[notificationv1.GetUnreadNotificationCountResponse], error) {
+	userID := middleware.MustGetUserID(ctx)
+	if userID == uuid.Nil {
+		return nil, errutil.ToConnectError(errutil.ErrUnauthorized)
+	}
+	count, err := h.feedService.GetUnreadCount(ctx, userID)
+	if err != nil {
+		return nil, errutil.ToConnectError(err)
+	}
+	return connect.NewResponse(&notificationv1.GetUnreadNotificationCountResponse{Count: int32(count)}), nil
+}
+
+func threadToProto(thread notificationsrepo.NotificationThread) *notificationv1.NotificationThread {
+	out := &notificationv1.NotificationThread{
+		Id:           thread.ID.String(),
+		AggregateKey: thread.AggregateKey,
+		Kind:         kindToProto(thread.Kind),
+		State:        stateToProto(thread.State),
+		Title:        thread.Title,
+		Body:         thread.Body,
+		Target: &notificationv1.NotificationTarget{
+			Type: targetTypeToProto(thread.TargetType),
+			Id:   thread.TargetID,
+		},
+		IsRead:        thread.IsRead,
+		CreatedAt:     thread.CreatedAt.Unix(),
+		UpdatedAt:     thread.UpdatedAt.Unix(),
+		ThreadVersion: thread.ThreadVersion,
+	}
+	if thread.TargetParentID.Valid {
+		out.Target.ParentId = thread.TargetParentID.String
+	}
+	if len(thread.Metadata) > 0 {
+		meta := map[string]string{}
+		_ = json.Unmarshal(thread.Metadata, &meta)
+		out.Metadata = meta
+	}
+	if thread.ActorID.Valid || thread.ActorUsername.Valid || thread.ActorDisplayName.Valid || thread.ActorAvatarURL.Valid {
+		out.Actor = &notificationv1.NotificationActor{
+			Username:    thread.ActorUsername.String,
+			DisplayName: thread.ActorDisplayName.String,
+			AvatarUrl:   thread.ActorAvatarURL.String,
+		}
+		if thread.ActorID.Valid {
+			out.Actor.UserId = thread.ActorID.UUID.String()
+		}
+	}
+	if action := actionToProto(
+		thread.PrimaryActionType,
+		thread.PrimaryActionLabel,
+		thread.PrimaryActionStyle,
+		thread.PrimaryActionDeepLink,
+		thread.PrimaryActionEnabled,
+	); action != nil {
+		out.PrimaryAction = action
+	}
+	if action := actionToProto(
+		thread.SecondaryActionType,
+		thread.SecondaryActionLabel,
+		thread.SecondaryActionStyle,
+		thread.SecondaryActionDeepLink,
+		thread.SecondaryActionEnabled,
+	); action != nil {
+		out.SecondaryAction = action
+	}
+	if thread.ConversationID.Valid {
+		value := thread.ConversationID.UUID.String()
+		out.ConversationId = &value
+	}
+	if thread.JobID.Valid {
+		value := thread.JobID.UUID.String()
+		out.JobId = &value
+	}
+	if thread.BidID.Valid {
+		value := thread.BidID.UUID.String()
+		out.BidId = &value
+	}
+	if thread.VideoID.Valid {
+		value := thread.VideoID.UUID.String()
+		out.VideoId = &value
+	}
+	return out
+}
+
+func actionToProto(
+	actionType basemodels.NullString,
+	label basemodels.NullString,
+	style basemodels.NullString,
+	deepLink basemodels.NullString,
+	enabled bool,
+) *notificationv1.NotificationAction {
+	if !actionType.Valid {
+		return nil
+	}
+	return &notificationv1.NotificationAction{
+		ActionType: actionTypeToProto(actionType.String),
+		Label:      label.String,
+		Style:      actionStyleToProto(style.String),
+		DeepLink:   deepLink.String,
+		Enabled:    enabled,
+	}
+}
+
+func deviceTypeToString(dt notificationv1.DeviceType) string {
+	switch dt {
+	case notificationv1.DeviceType_DEVICE_TYPE_IOS:
+		return basemodels.DeviceTypeIOS
+	case notificationv1.DeviceType_DEVICE_TYPE_ANDROID:
+		return basemodels.DeviceTypeAndroid
+	case notificationv1.DeviceType_DEVICE_TYPE_WEB:
+		return basemodels.DeviceTypeWeb
+	default:
+		return basemodels.DeviceTypeAndroid
+	}
+}
+
+func deviceTypeToProto(dt string) notificationv1.DeviceType {
+	switch dt {
+	case basemodels.DeviceTypeIOS:
+		return notificationv1.DeviceType_DEVICE_TYPE_IOS
+	case basemodels.DeviceTypeAndroid:
+		return notificationv1.DeviceType_DEVICE_TYPE_ANDROID
+	case basemodels.DeviceTypeWeb:
+		return notificationv1.DeviceType_DEVICE_TYPE_WEB
+	default:
+		return notificationv1.DeviceType_DEVICE_TYPE_UNSPECIFIED
+	}
+}
+
+func kindToString(kind notificationv1.NotificationKind) string {
+	switch kind {
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_LIKE:
+		return notificationprojector.KindSocialLike
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_COMMENT:
+		return notificationprojector.KindSocialComment
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_MENTION:
+		return notificationprojector.KindSocialMention
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_REPLY:
+		return notificationprojector.KindSocialReply
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_MILESTONE:
+		return notificationprojector.KindSocialMilestone
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_TRENDING:
+		return notificationprojector.KindSocialTrending
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_FOLLOW_RECEIVED:
+		return notificationprojector.KindFollowReceived
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_BID_RECEIVED:
+		return notificationprojector.KindJobBidReceived
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_BID_OUTCOME:
+		return notificationprojector.KindJobBidOutcome
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_HIRED:
+		return notificationprojector.KindJobHired
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_COMPLETED:
+		return notificationprojector.KindJobCompleted
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_CANCELLED:
+		return notificationprojector.KindJobCancelled
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_QUOTA_REFUNDED:
+		return notificationprojector.KindJobQuotaRefunded
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_RATING:
+		return notificationprojector.KindJobRating
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_HAPPY_CODE:
+		return notificationprojector.KindJobHappyCode
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_SMART_JOB:
+		return notificationprojector.KindSmartJob
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_VIDEO_WORKFLOW:
+		return notificationprojector.KindVideoWorkflow
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_SYSTEM:
+		return notificationprojector.KindSystem
+	default:
+		return ""
+	}
+}
+
+func kindToProto(kind string) notificationv1.NotificationKind {
+	switch strings.TrimSpace(kind) {
+	case notificationprojector.KindSocialLike:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_LIKE
+	case notificationprojector.KindSocialComment:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_COMMENT
+	case notificationprojector.KindSocialMention:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_MENTION
+	case notificationprojector.KindSocialReply:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_REPLY
+	case notificationprojector.KindSocialMilestone:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_MILESTONE
+	case notificationprojector.KindSocialTrending:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_TRENDING
+	case notificationprojector.KindFollowReceived:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_FOLLOW_RECEIVED
+	case notificationprojector.KindJobBidReceived:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_BID_RECEIVED
+	case notificationprojector.KindJobBidOutcome:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_BID_OUTCOME
+	case notificationprojector.KindJobHired:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_HIRED
+	case notificationprojector.KindJobCompleted:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_COMPLETED
+	case notificationprojector.KindJobCancelled:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_CANCELLED
+	case notificationprojector.KindJobQuotaRefunded:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_QUOTA_REFUNDED
+	case notificationprojector.KindJobRating:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_RATING
+	case notificationprojector.KindJobHappyCode:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_HAPPY_CODE
+	case notificationprojector.KindSmartJob:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_SMART_JOB
+	case notificationprojector.KindVideoWorkflow:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_VIDEO_WORKFLOW
+	case notificationprojector.KindSystem:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_SYSTEM
+	default:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_UNSPECIFIED
+	}
+}
+
+func stateToProto(state string) notificationv1.NotificationState {
+	switch strings.TrimSpace(state) {
+	case notificationprojector.StatePending:
+		return notificationv1.NotificationState_NOTIFICATION_STATE_PENDING
+	case notificationprojector.StateAccepted:
+		return notificationv1.NotificationState_NOTIFICATION_STATE_ACCEPTED
+	case "denied":
+		return notificationv1.NotificationState_NOTIFICATION_STATE_REJECTED
+	case notificationprojector.StateRejected:
+		return notificationv1.NotificationState_NOTIFICATION_STATE_REJECTED
+	case notificationprojector.StateWithdrawn:
+		return notificationv1.NotificationState_NOTIFICATION_STATE_WITHDRAWN
+	case notificationprojector.StateCancelled:
+		return notificationv1.NotificationState_NOTIFICATION_STATE_CANCELLED
+	case notificationprojector.StateHired:
+		return notificationv1.NotificationState_NOTIFICATION_STATE_HIRED
+	case notificationprojector.StateCompleted:
+		return notificationv1.NotificationState_NOTIFICATION_STATE_COMPLETED
+	case notificationprojector.StateFailed:
+		return notificationv1.NotificationState_NOTIFICATION_STATE_FAILED
+	case notificationprojector.StateExpired:
+		return notificationv1.NotificationState_NOTIFICATION_STATE_EXPIRED
+	default:
+		return notificationv1.NotificationState_NOTIFICATION_STATE_INFO
+	}
+}
+
+func actionTypeToProto(actionType string) notificationv1.NotificationActionType {
+	switch strings.TrimSpace(actionType) {
+	case notificationprojector.ActionOpenProfile:
+		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_PROFILE
+	case notificationprojector.ActionOpenJob:
+		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_JOB
+	case notificationprojector.ActionOpenVideo:
+		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_VIDEO
+	case notificationprojector.ActionOpenChat:
+		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_CHAT
+	case notificationprojector.ActionFollowBack:
+		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_FOLLOW_BACK
+	case notificationprojector.ActionAcceptBid:
+		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_ACCEPT_BID
+	case notificationprojector.ActionRejectBid:
+		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_REJECT_BID
+	case notificationprojector.ActionOpenRating:
+		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_RATING
+	case notificationprojector.ActionOpenHappyCode:
+		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_HAPPY_CODE
+	case notificationprojector.ActionOpenOrder:
+		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_ORDER
+	case notificationprojector.ActionOpenBids:
+		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_BIDS
+	default:
+		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_UNSPECIFIED
+	}
+}
+
+func actionStyleToProto(style string) notificationv1.NotificationActionStyle {
+	switch strings.TrimSpace(style) {
+	case notificationprojector.ActionStylePrimary:
+		return notificationv1.NotificationActionStyle_NOTIFICATION_ACTION_STYLE_PRIMARY
+	case notificationprojector.ActionStyleSecondary:
+		return notificationv1.NotificationActionStyle_NOTIFICATION_ACTION_STYLE_SECONDARY
+	case notificationprojector.ActionStyleDestructive:
+		return notificationv1.NotificationActionStyle_NOTIFICATION_ACTION_STYLE_DESTRUCTIVE
+	case notificationprojector.ActionStyleSubtle:
+		return notificationv1.NotificationActionStyle_NOTIFICATION_ACTION_STYLE_SUBTLE
+	default:
+		return notificationv1.NotificationActionStyle_NOTIFICATION_ACTION_STYLE_UNSPECIFIED
+	}
+}
+
+func targetTypeToProto(targetType string) notificationv1.NotificationTargetType {
+	switch strings.TrimSpace(targetType) {
+	case notificationprojector.TargetUser:
+		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_USER
+	case notificationprojector.TargetVideo:
+		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_VIDEO
+	case notificationprojector.TargetComment:
+		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_COMMENT
+	case notificationprojector.TargetJob:
+		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_JOB
+	case notificationprojector.TargetBid:
+		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_BID
+	case notificationprojector.TargetConversation:
+		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_CONVERSATION
+	case notificationprojector.TargetOrder:
+		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_ORDER
+	case notificationprojector.TargetRating:
+		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_RATING
+	default:
+		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_SYSTEM
+	}
+}
+
+func preferencesToProto(p *basemodels.NotificationPreferences) *notificationv1.NotificationPreferences {
+	prefs := &notificationv1.NotificationPreferences{
+		Likes:        p.Likes,
+		Comments:     p.Comments,
+		Follows:      p.Follows,
+		Mentions:     p.Mentions,
+		Replies:      p.Replies,
+		Messages:     p.Messages,
+		VideoUpdates: p.VideoUpdates,
+		Marketing:    p.Marketing,
+		Locale:       p.Locale,
+	}
+	if p.QuietHoursStart.Valid {
+		prefs.QuietHoursStart = p.QuietHoursStart.String
+	}
+	if p.QuietHoursEnd.Valid {
+		prefs.QuietHoursEnd = p.QuietHoursEnd.String
+	}
+	return prefs
+}
+
+func preferencesFromProto(p *notificationv1.NotificationPreferences) *basemodels.NotificationPreferences {
+	prefs := &basemodels.NotificationPreferences{
+		Likes:        p.Likes,
+		Comments:     p.Comments,
+		Follows:      p.Follows,
+		Mentions:     p.Mentions,
+		Replies:      p.Replies,
+		Messages:     p.Messages,
+		VideoUpdates: p.VideoUpdates,
+		Marketing:    p.Marketing,
+		Locale:       p.Locale,
+	}
+	if p.QuietHoursStart != "" {
+		prefs.QuietHoursStart = basemodels.NullString{NullString: sql.NullString{String: p.QuietHoursStart, Valid: true}}
+	}
+	if p.QuietHoursEnd != "" {
+		prefs.QuietHoursEnd = basemodels.NullString{NullString: sql.NullString{String: p.QuietHoursEnd, Valid: true}}
+	}
+	return prefs
+}

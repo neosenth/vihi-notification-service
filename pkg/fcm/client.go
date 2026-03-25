@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -161,6 +162,14 @@ type SendResponse struct {
 	Name string `json:"name"`
 }
 
+type SendResult struct {
+	Index      int
+	Token      string
+	Err        error
+	Permanent  bool
+	ReasonCode string
+}
+
 // Send sends a push notification to a device
 func (c *Client) Send(ctx context.Context, token string, msg *Message) error {
 	accessToken, err := c.getToken(ctx)
@@ -205,21 +214,47 @@ func (c *Client) Send(ctx context.Context, token string, msg *Message) error {
 
 // SendToMultiple sends to multiple devices. Continues on per-token errors; does not log token values.
 func (c *Client) SendToMultiple(ctx context.Context, tokens []string, msg *Message) error {
+	_, err := c.SendToMultipleDetailed(ctx, tokens, msg)
+	return err
+}
+
+func (c *Client) SendToMultipleDetailed(ctx context.Context, tokens []string, msg *Message) ([]SendResult, error) {
+	results := make([]SendResult, 0, len(tokens))
 	var failed int
 	for i, token := range tokens {
+		result := SendResult{Index: i, Token: token}
 		if err := c.Send(ctx, token, msg); err != nil {
 			failed++
+			result.Err = err
+			result.Permanent, result.ReasonCode = classifySendError(err)
 			// Log without token value for security
 			log.Printf("[fcm] send failed device_index=%d of %d: %v", i+1, len(tokens), err)
 		}
+		results = append(results, result)
 	}
 	if failed > 0 {
 		log.Printf("[fcm] sent to %d/%d devices, %d failed", len(tokens)-failed, len(tokens), failed)
 		if failed == len(tokens) {
-			return fmt.Errorf("all %d FCM sends failed", len(tokens))
+			return results, fmt.Errorf("all %d FCM sends failed", len(tokens))
 		}
 	}
-	return nil
+	return results, nil
+}
+
+func classifySendError(err error) (bool, string) {
+	if err == nil {
+		return false, ""
+	}
+	msg := strings.ToUpper(err.Error())
+	switch {
+	case strings.Contains(msg, "UNREGISTERED"),
+		strings.Contains(msg, "REGISTRATION-TOKEN-NOT-REGISTERED"),
+		strings.Contains(msg, "INVALID REGISTRATION TOKEN"),
+		strings.Contains(msg, "SENDERID MISMATCH"):
+		return true, "terminal_token"
+	default:
+		return false, ""
+	}
 }
 
 // BuildMessage creates a message with proper platform configs.
