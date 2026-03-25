@@ -12,7 +12,11 @@ import (
 
 	"connectrpc.com/connect"
 	"connectrpc.com/grpcreflect"
+	"git.xsenth.com/neosenth/vihi-gen-go/alert/v1/alertv1connect"
 	"git.xsenth.com/neosenth/vihi-gen-go/notification/v1/notificationv1connect"
+	alerthandler "git.xsenth.com/neosenth/vihi-notification-service/internal/alerts/handler"
+	alertrepo "git.xsenth.com/neosenth/vihi-notification-service/internal/alerts/repository"
+	alertservice "git.xsenth.com/neosenth/vihi-notification-service/internal/alerts/service"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/consumer"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/handler"
@@ -73,6 +77,7 @@ func main() {
 	notifRepo := repository.NewNotificationRepository(db)
 	deviceRepo := repository.NewDeviceRepository(db)
 	prefsRepo := repository.NewPreferencesRepository(db)
+	alertThreadRepo := alertrepo.NewAlertRepository(db)
 
 	// Initialize service
 	notifService := service.NewNotificationService(
@@ -83,9 +88,10 @@ func main() {
 		redisClient,
 		cfg,
 	)
+	alertsService := alertservice.NewAlertService(alertThreadRepo, redisClient)
 
 	// Initialize NATS consumer
-	eventConsumer := consumer.NewEventConsumer(&cfg.NATS, notifService)
+	eventConsumer := consumer.NewEventConsumer(&cfg.NATS, notifService, alertsService)
 	consumerCtx, consumerCancel := context.WithCancel(context.Background())
 
 	// Start NATS consumer
@@ -99,6 +105,7 @@ func main() {
 
 	// Initialize handler
 	notifHandler := handler.NewNotificationHandler(notifService)
+	alertHandler := alerthandler.NewAlertHandler(alertsService)
 
 	// Create interceptors
 	interceptors := connect.WithInterceptors(
@@ -107,15 +114,18 @@ func main() {
 
 	// Create Connect-RPC service path and handler
 	path, connectHandler := notificationv1connect.NewNotificationServiceHandler(notifHandler, interceptors)
+	alertPath, alertConnectHandler := alertv1connect.NewAlertServiceHandler(alertHandler, interceptors)
 
 	// Create HTTP mux
 	mux := http.NewServeMux()
 	mux.Handle(path, connectHandler)
+	mux.Handle(alertPath, alertConnectHandler)
 
 	// gRPC reflection for gateway discovery (optional, enabled by default)
 	if cfg.Service.EnableReflection {
 		reflector := grpcreflect.NewStaticReflector(
 			notificationv1connect.NotificationServiceName,
+			alertv1connect.AlertServiceName,
 		)
 		mux.Handle(grpcreflect.NewHandlerV1(reflector))
 		mux.Handle(grpcreflect.NewHandlerV1Alpha(reflector))

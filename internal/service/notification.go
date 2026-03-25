@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/url"
 	"strconv"
@@ -270,9 +271,9 @@ func (s *NotificationService) sendPushNotification(
 	}
 	var msg *fcm.Message
 	imageURL := sanitizeNetworkURL(strings.TrimSpace(data["thumbnail_url"]))
-	
+
 	locTitle, locBody := i18n.TranslatePushNotification(prefs.Locale, notifType, title, body, data)
-	
+
 	if notifType == models.NotificationTypeMessage {
 		senderID := data["userId"]
 		collapseKey := "chat:" + userID.String() + ":" + senderID
@@ -521,29 +522,18 @@ func normalizeNotificationData(
 		delete(out, "action_deep_link")
 	}
 
-	actionState := sanitizeActionState(strings.TrimSpace(out["action_state"]))
-	if actionState != "" {
-		out["action_state"] = actionState
+	interactionState := sanitizeActionState(strings.TrimSpace(out["interaction_state"]))
+	if interactionState != "" {
+		out["interaction_state"] = interactionState
 	} else {
-		delete(out, "action_state")
+		delete(out, "interaction_state")
 	}
 
-	availableActions := sanitizeAvailableActions(out["available_actions"])
-	if availableActions != "" {
-		out["available_actions"] = availableActions
+	clientActions := sanitizeClientActions(out["client_actions"])
+	if clientActions != "" {
+		out["client_actions"] = clientActions
 	} else {
-		delete(out, "available_actions")
-	}
-
-	if primaryActionID := sanitizeActionMetadataID(strings.TrimSpace(out["primary_action_id"])); primaryActionID != "" {
-		out["primary_action_id"] = primaryActionID
-	} else {
-		delete(out, "primary_action_id")
-	}
-	if secondaryActionID := sanitizeActionMetadataID(strings.TrimSpace(out["secondary_action_id"])); secondaryActionID != "" {
-		out["secondary_action_id"] = secondaryActionID
-	} else {
-		delete(out, "secondary_action_id")
+		delete(out, "client_actions")
 	}
 	return out
 }
@@ -577,18 +567,29 @@ func sanitizeNetworkURL(raw string) string {
 }
 
 func isAllowedActionID(actionID string) bool {
-	switch actionID {
-	case "OPEN_VIDEO", "OPEN_PROFILE", "OPEN_CHAT", "OPEN_JOB":
-		return true
-	default:
-		return false
-	}
+	return sanitizeActionMetadataID(actionID) != ""
 }
 
 func sanitizeActionMetadataID(actionID string) string {
 	actionID = strings.ToUpper(strings.TrimSpace(actionID))
 	switch actionID {
-	case "OPEN_VIDEO", "OPEN_PROFILE", "OPEN_CHAT", "OPEN_JOB", "ACCEPT_BID", "DENY_BID":
+	case "OPEN_VIDEO",
+		"OPEN_PROFILE",
+		"OPEN_CHAT",
+		"OPEN_JOB",
+		"ACCEPT_BID",
+		"DENY_BID",
+		"REJECT_BID",
+		"HIRE_BIDDER",
+		"HIRE",
+		"OPEN_RATING_DETAIL",
+		"OPEN_RATING_SHEET",
+		"OPEN_COMPLETE_JOB_WITH_CODE_SHEET",
+		"ACKNOWLEDGE_HIRE",
+		"ISSUE_HAPPY_CODE",
+		"FETCH_HAPPY_CODE_FOR_POSTER",
+		"REGENERATE_HAPPY_CODE",
+		"RESEND_HAPPY_CODE_PUSH":
 		return actionID
 	default:
 		return ""
@@ -597,36 +598,47 @@ func sanitizeActionMetadataID(actionID string) string {
 
 func sanitizeActionState(actionState string) string {
 	switch strings.ToLower(strings.TrimSpace(actionState)) {
-	case "pending", "accepted", "denied", "completed":
+	case "pending", "accepted", "denied", "completed", "expired", "superseded", "info", "withdrawn", "cancelled":
 		return strings.ToLower(strings.TrimSpace(actionState))
 	default:
 		return ""
 	}
 }
 
-func sanitizeAvailableActions(raw string) string {
+func sanitizeClientActions(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return ""
 	}
-	parts := strings.Split(raw, ",")
-	out := make([]string, 0, len(parts))
-	seen := make(map[string]struct{}, len(parts))
-	for _, part := range parts {
-		actionID := sanitizeActionMetadataID(part)
-		if actionID == "" {
-			continue
-		}
-		if _, ok := seen[actionID]; ok {
-			continue
-		}
-		seen[actionID] = struct{}{}
-		out = append(out, actionID)
-	}
-	if len(out) == 0 {
+	var decoded []map[string]interface{}
+	if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
 		return ""
 	}
-	return strings.Join(out, ",")
+	cleaned := make([]map[string]string, 0, len(decoded))
+	for _, item := range decoded {
+		key := sanitizeActionMetadataID(strings.TrimSpace(fmt.Sprint(item["key"])))
+		if key == "" {
+			continue
+		}
+		label := strings.TrimSpace(fmt.Sprint(item["label"]))
+		style := strings.TrimSpace(fmt.Sprint(item["style"]))
+		if style == "" {
+			style = "secondary"
+		}
+		cleaned = append(cleaned, map[string]string{
+			"key":   key,
+			"label": label,
+			"style": style,
+		})
+	}
+	if len(cleaned) == 0 {
+		return ""
+	}
+	out, err := json.Marshal(cleaned)
+	if err != nil {
+		return ""
+	}
+	return string(out)
 }
 
 func isValidActionDeepLink(actionID string, rawLink string) bool {
@@ -695,7 +707,7 @@ func defaultDeepLink(
 		}
 	case models.NotificationTypeMessage, models.NotificationTypeSmartMessage:
 		if conversationID := strings.TrimSpace(data["conversation_id"]); conversationID != "" {
-			return "vihi://chat/conversation/" + conversationID
+			return "vihi://chat/" + conversationID
 		}
 	case models.NotificationTypeNewBid, models.NotificationTypeBidAccepted, models.NotificationTypeBidRejected, models.NotificationTypeHired, models.NotificationTypeJobCompleted, models.NotificationTypeJobCancelled, models.NotificationTypeQuotaRefunded:
 		if jobID := strings.TrimSpace(data["job_id"]); jobID != "" {
