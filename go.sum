@@ -10,6 +10,8 @@ git.xsenth.com/neosenth/vihi-gen-go v0.0.92 h1:uwCBc3RqfXjDWs0EDE4x34Gy2GR0s+6Yb
 git.xsenth.com/neosenth/vihi-gen-go v0.0.92/go.mod h1:4pjmOUEkjBepCcMP1VXocq4RENDGK+e8konrxcsS7QE=
 git.xsenth.com/neosenth/vihi-gen-go v0.0.93 h1:T3tCPJzH6SEBJCllS/BquvETvPPSW7FVd6Qv0z5NXVg=
 git.xsenth.com/neosenth/vihi-gen-go v0.0.93/go.mod h1:4pjmOUEkjBepCcMP1VXocq4RENDGK+e8konrxcsS7QE=
+git.xsenth.com/neosenth/vihi-gen-go v0.0.94 h1:/hdN3Aa+eVQAMRaSTF5osFDbXBnBndYkoXUyHWXhrDA=
+git.xsenth.com/neosenth/vihi-gen-go v0.0.94/go.mod h1:4pjmOUEkjBepCcMP1VXocq4RENDGK+e8konrxcsS7QE=
 github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk=
 github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
 github.com/bsm/ginkgo/v2 v2.12.0 h1:Ny8MWAHyOepLGlLKYmXG4IEkioBysk6GpaRTLC8zwWs=

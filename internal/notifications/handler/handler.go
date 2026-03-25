@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"log"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	notificationv1 "git.xsenth.com/neosenth/vihi-gen-go/notification/v1"
@@ -194,10 +196,14 @@ func (h *NotificationHandler) StreamNotifications(
 	req *connect.Request[notificationv1.StreamNotificationsRequest],
 	stream *connect.ServerStream[notificationv1.StreamNotificationsResponse],
 ) error {
+	const keepaliveInterval = 25 * time.Second
+
 	userID := middleware.MustGetUserID(ctx)
 	if userID == uuid.Nil {
 		return errutil.ToConnectError(errutil.ErrUnauthorized)
 	}
+	log.Printf("[notifications-stream] subscribe user=%s", userID)
+	defer log.Printf("[notifications-stream] unsubscribe user=%s", userID)
 	events, closeFn, err := h.feedService.SubscribeStreamEvents(ctx, userID)
 	if err != nil {
 		return errutil.ToConnectError(err)
@@ -208,15 +214,46 @@ func (h *NotificationHandler) StreamNotifications(
 		}
 	}()
 
-	initial, _, _, err := h.feedService.ListNotifications(ctx, userID, 20, "", false, "")
+	initial, _, initialUnreadCount, err := h.feedService.ListNotifications(ctx, userID, 20, "", false, "")
+	currentUnreadCount := int32(initialUnreadCount)
+	if err != nil {
+		if unreadCount, unreadErr := h.feedService.GetUnreadCount(ctx, userID); unreadErr == nil {
+			currentUnreadCount = int32(unreadCount)
+		}
+	}
+
+	lastSentAt := time.Now()
+	send := func(event *notificationv1.NotificationStreamEvent) error {
+		if event == nil {
+			return nil
+		}
+		if err := stream.Send(&notificationv1.StreamNotificationsResponse{
+			Event:       event,
+			UnreadCount: currentUnreadCount,
+		}); err != nil {
+			return err
+		}
+		lastSentAt = time.Now()
+		return nil
+	}
+	refreshUnreadCount := func() {
+		unreadCount, unreadErr := h.feedService.GetUnreadCount(ctx, userID)
+		if unreadErr != nil {
+			return
+		}
+		currentUnreadCount = int32(unreadCount)
+	}
+
+	if err := send(notificationKeepaliveEvent(time.Now())); err != nil {
+		return err
+	}
+
 	if err == nil {
 		for _, thread := range initial {
-			if err := stream.Send(&notificationv1.StreamNotificationsResponse{
-				Event: &notificationv1.NotificationStreamEvent{
-					EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_UPSERT_THREAD,
-					Payload: &notificationv1.NotificationStreamEvent_Thread{
-						Thread: threadToProto(thread),
-					},
+			if err := send(&notificationv1.NotificationStreamEvent{
+				EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_UPSERT_THREAD,
+				Payload: &notificationv1.NotificationStreamEvent_Thread{
+					Thread: threadToProto(thread),
 				},
 			}); err != nil {
 				return err
@@ -224,36 +261,44 @@ func (h *NotificationHandler) StreamNotifications(
 		}
 	}
 
+	keepaliveTicker := time.NewTicker(keepaliveInterval)
+	defer keepaliveTicker.Stop()
+
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-keepaliveTicker.C:
+			if time.Since(lastSentAt) < keepaliveInterval {
+				continue
+			}
+			if err := send(notificationKeepaliveEvent(time.Now())); err != nil {
+				return err
+			}
 		case evt, ok := <-events:
 			if !ok {
 				return nil
 			}
 			switch evt.EventType {
 			case notificationstream.EventTypeMarkAllRead:
-				if err := stream.Send(&notificationv1.StreamNotificationsResponse{
-					Event: &notificationv1.NotificationStreamEvent{
-						EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_MARK_ALL_READ,
-						Payload: &notificationv1.NotificationStreamEvent_MarkAllRead{
-							MarkAllRead: &notificationv1.MarkAllNotificationsReadEvent{ThreadVersion: evt.ThreadVersion},
-						},
+				currentUnreadCount = 0
+				if err := send(&notificationv1.NotificationStreamEvent{
+					EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_MARK_ALL_READ,
+					Payload: &notificationv1.NotificationStreamEvent_MarkAllRead{
+						MarkAllRead: &notificationv1.MarkAllNotificationsReadEvent{ThreadVersion: evt.ThreadVersion},
 					},
 				}); err != nil {
 					return err
 				}
 			case notificationstream.EventTypeDeleteThread:
-				if err := stream.Send(&notificationv1.StreamNotificationsResponse{
-					Event: &notificationv1.NotificationStreamEvent{
-						EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_DELETE_THREAD,
-						Payload: &notificationv1.NotificationStreamEvent_DeleteThread{
-							DeleteThread: &notificationv1.DeleteNotificationThreadEvent{
-								NotificationId: evt.NotificationID,
-								AggregateKey:   evt.AggregateKey,
-								ThreadVersion:  evt.ThreadVersion,
-							},
+				refreshUnreadCount()
+				if err := send(&notificationv1.NotificationStreamEvent{
+					EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_DELETE_THREAD,
+					Payload: &notificationv1.NotificationStreamEvent_DeleteThread{
+						DeleteThread: &notificationv1.DeleteNotificationThreadEvent{
+							NotificationId: evt.NotificationID,
+							AggregateKey:   evt.AggregateKey,
+							ThreadVersion:  evt.ThreadVersion,
 						},
 					},
 				}); err != nil {
@@ -268,18 +313,28 @@ func (h *NotificationHandler) StreamNotifications(
 				if err != nil || thread == nil {
 					continue
 				}
-				if err := stream.Send(&notificationv1.StreamNotificationsResponse{
-					Event: &notificationv1.NotificationStreamEvent{
-						EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_UPSERT_THREAD,
-						Payload: &notificationv1.NotificationStreamEvent_Thread{
-							Thread: threadToProto(*thread),
-						},
+				refreshUnreadCount()
+				if err := send(&notificationv1.NotificationStreamEvent{
+					EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_UPSERT_THREAD,
+					Payload: &notificationv1.NotificationStreamEvent_Thread{
+						Thread: threadToProto(*thread),
 					},
 				}); err != nil {
 					return err
 				}
 			}
 		}
+	}
+}
+
+func notificationKeepaliveEvent(now time.Time) *notificationv1.NotificationStreamEvent {
+	return &notificationv1.NotificationStreamEvent{
+		EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_KEEPALIVE,
+		Payload: &notificationv1.NotificationStreamEvent_Keepalive{
+			Keepalive: &notificationv1.NotificationKeepaliveEvent{
+				ServerTimeMs: now.UnixMilli(),
+			},
+		},
 	}
 }
 

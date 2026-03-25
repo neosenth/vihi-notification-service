@@ -150,14 +150,19 @@ func main() {
 		w.Write([]byte("Ready"))
 	})
 
-	// Create server
+	// Create server.
+	// ReadHeaderTimeout protects against slowloris-style header drips.
+	// ReadTimeout/WriteTimeout must stay disabled for long-lived streaming RPCs
+	// such as StreamNotifications, otherwise the server will terminate the
+	// stream around the timeout boundary and the gateway will surface it as 502.
 	addr := fmt.Sprintf("%s:%d", cfg.Service.Host, cfg.Service.Port)
 	server := &http.Server{
-		Addr:         addr,
-		Handler:      h2c.NewHandler(mux, &http2.Server{}),
-		ReadTimeout:  30 * time.Second,
-		WriteTimeout: 30 * time.Second,
-		IdleTimeout:  120 * time.Second,
+		Addr:              addr,
+		Handler:           h2c.NewHandler(mux, &http2.Server{}),
+		ReadHeaderTimeout: 30 * time.Second,
+		ReadTimeout:       0,
+		WriteTimeout:      0,
+		IdleTimeout:       30 * time.Minute,
 	}
 
 	// Start server in goroutine
