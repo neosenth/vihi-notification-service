@@ -31,3 +31,13 @@ func TestNormalizeNotificationData_CanonicalKeys(t *testing.T) {
 		t.Fatalf("unexpected message_preview: %q", out["message_preview"])
 	}
 }
+
+func TestNormalizeNotificationData_BackfillsConversationIDFromChatDeepLink(t *testing.T) {
+	in := map[string]string{
+		"action_deep_link": "vihi://chat/conv-123",
+	}
+	out := normalizeNotificationData(in, "message", "message", uuid.Nil)
+	if out["conversation_id"] != "conv-123" {
+		t.Fatalf("unexpected conversation_id: %q", out["conversation_id"])
+	}
+}

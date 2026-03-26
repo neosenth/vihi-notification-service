@@ -508,6 +508,11 @@ func normalizeNotificationData(
 	} else {
 		delete(out, "action_deep_link")
 	}
+	if strings.TrimSpace(out["conversation_id"]) == "" {
+		if conversationID := conversationIDFromChatDeepLink(deepLink); conversationID != "" {
+			out["conversation_id"] = conversationID
+		}
+	}
 
 	interactionState := sanitizeActionState(strings.TrimSpace(out["interaction_state"]))
 	if interactionState != "" {
@@ -533,6 +538,25 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func conversationIDFromChatDeepLink(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil {
+		return ""
+	}
+	if !strings.EqualFold(parsed.Scheme, "vihi") || !strings.EqualFold(parsed.Host, "chat") {
+		return ""
+	}
+	conversationID := strings.Trim(strings.TrimSpace(parsed.Path), "/")
+	if conversationID == "" || strings.Contains(conversationID, "/") {
+		return ""
+	}
+	return conversationID
 }
 
 func sanitizeNetworkURL(raw string) string {
