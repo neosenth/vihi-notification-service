@@ -1157,6 +1157,9 @@ type chatMessageEventData struct {
 	EventID              string `json:"event_id,omitempty"`
 	AggregateKey         string `json:"aggregate_key,omitempty"`
 	ConversationID       string `json:"conversation_id"`
+	WorkflowInstanceID   string `json:"workflow_instance_id,omitempty"`
+	SmartProjectionKey   string `json:"smart_projection_key,omitempty"`
+	SmartVersion         int64  `json:"smart_version,omitempty"`
 	SenderID             string `json:"sender_id"`
 	SenderDisplayName    string `json:"sender_display_name"`
 	SenderUsername       string `json:"sender_username"`
@@ -1219,6 +1222,15 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 	if event.ThumbnailURL != "" {
 		data["thumbnail_url"] = event.ThumbnailURL
 	}
+	if event.WorkflowInstanceID != "" {
+		data["workflow_instance_id"] = event.WorkflowInstanceID
+	}
+	if event.SmartProjectionKey != "" {
+		data["smart_projection_key"] = event.SmartProjectionKey
+	}
+	if event.SmartVersion > 0 {
+		data["smart_version"] = strconv.FormatInt(event.SmartVersion, 10)
+	}
 	notifType := models.NotificationTypeMessage
 	title := withActorOrFallback(actorName, "New message from %s", "New message")
 	if strings.EqualFold(event.MessageType, "MESSAGE_TYPE_SMART") || strings.EqualFold(event.MessageType, "smart") {
@@ -1235,6 +1247,24 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 			data["smart_message_payload"] = event.SmartPayload
 			var payloadData map[string]interface{}
 			if err := json.Unmarshal([]byte(event.SmartPayload), &payloadData); err == nil {
+				if workflowID, ok := payloadData["workflowInstanceId"].(string); ok && strings.TrimSpace(workflowID) != "" {
+					data["workflow_instance_id"] = strings.TrimSpace(workflowID)
+				}
+				if projectionKey, ok := payloadData["projectionKey"].(string); ok && strings.TrimSpace(projectionKey) != "" {
+					data["smart_projection_key"] = strings.TrimSpace(projectionKey)
+				}
+				if workflowState, ok := payloadData["workflowState"].(string); ok && strings.TrimSpace(workflowState) != "" {
+					data["workflow_state"] = strings.TrimSpace(workflowState)
+					if mapped := workflowNotificationState(workflowState); mapped != "" {
+						data["interaction_state"] = mapped
+					}
+				}
+				if rawVersion, ok := payloadData["version"]; ok {
+					versionText := strings.TrimSpace(fmt.Sprint(rawVersion))
+					if versionText != "" {
+						data["smart_version"] = versionText
+					}
+				}
 				if rawState, ok := payloadData["interaction_state"]; ok {
 					if stateValue, ok := rawState.(string); ok {
 						data["interaction_state"] = stateValue
@@ -1280,10 +1310,15 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 		state := notificationprojector.StateInfo
 		if normalizedState := sanitizeNotificationState(data["interaction_state"]); normalizedState != "" {
 			state = normalizedState
+		} else if normalizedState := workflowNotificationState(data["workflow_state"]); normalizedState != "" {
+			state = normalizedState
 		}
 		aggregateKey := strings.TrimSpace(event.AggregateKey)
 		if aggregateKey == "" {
-			aggregateKey = notificationprojector.SmartJobAggregateKey(event.RecipientID, event.MessageID)
+			aggregateKey = notificationprojector.SmartJobAggregateKey(
+				event.RecipientID,
+				firstNonEmpty(event.SmartProjectionKey, event.WorkflowInstanceID, event.MessageID),
+			)
 		}
 		kind := notificationprojector.KindSmartJob
 		if strings.TrimSpace(event.NotificationKind) == notificationprojector.KindJobRating {
@@ -1344,6 +1379,25 @@ func flattenStringMap(raw interface{}) map[string]string {
 		}
 	}
 	return out
+}
+
+func workflowNotificationState(raw string) string {
+	normalized := strings.ToLower(strings.TrimSpace(raw))
+	normalized = strings.TrimPrefix(normalized, "job_workflow_state_")
+	switch normalized {
+	case "awaiting_hire", "awaiting_worker_start", "awaiting_start_approval", "in_progress", "completion_requested", "happy_code_issued":
+		return notificationprojector.StatePending
+	case "completed":
+		return notificationprojector.StateCompleted
+	case "cancelled_by_poster", "cancelled_by_worker":
+		return notificationprojector.StateCancelled
+	case "superseded":
+		return notificationprojector.StateRejected
+	case "cancellation_requested_by_poster", "cancellation_requested_by_worker":
+		return notificationprojector.StateInfo
+	default:
+		return ""
+	}
 }
 
 func encodeClientActions(raw interface{}) string {

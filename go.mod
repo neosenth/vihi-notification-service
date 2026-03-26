@@ -29,3 +29,5 @@ require (
 	golang.org/x/sys v0.39.0 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 )
+
+replace git.xsenth.com/neosenth/vihi-gen-go => ../vihi-proto-registry/gen/go
