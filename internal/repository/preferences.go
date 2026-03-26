@@ -29,7 +29,8 @@ func (r *PreferencesRepository) GetPreferences(ctx context.Context, userID uuid.
 	var prefs models.NotificationPreferences
 	query := `
 		SELECT user_id, likes, comments, follows, mentions, replies, messages,
-		       video_updates, marketing, quiet_hours_start, quiet_hours_end, locale, updated_at
+		       video_updates, marketing, quiet_hours_start, quiet_hours_end, locale,
+		       pause_all, new_job_postings, bid_status_updates, newsletter, updated_at
 		FROM notification_preferences
 		WHERE user_id = $1
 	`
@@ -56,17 +57,21 @@ func (r *PreferencesRepository) GetPreferences(ctx context.Context, userID uuid.
 
 func (r *PreferencesRepository) defaultPreferences(userID uuid.UUID) *models.NotificationPreferences {
 	return &models.NotificationPreferences{
-		UserID:       userID,
-		Likes:        true,
-		Comments:     true,
-		Follows:      true,
-		Mentions:     true,
-		Replies:      true,
-		Messages:     true,
-		VideoUpdates: true,
-		Marketing:    false,
-		Locale:       "en",
-		UpdatedAt:    time.Time{},
+		UserID:           userID,
+		Likes:            true,
+		Comments:         true,
+		Follows:          true,
+		Mentions:         true,
+		Replies:          true,
+		Messages:         true,
+		VideoUpdates:     true,
+		Marketing:        false,
+		Locale:           "en",
+		PauseAll:         false,
+		NewJobPostings:   true,
+		BidStatusUpdates: true,
+		Newsletter:       false,
+		UpdatedAt:        time.Time{},
 	}
 }
 
@@ -75,9 +80,10 @@ func (r *PreferencesRepository) UpdatePreferences(ctx context.Context, prefs *mo
 	query := `
 		INSERT INTO notification_preferences (
 			user_id, likes, comments, follows, mentions, replies, messages,
-			video_updates, marketing, quiet_hours_start, quiet_hours_end, locale
+			video_updates, marketing, quiet_hours_start, quiet_hours_end, locale,
+			pause_all, new_job_postings, bid_status_updates, newsletter
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 		)
 		ON CONFLICT (user_id) DO UPDATE SET
 			likes = EXCLUDED.likes,
@@ -91,6 +97,10 @@ func (r *PreferencesRepository) UpdatePreferences(ctx context.Context, prefs *mo
 			quiet_hours_start = EXCLUDED.quiet_hours_start,
 			quiet_hours_end = EXCLUDED.quiet_hours_end,
 			locale = EXCLUDED.locale,
+			pause_all = EXCLUDED.pause_all,
+			new_job_postings = EXCLUDED.new_job_postings,
+			bid_status_updates = EXCLUDED.bid_status_updates,
+			newsletter = EXCLUDED.newsletter,
 			updated_at = NOW()
 	`
 
@@ -109,7 +119,8 @@ func (r *PreferencesRepository) UpdatePreferences(ctx context.Context, prefs *mo
 	_, err := r.db.ExecContext(ctx, query,
 		prefs.UserID, prefs.Likes, prefs.Comments, prefs.Follows, prefs.Mentions,
 		prefs.Replies, prefs.Messages, prefs.VideoUpdates, prefs.Marketing,
-		quietStart, quietEnd, prefs.Locale,
+		quietStart, quietEnd, prefs.Locale, prefs.PauseAll, prefs.NewJobPostings,
+		prefs.BidStatusUpdates, prefs.Newsletter,
 	)
 
 	if err == nil {
@@ -117,6 +128,54 @@ func (r *PreferencesRepository) UpdatePreferences(ctx context.Context, prefs *mo
 	}
 
 	return err
+}
+
+func preferenceEnabledForNotificationType(
+	prefs *models.NotificationPreferences,
+	notificationType string,
+) bool {
+	if prefs == nil {
+		return true
+	}
+	if prefs.PauseAll {
+		return false
+	}
+
+	switch notificationType {
+	case models.NotificationTypeLike:
+		return prefs.Likes
+	case models.NotificationTypeComment:
+		return prefs.Comments
+	case models.NotificationTypeFollow:
+		return prefs.Follows
+	case models.NotificationTypeMention:
+		return prefs.Mentions
+	case models.NotificationTypeReply:
+		return prefs.Replies
+	case models.NotificationTypeMessage:
+		return prefs.Messages
+	case models.NotificationTypeVideoReady,
+		models.NotificationTypeMilestone,
+		models.NotificationTypeTrending:
+		return prefs.VideoUpdates
+	case models.NotificationTypeNewJobPosting:
+		return prefs.NewJobPostings
+	case models.NotificationTypeNewBid,
+		models.NotificationTypeBidAccepted,
+		models.NotificationTypeBidRejected,
+		models.NotificationTypeHired,
+		models.NotificationTypeJobCompleted,
+		models.NotificationTypeJobCancelled,
+		models.NotificationTypeQuotaRefunded,
+		models.NotificationTypeSmartMessage:
+		return prefs.BidStatusUpdates
+	case models.NotificationTypeMarketing:
+		return prefs.Marketing
+	case models.NotificationTypeNewsletter:
+		return prefs.Newsletter
+	default:
+		return true
+	}
 }
 
 // ShouldSendNotification checks if notification should be sent based on preferences
@@ -129,26 +188,5 @@ func (r *PreferencesRepository) ShouldSendNotification(
 	if err != nil {
 		return false, err
 	}
-
-	// Check type-specific preference
-	switch notificationType {
-	case models.NotificationTypeLike:
-		return prefs.Likes, nil
-	case models.NotificationTypeComment:
-		return prefs.Comments, nil
-	case models.NotificationTypeFollow:
-		return prefs.Follows, nil
-	case models.NotificationTypeMention:
-		return prefs.Mentions, nil
-	case models.NotificationTypeReply:
-		return prefs.Replies, nil
-	case models.NotificationTypeMessage:
-		return prefs.Messages, nil
-	case models.NotificationTypeVideoReady:
-		return prefs.VideoUpdates, nil
-	case models.NotificationTypeMilestone, models.NotificationTypeTrending:
-		return true, nil // Always send milestones and trending
-	default:
-		return true, nil // Default to sending
-	}
+	return preferenceEnabledForNotificationType(prefs, notificationType), nil
 }

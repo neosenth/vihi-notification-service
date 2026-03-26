@@ -21,6 +21,7 @@ import (
 	feedservice "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/service"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/repository"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/service"
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/userclient"
 	"git.xsenth.com/neosenth/vihi-notification-service/pkg/fcm"
 	"github.com/jmoiron/sqlx"
 	_ "github.com/lib/pq"
@@ -87,9 +88,10 @@ func main() {
 		cfg,
 	)
 	feedSvc := feedservice.NewFeedService(threadRepo, redisClient)
+	userSvc := userclient.NewClient(cfg.User.URL, cfg.User.Timeout)
 
 	// Initialize NATS consumer
-	eventConsumer := consumer.NewEventConsumer(&cfg.NATS, notifService, feedSvc)
+	eventConsumer := consumer.NewEventConsumer(&cfg.NATS, notifService, feedSvc, userSvc)
 	consumerCtx, consumerCancel := context.WithCancel(context.Background())
 
 	// Start NATS consumer

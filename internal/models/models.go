@@ -43,19 +43,23 @@ type Device struct {
 
 // NotificationPreferences represents user notification preferences
 type NotificationPreferences struct {
-	UserID          uuid.UUID  `db:"user_id"`
-	Likes           bool       `db:"likes"`
-	Comments        bool       `db:"comments"`
-	Follows         bool       `db:"follows"`
-	Mentions        bool       `db:"mentions"`
-	Replies         bool       `db:"replies"`
-	Messages        bool       `db:"messages"`
-	VideoUpdates    bool       `db:"video_updates"`
-	Marketing       bool       `db:"marketing"`
-	QuietHoursStart NullString `db:"quiet_hours_start"`
-	QuietHoursEnd   NullString `db:"quiet_hours_end"`
-	Locale          string     `db:"locale"`
-	UpdatedAt       time.Time  `db:"updated_at"`
+	UserID           uuid.UUID  `db:"user_id"`
+	Likes            bool       `db:"likes"`
+	Comments         bool       `db:"comments"`
+	Follows          bool       `db:"follows"`
+	Mentions         bool       `db:"mentions"`
+	Replies          bool       `db:"replies"`
+	Messages         bool       `db:"messages"`
+	VideoUpdates     bool       `db:"video_updates"`
+	Marketing        bool       `db:"marketing"`
+	QuietHoursStart  NullString `db:"quiet_hours_start"`
+	QuietHoursEnd    NullString `db:"quiet_hours_end"`
+	Locale           string     `db:"locale"`
+	PauseAll         bool       `db:"pause_all"`
+	NewJobPostings   bool       `db:"new_job_postings"`
+	BidStatusUpdates bool       `db:"bid_status_updates"`
+	Newsletter       bool       `db:"newsletter"`
+	UpdatedAt        time.Time  `db:"updated_at"`
 }
 
 // NullString is a helper type for nullable strings
@@ -113,15 +117,18 @@ func (n NullUUID) Value() (driver.Value, error) {
 
 // Notification type constants
 const (
-	NotificationTypeLike       = "like"
-	NotificationTypeComment    = "comment"
-	NotificationTypeFollow     = "follow"
-	NotificationTypeMention    = "mention"
-	NotificationTypeReply      = "reply"
-	NotificationTypeVideoReady = "video_ready"
-	NotificationTypeMilestone  = "milestone"
-	NotificationTypeTrending   = "trending"
-	NotificationTypeMessage    = "message"
+	NotificationTypeLike          = "like"
+	NotificationTypeComment       = "comment"
+	NotificationTypeFollow        = "follow"
+	NotificationTypeMention       = "mention"
+	NotificationTypeReply         = "reply"
+	NotificationTypeVideoReady    = "video_ready"
+	NotificationTypeMilestone     = "milestone"
+	NotificationTypeTrending      = "trending"
+	NotificationTypeMessage       = "message"
+	NotificationTypeNewsletter    = "newsletter"
+	NotificationTypeMarketing     = "marketing"
+	NotificationTypeNewJobPosting = "new_job_posting"
 	// Job / gig economy
 	NotificationTypeNewBid        = "new_bid"
 	NotificationTypeBidAccepted   = "bid_accepted"

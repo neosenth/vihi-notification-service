@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ type Config struct {
 	Redis    RedisConfig
 	NATS     NATSConfig
 	FCM      FCMConfig
+	User     UserServiceConfig
 }
 
 // ServiceConfig holds server settings
@@ -66,10 +68,10 @@ type RedisConfig struct {
 
 // NATSConfig holds NATS settings
 type NATSConfig struct {
-	Servers       []string
-	AuthToken     string
-	Durable       string
-	Subjects      NATSSubjects
+	Servers   []string
+	AuthToken string
+	Durable   string
+	Subjects  NATSSubjects
 }
 
 // NATSSubjects defines the NATS subjects to consume
@@ -79,6 +81,12 @@ type NATSSubjects struct {
 	VideoEvents       string // Video lifecycle: processed, etc.
 	ChatEvents        string // Chat events: message, reactions, etc.
 	JobEvents         string // Job/gig events: bid placed, accepted, hired, etc.
+}
+
+// UserServiceConfig holds InternalUserService connection settings.
+type UserServiceConfig struct {
+	URL     string
+	Timeout time.Duration
 }
 
 // FCMConfig holds Firebase Cloud Messaging settings
@@ -117,9 +125,9 @@ func Load() (*Config, error) {
 		},
 		Redis: loadRedisConfig(),
 		NATS: NATSConfig{
-			Servers:       getEnvAsSlice("NATS_SERVERS", []string{"nats://localhost:4222"}, ","),
-			AuthToken:     getEnvOrDefault("NATS_AUTH_TOKEN", ""),
-			Durable:       getEnvOrDefault("NATS_DURABLE", "notification-service"),
+			Servers:   getEnvAsSlice("NATS_SERVERS", []string{"nats://localhost:4222"}, ","),
+			AuthToken: getEnvOrDefault("NATS_AUTH_TOKEN", ""),
+			Durable:   getEnvOrDefault("NATS_DURABLE", "notification-service"),
 			Subjects: NATSSubjects{
 				InteractionEvents: getEnvOrDefault("NATS_SUBJECT_INTERACTION_EVENTS", "vihi.interaction.engagement.events.v1"),
 				UserEvents:        getEnvOrDefault("NATS_SUBJECT_USER_EVENTS", "vihi.user.events.v1"),
@@ -131,6 +139,10 @@ func Load() (*Config, error) {
 		FCM: FCMConfig{
 			Credentials: getEnvOrDefault("FCM_CREDENTIALS", ""),
 			Enabled:     getEnvAsBoolOrDefault("FCM_ENABLED", false),
+		},
+		User: UserServiceConfig{
+			URL:     getEnvOrDefault("USER_SERVICE_URL", "http://vihi-user-service:8001"),
+			Timeout: getEnvAsDurationOrDefault("USER_SERVICE_TIMEOUT", 5*time.Second),
 		},
 	}
 
@@ -180,6 +192,15 @@ func (c *Config) Validate() error {
 	}
 	if c.Service.PushQueueSize < 1 || c.Service.PushQueueSize > 10000 {
 		return fmt.Errorf("PUSH_QUEUE_SIZE must be between 1 and 10000, got %d", c.Service.PushQueueSize)
+	}
+	if strings.TrimSpace(c.User.URL) == "" {
+		return fmt.Errorf("USER_SERVICE_URL is required")
+	}
+	if _, err := url.ParseRequestURI(c.User.URL); err != nil {
+		return fmt.Errorf("USER_SERVICE_URL must be a valid URL: %w", err)
+	}
+	if c.User.Timeout <= 0 {
+		return fmt.Errorf("USER_SERVICE_TIMEOUT must be positive")
 	}
 	return nil
 }

@@ -222,6 +222,10 @@ func (s *NotificationService) sendPushNotification(
 		log.Printf("[push] failed to get preferences user=%s: %v", userID, err)
 		return
 	}
+	if prefs.PauseAll {
+		log.Printf("[push] skipping: user %s paused all notifications", userID)
+		return
+	}
 	if inQuietHours(prefs) {
 		log.Printf("[push] skipping: user %s in quiet hours", userID)
 		return

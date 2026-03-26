@@ -694,15 +694,19 @@ func targetTypeToProto(targetType string) notificationv1.NotificationTargetType 
 
 func preferencesToProto(p *basemodels.NotificationPreferences) *notificationv1.NotificationPreferences {
 	prefs := &notificationv1.NotificationPreferences{
-		Likes:        p.Likes,
-		Comments:     p.Comments,
-		Follows:      p.Follows,
-		Mentions:     p.Mentions,
-		Replies:      p.Replies,
-		Messages:     p.Messages,
-		VideoUpdates: p.VideoUpdates,
-		Marketing:    p.Marketing,
-		Locale:       p.Locale,
+		Likes:            p.Likes,
+		Comments:         p.Comments,
+		Follows:          p.Follows,
+		Mentions:         p.Mentions,
+		Replies:          p.Replies,
+		Messages:         p.Messages,
+		VideoUpdates:     p.VideoUpdates,
+		Marketing:        p.Marketing,
+		Locale:           p.Locale,
+		PauseAll:         p.PauseAll,
+		NewJobPostings:   p.NewJobPostings,
+		BidStatusUpdates: p.BidStatusUpdates,
+		Newsletter:       p.Newsletter,
 	}
 	if p.QuietHoursStart.Valid {
 		prefs.QuietHoursStart = p.QuietHoursStart.String
@@ -715,15 +719,19 @@ func preferencesToProto(p *basemodels.NotificationPreferences) *notificationv1.N
 
 func preferencesFromProto(p *notificationv1.NotificationPreferences) *basemodels.NotificationPreferences {
 	prefs := &basemodels.NotificationPreferences{
-		Likes:        p.Likes,
-		Comments:     p.Comments,
-		Follows:      p.Follows,
-		Mentions:     p.Mentions,
-		Replies:      p.Replies,
-		Messages:     p.Messages,
-		VideoUpdates: p.VideoUpdates,
-		Marketing:    p.Marketing,
-		Locale:       p.Locale,
+		Likes:            p.Likes,
+		Comments:         p.Comments,
+		Follows:          p.Follows,
+		Mentions:         p.Mentions,
+		Replies:          p.Replies,
+		Messages:         p.Messages,
+		VideoUpdates:     p.VideoUpdates,
+		Marketing:        p.Marketing,
+		Locale:           p.Locale,
+		PauseAll:         p.PauseAll,
+		NewJobPostings:   p.NewJobPostings,
+		BidStatusUpdates: p.BidStatusUpdates,
+		Newsletter:       p.Newsletter,
 	}
 	if p.QuietHoursStart != "" {
 		prefs.QuietHoursStart = basemodels.NullString{NullString: sql.NullString{String: p.QuietHoursStart, Valid: true}}

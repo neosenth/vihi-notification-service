@@ -15,7 +15,7 @@ import (
 	notificationprojector "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/projector"
 	notificationsrepo "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/repository"
 	feedservice "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/service"
-	notifservice "git.xsenth.com/neosenth/vihi-notification-service/internal/service"
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/userclient"
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
 )
@@ -26,26 +26,62 @@ type subjectSubscription struct {
 	durable string
 }
 
+type notificationService interface {
+	CreateNotification(
+		ctx context.Context,
+		userID uuid.UUID,
+		notifType string,
+		title, body string,
+		data map[string]string,
+		actorID, targetID uuid.UUID,
+		targetType string,
+		priority string,
+	) error
+	PatchNotificationData(
+		ctx context.Context,
+		userID uuid.UUID,
+		notifType string,
+		actorID *uuid.UUID,
+		targetID *uuid.UUID,
+		patch map[string]string,
+	) error
+	BulkPatchNotificationData(
+		ctx context.Context,
+		userID uuid.UUID,
+		notifType string,
+		targetID uuid.UUID,
+		patch map[string]string,
+	) error
+}
+
+type userLookupClient interface {
+	GetFollowers(ctx context.Context, userID uuid.UUID, limit, offset int) ([]uuid.UUID, int64, error)
+	GetUserSummary(ctx context.Context, userID uuid.UUID) (*userclient.UserSummary, error)
+}
+
 // EventConsumer consumes events from JetStream and creates notifications
 type EventConsumer struct {
 	nc           *nats.Conn
 	js           nats.JetStreamContext
 	subs         []subjectSubscription
-	notifService *notifservice.NotificationService
+	notifService notificationService
 	feedService  *feedservice.FeedService
+	userClient   userLookupClient
 	cfg          *config.NATSConfig
 }
 
 // NewEventConsumer creates a new event consumer
 func NewEventConsumer(
 	cfg *config.NATSConfig,
-	notifService *notifservice.NotificationService,
+	notifService notificationService,
 	feedService *feedservice.FeedService,
+	userClient userLookupClient,
 ) *EventConsumer {
 	return &EventConsumer{
 		cfg:          cfg,
 		notifService: notifService,
 		feedService:  feedService,
+		userClient:   userClient,
 	}
 }
 
@@ -343,6 +379,14 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func cloneStringMap(source map[string]string) map[string]string {
+	cloned := make(map[string]string, len(source))
+	for key, value := range source {
+		cloned[key] = value
+	}
+	return cloned
 }
 
 func sanitizeNotificationState(raw string) string {
@@ -1330,6 +1374,7 @@ func setInteractionMetadata(data map[string]string, state string, actions ...map
 
 // Job event types (published by job-service to vihi.job.events.v1)
 const (
+	jobEventCreated       = "job.created"
 	jobEventBidPlaced     = "job.bid.placed"
 	jobEventBidAccepted   = "job.bid.accepted"
 	jobEventBidRejected   = "job.bid.rejected"
@@ -1395,6 +1440,15 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 	chatDeepLink := notificationprojector.CanonicalChatDeepLink(payload.ConversationID)
 
 	switch payload.Event {
+	case jobEventCreated:
+		posterID, err := uuid.Parse(payload.PosterID)
+		if err != nil {
+			return nil
+		}
+		data["action_id"] = "OPEN_JOB"
+		data["action_deep_link"] = "vihi://job/" + payload.JobID
+		return c.fanOutNewJobPostingPush(ctx, posterID, jobUUID, payload, data)
+
 	case jobEventBidPlaced:
 		posterID, err := uuid.Parse(payload.PosterID)
 		if err != nil || payload.BidderID == "" {
@@ -2005,6 +2059,85 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 	default:
 		log.Printf("[job] unknown job event type: %s", payload.Event)
 		return nil
+	}
+}
+
+func (c *EventConsumer) fanOutNewJobPostingPush(
+	ctx context.Context,
+	posterID uuid.UUID,
+	jobID uuid.UUID,
+	payload jobEventPayload,
+	data map[string]string,
+) error {
+	if c.userClient == nil {
+		log.Printf("[job] skipping follower fan-out for job.created job=%s: user client not configured", payload.JobID)
+		return nil
+	}
+
+	actorName := actorNameFromFields(payload.ActorUsername, payload.ActorUsername)
+	if summary, err := c.userClient.GetUserSummary(ctx, posterID); err == nil && summary != nil {
+		if actorName == "" {
+			actorName = strings.TrimSpace(summary.DisplayName)
+		}
+		if strings.TrimSpace(summary.Username) != "" {
+			data["actor_username"] = summary.Username
+		}
+		if strings.TrimSpace(summary.AvatarURL) != "" {
+			data["actor_avatar_url"] = summary.AvatarURL
+		}
+	} else if err != nil {
+		log.Printf("[job] failed to resolve poster summary poster=%s job=%s: %v", posterID, payload.JobID, err)
+	}
+	if actorName != "" {
+		data["actor_display_name"] = actorName
+	}
+
+	title := "New job posting"
+	body := "Someone you follow posted a new job"
+	if actorName != "" && strings.TrimSpace(payload.JobTitle) != "" {
+		body = fmt.Sprintf("%s posted a new job: %s", actorName, payload.JobTitle)
+	} else if actorName != "" {
+		body = fmt.Sprintf("%s posted a new job", actorName)
+	} else if strings.TrimSpace(payload.JobTitle) != "" {
+		body = fmt.Sprintf("Someone you follow posted a new job: %s", payload.JobTitle)
+	}
+
+	const pageSize = 500
+	for offset := 0; ; offset += pageSize {
+		followerIDs, total, err := c.userClient.GetFollowers(ctx, posterID, pageSize, offset)
+		if err != nil {
+			return err
+		}
+		if len(followerIDs) == 0 {
+			return nil
+		}
+
+		for _, followerID := range followerIDs {
+			if followerID == uuid.Nil || followerID == posterID {
+				continue
+			}
+			if err := c.notifService.CreateNotification(
+				ctx,
+				followerID,
+				models.NotificationTypeNewJobPosting,
+				title,
+				body,
+				cloneStringMap(data),
+				posterID,
+				jobID,
+				"job",
+				models.PriorityNormal,
+			); err != nil {
+				return err
+			}
+		}
+
+		if total > 0 && int64(offset+len(followerIDs)) >= total {
+			return nil
+		}
+		if len(followerIDs) < pageSize {
+			return nil
+		}
 	}
 }
 
