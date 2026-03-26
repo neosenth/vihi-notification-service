@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	jobv1 "git.xsenth.com/neosenth/vihi-gen-go/job/v1"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
 	notificationprojector "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/projector"
@@ -18,6 +19,7 @@ import (
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/userclient"
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 type subjectSubscription struct {
@@ -1169,8 +1171,7 @@ type chatMessageEventData struct {
 	MessagePreview       string `json:"message_preview"`
 	ThumbnailURL         string `json:"thumbnail_url"`
 	MessageType          string `json:"message_type"`
-	SmartType            string `json:"smart_message_type"`
-	SmartPayload         string `json:"smart_message_payload"`
+	SmartCard            string `json:"smart_card"`
 	NotificationEligible bool   `json:"notification_eligible,omitempty"`
 	NotificationKind     string `json:"notification_kind,omitempty"`
 	JobID                string `json:"job_id"`
@@ -1240,50 +1241,7 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 		if event.JobID != "" {
 			data["job_id"] = event.JobID
 		}
-		if event.SmartType != "" {
-			data["smart_message_type"] = event.SmartType
-		}
-		if event.SmartPayload != "" {
-			data["smart_message_payload"] = event.SmartPayload
-			var payloadData map[string]interface{}
-			if err := json.Unmarshal([]byte(event.SmartPayload), &payloadData); err == nil {
-				if workflowID, ok := payloadData["workflowInstanceId"].(string); ok && strings.TrimSpace(workflowID) != "" {
-					data["workflow_instance_id"] = strings.TrimSpace(workflowID)
-				}
-				if projectionKey, ok := payloadData["projectionKey"].(string); ok && strings.TrimSpace(projectionKey) != "" {
-					data["smart_projection_key"] = strings.TrimSpace(projectionKey)
-				}
-				if workflowState, ok := payloadData["workflowState"].(string); ok && strings.TrimSpace(workflowState) != "" {
-					data["workflow_state"] = strings.TrimSpace(workflowState)
-					if mapped := workflowNotificationState(workflowState); mapped != "" {
-						data["interaction_state"] = mapped
-					}
-				}
-				if rawVersion, ok := payloadData["version"]; ok {
-					versionText := strings.TrimSpace(fmt.Sprint(rawVersion))
-					if versionText != "" {
-						data["smart_version"] = versionText
-					}
-				}
-				if rawState, ok := payloadData["interaction_state"]; ok {
-					if stateValue, ok := rawState.(string); ok {
-						data["interaction_state"] = stateValue
-					}
-				}
-				if rawActions, ok := payloadData["client_actions"]; ok {
-					if encodedActions := encodeClientActions(rawActions); encodedActions != "" {
-						data["client_actions"] = encodedActions
-					}
-				}
-				if rawHooks, ok := payloadData["data_hooks"]; ok {
-					for key, value := range flattenStringMap(rawHooks) {
-						if strings.TrimSpace(data[key]) == "" {
-							data[key] = value
-						}
-					}
-				}
-			}
-		}
+		applyWorkflowCardNotificationData(data, event.SmartCard)
 	}
 	body := strings.TrimSpace(event.MessagePreview)
 	if body == "" {
@@ -1398,6 +1356,67 @@ func workflowNotificationState(raw string) string {
 	default:
 		return ""
 	}
+}
+
+func applyWorkflowCardNotificationData(data map[string]string, raw string) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return
+	}
+	card := &jobv1.WorkflowCard{}
+	if err := protojson.Unmarshal([]byte(raw), card); err != nil {
+		return
+	}
+	if workflowID := strings.TrimSpace(card.GetWorkflowInstanceId()); workflowID != "" {
+		data["workflow_instance_id"] = workflowID
+	}
+	if projectionKey := strings.TrimSpace(card.GetProjectionKey()); projectionKey != "" {
+		data["smart_projection_key"] = projectionKey
+	}
+	if version := card.GetVersion(); version > 0 {
+		data["smart_version"] = strconv.FormatInt(version, 10)
+	}
+	if workflowState := strings.TrimSpace(card.GetWorkflowState().String()); workflowState != "" {
+		data["workflow_state"] = workflowState
+		if mapped := workflowNotificationState(workflowState); mapped != "" {
+			data["interaction_state"] = mapped
+		}
+	}
+	if encoded := encodeClientActions(workflowCardClientActions(card)); encoded != "" {
+		data["client_actions"] = encoded
+	}
+}
+
+func workflowCardClientActions(card *jobv1.WorkflowCard) []map[string]string {
+	if card == nil || len(card.GetActions()) == 0 {
+		return nil
+	}
+	out := make([]map[string]string, 0, len(card.GetActions()))
+	for _, action := range card.GetActions() {
+		if action == nil {
+			continue
+		}
+		item := map[string]string{
+			"label": strings.TrimSpace(action.GetLabel()),
+		}
+		if value := strings.ToLower(strings.TrimPrefix(action.GetActionType().String(), "JOB_WORKFLOW_ACTION_TYPE_")); value != "" && value != "unspecified" {
+			item["action_type"] = value
+		}
+		if value := strings.ToLower(strings.TrimPrefix(action.GetStyle().String(), "WORKFLOW_ACTION_STYLE_")); value != "" && value != "unspecified" {
+			item["style"] = value
+		}
+		if action.GetRequiresConfirmation() {
+			item["requires_confirmation"] = "true"
+		}
+		if value := strings.TrimSpace(action.GetConfirmationTitle()); value != "" {
+			item["confirmation_title"] = value
+		}
+		if value := strings.TrimSpace(action.GetConfirmationBody()); value != "" {
+			item["confirmation_body"] = value
+		}
+		out = append(out, item)
+	}
+	return out
 }
 
 func encodeClientActions(raw interface{}) string {
