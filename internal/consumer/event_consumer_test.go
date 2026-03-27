@@ -98,8 +98,10 @@ func TestFanOutNewJobPostingPushHonorsEligibleFollowers(t *testing.T) {
 }
 
 type fakeNotificationService struct {
-	allowed map[uuid.UUID]bool
-	calls   []notificationCall
+	allowed        map[uuid.UUID]bool
+	calls          []notificationCall
+	patchCalls     int
+	bulkPatchCalls int
 }
 
 type notificationCall struct {
@@ -141,6 +143,7 @@ func (f *fakeNotificationService) PatchNotificationData(
 	*uuid.UUID,
 	map[string]string,
 ) error {
+	f.patchCalls++
 	return nil
 }
 
@@ -151,6 +154,7 @@ func (f *fakeNotificationService) BulkPatchNotificationData(
 	uuid.UUID,
 	map[string]string,
 ) error {
+	f.bulkPatchCalls++
 	return nil
 }
 
@@ -182,4 +186,90 @@ func (f *fakeUserLookupClient) GetUserSummary(
 	_ uuid.UUID,
 ) (*userclient.UserSummary, error) {
 	return f.summary, nil
+}
+
+func TestHandleJobEvent_SuppressesConversationBackedBidAcceptedNotification(t *testing.T) {
+	posterID := uuid.New()
+	bidderID := uuid.New()
+	jobID := uuid.New()
+	consumer := &EventConsumer{notifService: &fakeNotificationService{}}
+	payload, err := json.Marshal(jobEventPayload{
+		Event:          jobEventBidAccepted,
+		EventID:        "job-accepted-1",
+		JobID:          jobID.String(),
+		BidID:          uuid.NewString(),
+		PosterID:       posterID.String(),
+		BidderID:       bidderID.String(),
+		ConversationID: uuid.NewString(),
+	})
+	if err != nil {
+		t.Fatalf("marshal payload: %v", err)
+	}
+
+	notifier := consumer.notifService.(*fakeNotificationService)
+	if err := consumer.handleJobEvent(context.Background(), payload); err != nil {
+		t.Fatalf("handleJobEvent returned error: %v", err)
+	}
+	if len(notifier.calls) != 0 {
+		t.Fatalf("expected no user-facing notifications for conversation-backed bid accepted, got %d", len(notifier.calls))
+	}
+	if notifier.patchCalls != 1 {
+		t.Fatalf("expected accepted event to patch existing bid state once, got %d", notifier.patchCalls)
+	}
+}
+
+func TestHandleJobEvent_SuppressesConversationBackedCancellationNotification(t *testing.T) {
+	posterID := uuid.New()
+	workerID := uuid.New()
+	jobID := uuid.New()
+	consumer := &EventConsumer{notifService: &fakeNotificationService{}}
+	payload, err := json.Marshal(jobEventPayload{
+		Event:          jobEventCancelled,
+		EventID:        "job-cancelled-1",
+		JobID:          jobID.String(),
+		PosterID:       posterID.String(),
+		WorkerID:       workerID.String(),
+		CancelledBy:    "poster",
+		ConversationID: uuid.NewString(),
+	})
+	if err != nil {
+		t.Fatalf("marshal payload: %v", err)
+	}
+
+	notifier := consumer.notifService.(*fakeNotificationService)
+	if err := consumer.handleJobEvent(context.Background(), payload); err != nil {
+		t.Fatalf("handleJobEvent returned error: %v", err)
+	}
+	if len(notifier.calls) != 0 {
+		t.Fatalf("expected no user-facing notifications for conversation-backed cancellation, got %d", len(notifier.calls))
+	}
+	if notifier.bulkPatchCalls != 1 {
+		t.Fatalf("expected cancellation to bulk patch existing bid state once, got %d", notifier.bulkPatchCalls)
+	}
+}
+
+func TestHandleInteractionLike_UsesContentIdentity(t *testing.T) {
+	ownerID := uuid.New()
+	actorID := uuid.New()
+	contentID := uuid.New()
+	notifier := &fakeNotificationService{}
+	consumer := &EventConsumer{notifService: notifier}
+
+	err := consumer.handleInteractionLike(context.Background(), interactionLikeData{
+		EventID:   "like-1",
+		EventType: interactionEventTypeLikeCreated,
+		UserID:    actorID.String(),
+		ContentID: contentID.String(),
+		OwnerID:   ownerID.String(),
+		IsLiked:   true,
+	})
+	if err != nil {
+		t.Fatalf("handleInteractionLike returned error: %v", err)
+	}
+	if len(notifier.calls) != 1 {
+		t.Fatalf("expected one notification, got %d", len(notifier.calls))
+	}
+	if notifier.calls[0].data["content_id"] != contentID.String() {
+		t.Fatalf("expected content_id metadata, got %+v", notifier.calls[0].data)
+	}
 }

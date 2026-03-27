@@ -432,7 +432,7 @@ type interactionLikeData struct {
 	EventID      string `json:"event_id"`
 	EventType    string `json:"event_type"`
 	UserID       string `json:"user_id"`
-	VideoID      string `json:"video_id"`
+	ContentID    string `json:"content_id"`
 	IsLiked      bool   `json:"is_liked"`
 	LikeCount    int64  `json:"like_count"`
 	OwnerID      string `json:"owner_id,omitempty"` // optional; when set, notify this user
@@ -445,7 +445,7 @@ type interactionCommentData struct {
 	EventID          string   `json:"event_id"`
 	EventType        string   `json:"event_type"`
 	UserID           string   `json:"user_id"`
-	VideoID          string   `json:"video_id"`
+	ContentID        string   `json:"content_id"`
 	CommentID        string   `json:"comment_id"`
 	ParentID         string   `json:"parent_id,omitempty"`
 	ParentUserID     string   `json:"parent_user_id,omitempty"`
@@ -462,7 +462,7 @@ type interactionShareData struct {
 	EventID      string `json:"event_id"`
 	EventType    string `json:"event_type"`
 	UserID       string `json:"user_id"`
-	VideoID      string `json:"video_id"`
+	ContentID    string `json:"content_id"`
 	Platform     string `json:"platform"`
 	ShareCount   int64  `json:"share_count"`
 	OwnerID      string `json:"owner_id,omitempty"`
@@ -530,7 +530,7 @@ func (c *EventConsumer) handleInteractionLike(ctx context.Context, data interact
 	if err != nil {
 		return err
 	}
-	videoUUID, err := uuid.Parse(data.VideoID)
+	contentUUID, err := uuid.Parse(data.ContentID)
 	if err != nil {
 		return err
 	}
@@ -539,7 +539,7 @@ func (c *EventConsumer) handleInteractionLike(ctx context.Context, data interact
 	}
 	actorDisplayName := actorNameFromFields(data.DisplayName, data.Username)
 	dataMap := map[string]string{
-		"video_id":           data.VideoID,
+		"content_id":         data.ContentID,
 		"type":               "like",
 		"event_id":           data.EventID,
 		"actor_display_name": actorDisplayName,
@@ -554,12 +554,12 @@ func (c *EventConsumer) handleInteractionLike(ctx context.Context, data interact
 		dataMap["thumbnail_url"] = data.ThumbnailURL
 	}
 	dataMap["action_id"] = "OPEN_VIDEO"
-	dataMap["action_deep_link"] = "vihi://video/" + data.VideoID
+	dataMap["action_deep_link"] = "vihi://video/" + data.ContentID
 	body := withActorOrFallback(actorDisplayName, "%s liked your video", "Your video was liked")
 	if err := c.notifService.CreateNotification(
 		ctx, ownerUUID, models.NotificationTypeLike,
 		"New like", body,
-		dataMap, userUUID, videoUUID, "video", models.PriorityNormal,
+		dataMap, userUUID, contentUUID, "video", models.PriorityNormal,
 	); err != nil {
 		return err
 	}
@@ -576,22 +576,22 @@ func (c *EventConsumer) handleInteractionLike(ctx context.Context, data interact
 			dataMap,
 			userUUID,
 			actorDisplayName,
-			data.Username,
-			data.AvatarURL,
-			notificationprojector.TargetVideo,
-			data.VideoID,
-			"",
-			notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
-			notificationsrepo.NotificationActionRecord{},
-			"",
-			"",
-			"",
-			data.VideoID,
-			false,
-		),
-		dataMap,
-		time.Now().UTC(),
-	)
+				data.Username,
+				data.AvatarURL,
+				notificationprojector.TargetVideo,
+				data.ContentID,
+				"",
+				notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.ContentID, true),
+				notificationsrepo.NotificationActionRecord{},
+				"",
+				"",
+				"",
+				data.ContentID,
+				false,
+			),
+			dataMap,
+			time.Now().UTC(),
+		)
 }
 
 func (c *EventConsumer) handleInteractionComment(ctx context.Context, data interactionCommentData) error {
@@ -607,7 +607,7 @@ func (c *EventConsumer) handleInteractionComment(ctx context.Context, data inter
 	if err != nil {
 		return err
 	}
-	videoUUID, err := uuid.Parse(data.VideoID)
+	contentUUID, err := uuid.Parse(data.ContentID)
 	if err != nil {
 		return err
 	}
@@ -620,7 +620,7 @@ func (c *EventConsumer) handleInteractionComment(ctx context.Context, data inter
 	}
 	actorName := actorNameFromFields(data.DisplayName, data.Username)
 	dataMap := map[string]string{
-		"video_id":           data.VideoID,
+		"content_id":         data.ContentID,
 		"comment_id":         data.CommentID,
 		"type":               "comment",
 		"event_id":           data.EventID,
@@ -636,11 +636,11 @@ func (c *EventConsumer) handleInteractionComment(ctx context.Context, data inter
 		dataMap["thumbnail_url"] = data.ThumbnailURL
 	}
 	dataMap["action_id"] = "OPEN_VIDEO"
-	dataMap["action_deep_link"] = "vihi://video/" + data.VideoID
+	dataMap["action_deep_link"] = "vihi://video/" + data.ContentID
 	if err := c.notifService.CreateNotification(
 		ctx, ownerUUID, models.NotificationTypeComment,
 		withActorOrFallback(actorName, "New comment from %s", "New comment"), body,
-		dataMap, userUUID, videoUUID, "video", models.PriorityNormal,
+		dataMap, userUUID, contentUUID, "video", models.PriorityNormal,
 	); err != nil {
 		return err
 	}
@@ -658,21 +658,21 @@ func (c *EventConsumer) handleInteractionComment(ctx context.Context, data inter
 			userUUID,
 			actorName,
 			data.Username,
-			data.AvatarURL,
-			notificationprojector.TargetComment,
-			data.CommentID,
-			"",
-			notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
-			notificationsrepo.NotificationActionRecord{},
-			"",
-			"",
-			"",
-			data.VideoID,
-			false,
-		),
-		dataMap,
-		time.Now().UTC(),
-	)
+				data.AvatarURL,
+				notificationprojector.TargetComment,
+				data.CommentID,
+				"",
+				notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.ContentID, true),
+				notificationsrepo.NotificationActionRecord{},
+				"",
+				"",
+				"",
+				data.ContentID,
+				false,
+			),
+			dataMap,
+			time.Now().UTC(),
+		)
 }
 
 func (c *EventConsumer) handleInteractionMention(ctx context.Context, data interactionCommentData) error {
@@ -683,7 +683,7 @@ func (c *EventConsumer) handleInteractionMention(ctx context.Context, data inter
 	if err != nil {
 		return err
 	}
-	videoUUID, err := uuid.Parse(data.VideoID)
+	contentUUID, err := uuid.Parse(data.ContentID)
 	if err != nil {
 		return err
 	}
@@ -691,20 +691,20 @@ func (c *EventConsumer) handleInteractionMention(ctx context.Context, data inter
 	if len(body) > 100 {
 		body = body[:100] + "..."
 	}
-	for _, mentionedUserID := range data.MentionedUserIDs {
+		for _, mentionedUserID := range data.MentionedUserIDs {
 		mentionedUUID, parseErr := uuid.Parse(mentionedUserID)
 		if parseErr != nil || mentionedUUID == actorID {
 			continue
 		}
-		payload := map[string]string{
-			"video_id":           data.VideoID,
-			"comment_id":         data.CommentID,
-			"type":               "mention",
-			"event_id":           data.EventID,
-			"actor_display_name": actorNameFromFields(data.DisplayName, data.Username),
-			"action_id":          "OPEN_VIDEO",
-			"action_deep_link":   "vihi://video/" + data.VideoID,
-		}
+			payload := map[string]string{
+				"content_id":         data.ContentID,
+				"comment_id":         data.CommentID,
+				"type":               "mention",
+				"event_id":           data.EventID,
+				"actor_display_name": actorNameFromFields(data.DisplayName, data.Username),
+				"action_id":          "OPEN_VIDEO",
+				"action_deep_link":   "vihi://video/" + data.ContentID,
+			}
 		if data.Username != "" {
 			payload["actor_username"] = data.Username
 		}
@@ -714,13 +714,13 @@ func (c *EventConsumer) handleInteractionMention(ctx context.Context, data inter
 		if data.ThumbnailURL != "" {
 			payload["thumbnail_url"] = data.ThumbnailURL
 		}
-		if err := c.notifService.CreateNotification(
-			ctx, mentionedUUID, models.NotificationTypeMention,
-			"Mentioned in comment", body,
-			payload, actorID, videoUUID, "video", models.PriorityNormal,
-		); err != nil {
-			log.Printf("[mention] failed creating mention notification target=%s: %v", mentionedUserID, err)
-		}
+			if err := c.notifService.CreateNotification(
+				ctx, mentionedUUID, models.NotificationTypeMention,
+				"Mentioned in comment", body,
+				payload, actorID, contentUUID, "video", models.PriorityNormal,
+			); err != nil {
+				log.Printf("[mention] failed creating mention notification target=%s: %v", mentionedUserID, err)
+			}
 		_ = c.applyNotificationThread(
 			ctx,
 			data.EventID+":"+mentionedUserID,
@@ -735,18 +735,18 @@ func (c *EventConsumer) handleInteractionMention(ctx context.Context, data inter
 				actorID,
 				actorNameFromFields(data.DisplayName, data.Username),
 				data.Username,
-				data.AvatarURL,
-				notificationprojector.TargetComment,
-				data.CommentID,
-				"",
-				notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
-				notificationsrepo.NotificationActionRecord{},
-				"",
-				"",
-				"",
-				data.VideoID,
-				false,
-			),
+					data.AvatarURL,
+					notificationprojector.TargetComment,
+					data.CommentID,
+					"",
+					notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.ContentID, true),
+					notificationsrepo.NotificationActionRecord{},
+					"",
+					"",
+					"",
+					data.ContentID,
+					false,
+				),
 			payload,
 			time.Now().UTC(),
 		)
@@ -769,7 +769,7 @@ func (c *EventConsumer) handleInteractionReply(ctx context.Context, data interac
 	if parentUUID == actorID {
 		return nil
 	}
-	videoUUID, err := uuid.Parse(data.VideoID)
+	contentUUID, err := uuid.Parse(data.ContentID)
 	if err != nil {
 		return err
 	}
@@ -778,14 +778,14 @@ func (c *EventConsumer) handleInteractionReply(ctx context.Context, data interac
 		body = body[:100] + "..."
 	}
 	payload := map[string]string{
-		"video_id":           data.VideoID,
+		"content_id":         data.ContentID,
 		"comment_id":         data.CommentID,
 		"parent_comment_id":  data.ParentID,
 		"type":               "reply",
 		"event_id":           data.EventID,
 		"actor_display_name": actorNameFromFields(data.DisplayName, data.Username),
 		"action_id":          "OPEN_VIDEO",
-		"action_deep_link":   "vihi://video/" + data.VideoID,
+		"action_deep_link":   "vihi://video/" + data.ContentID,
 	}
 	if data.Username != "" {
 		payload["actor_username"] = data.Username
@@ -801,7 +801,7 @@ func (c *EventConsumer) handleInteractionReply(ctx context.Context, data interac
 		ctx, parentUUID, models.NotificationTypeReply,
 		withActorOrFallback(actorName, "New reply from %s", "New reply"),
 		body,
-		payload, actorID, videoUUID, "video", models.PriorityNormal,
+		payload, actorID, contentUUID, "video", models.PriorityNormal,
 	); err != nil {
 		return err
 	}
@@ -821,16 +821,16 @@ func (c *EventConsumer) handleInteractionReply(ctx context.Context, data interac
 			data.Username,
 			data.AvatarURL,
 			notificationprojector.TargetComment,
-			data.CommentID,
-			data.ParentID,
-			notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
-			notificationsrepo.NotificationActionRecord{},
-			"",
-			"",
-			"",
-			data.VideoID,
-			false,
-		),
+				data.CommentID,
+				data.ParentID,
+				notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.ContentID, true),
+				notificationsrepo.NotificationActionRecord{},
+				"",
+				"",
+				"",
+				data.ContentID,
+				false,
+			),
 		payload,
 		time.Now().UTC(),
 	)
@@ -849,7 +849,7 @@ func (c *EventConsumer) handleInteractionShare(ctx context.Context, data interac
 	if err != nil {
 		return err
 	}
-	videoUUID, err := uuid.Parse(data.VideoID)
+	contentUUID, err := uuid.Parse(data.ContentID)
 	if err != nil {
 		return err
 	}
@@ -858,7 +858,7 @@ func (c *EventConsumer) handleInteractionShare(ctx context.Context, data interac
 	}
 	actorName := actorNameFromFields(data.DisplayName, data.Username)
 	dataMap := map[string]string{
-		"video_id":           data.VideoID,
+		"content_id":         data.ContentID,
 		"platform":           data.Platform,
 		"type":               "share",
 		"event_id":           data.EventID,
@@ -876,7 +876,7 @@ func (c *EventConsumer) handleInteractionShare(ctx context.Context, data interac
 	if err := c.notifService.CreateNotification(
 		ctx, ownerUUID, models.NotificationTypeTrending,
 		"Video shared", withActorOrFallback(actorName, "%s shared your video", "Your video was shared"),
-		dataMap, userUUID, videoUUID, "video", models.PriorityNormal,
+		dataMap, userUUID, contentUUID, "video", models.PriorityNormal,
 	); err != nil {
 		return err
 	}
@@ -894,18 +894,18 @@ func (c *EventConsumer) handleInteractionShare(ctx context.Context, data interac
 			userUUID,
 			actorName,
 			data.Username,
-			data.AvatarURL,
-			notificationprojector.TargetVideo,
-			data.VideoID,
-			"",
-			notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
-			notificationsrepo.NotificationActionRecord{},
-			"",
-			"",
-			"",
-			data.VideoID,
-			false,
-		),
+				data.AvatarURL,
+				notificationprojector.TargetVideo,
+				data.ContentID,
+				"",
+				notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.ContentID, true),
+				notificationsrepo.NotificationActionRecord{},
+				"",
+				"",
+				"",
+				data.ContentID,
+				false,
+			),
 		dataMap,
 		time.Now().UTC(),
 	)
@@ -1458,6 +1458,18 @@ const (
 	jobEventBidWithdrawn  = "job.bid.withdrawn"
 )
 
+func suppressJobConversationNotification(payload jobEventPayload) bool {
+	if strings.TrimSpace(payload.ConversationID) == "" {
+		return false
+	}
+	switch payload.Event {
+	case jobEventBidAccepted, jobEventHired, jobEventCompleted, jobEventCancelled:
+		return true
+	default:
+		return false
+	}
+}
+
 // jobEventPayload is the JSON payload for job events (job-service producer)
 type jobEventPayload struct {
 	Event             string   `json:"event"`
@@ -1578,10 +1590,10 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			time.Now().UTC(),
 		)
 
-	case jobEventBidAccepted:
-		bidderID, err := uuid.Parse(payload.BidderID)
-		if err != nil || payload.PosterID == "" {
-			return nil
+		case jobEventBidAccepted:
+			bidderID, err := uuid.Parse(payload.BidderID)
+			if err != nil || payload.PosterID == "" {
+				return nil
 		}
 		posterID, _ := uuid.Parse(payload.PosterID)
 		setInteractionMetadata(
@@ -1591,15 +1603,18 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 		)
 
 		// Update the poster's original NEW_BID notification to reflect the accepted state
-		_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, &bidderID, &jobUUID, map[string]string{
-			"interaction_state": "accepted",
-			"client_actions": encodeClientActions([]map[string]string{
-				{"key": "OPEN_CHAT", "label": "Chat", "style": "primary"},
-			}),
-		})
+			_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, &bidderID, &jobUUID, map[string]string{
+				"interaction_state": "accepted",
+				"client_actions": encodeClientActions([]map[string]string{
+					{"key": "OPEN_CHAT", "label": "Chat", "style": "primary"},
+				}),
+			})
+			if suppressJobConversationNotification(payload) {
+				return nil
+			}
 
-		if payload.ConversationID != "" {
-			data["conversation_id"] = payload.ConversationID
+			if payload.ConversationID != "" {
+				data["conversation_id"] = payload.ConversationID
 			data["action_id"] = "OPEN_CHAT"
 			data["action_deep_link"] = chatDeepLink
 		} else {
@@ -1801,9 +1816,9 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			time.Now().UTC(),
 		)
 
-	case jobEventHired:
-		hiredID, err := uuid.Parse(payload.HiredUserID)
-		if err != nil {
+		case jobEventHired:
+			hiredID, err := uuid.Parse(payload.HiredUserID)
+			if err != nil {
 			return nil
 		}
 		posterID, _ := uuid.Parse(payload.PosterID)
@@ -1814,14 +1829,17 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 		}
 
 		// Update the poster's original NEW_BID notification for the hired person
-		_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, &hiredID, &jobUUID, map[string]string{
-			"interaction_state": "completed",
-			"client_actions": encodeClientActions([]map[string]string{
-				{"key": "OPEN_CHAT", "label": "Chat", "style": "primary"},
-			}),
-		})
-		_ = c.applyNotificationThread(
-			ctx,
+			_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, &hiredID, &jobUUID, map[string]string{
+				"interaction_state": "completed",
+				"client_actions": encodeClientActions([]map[string]string{
+					{"key": "OPEN_CHAT", "label": "Chat", "style": "primary"},
+				}),
+			})
+			if suppressJobConversationNotification(payload) {
+				return nil
+			}
+			_ = c.applyNotificationThread(
+				ctx,
 			eventID,
 			buildNotificationThread(
 				posterID,
@@ -1925,14 +1943,17 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 		}
 		return nil
 
-	case jobEventCompleted:
-		posterID, err := uuid.Parse(payload.PosterID)
-		if err != nil {
-			return nil
-		}
-		workerID, _ := uuid.Parse(payload.WorkerID)
-		if err := c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeJobCompleted,
-			"Job completed", "The job has been marked complete",
+		case jobEventCompleted:
+			posterID, err := uuid.Parse(payload.PosterID)
+			if err != nil {
+				return nil
+			}
+			workerID, _ := uuid.Parse(payload.WorkerID)
+			if suppressJobConversationNotification(payload) {
+				return nil
+			}
+			if err := c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeJobCompleted,
+				"Job completed", "The job has been marked complete",
 			data, workerID, jobUUID, "job", models.PriorityNormal); err != nil {
 			return err
 		}
@@ -2003,19 +2024,22 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 		}
 		return nil
 
-	case jobEventCancelled:
-		posterID, _ := uuid.Parse(payload.PosterID)
-		workerID, _ := uuid.Parse(payload.WorkerID)
-		title, body := "Job cancelled", "The job was cancelled."
+		case jobEventCancelled:
+			posterID, _ := uuid.Parse(payload.PosterID)
+			workerID, _ := uuid.Parse(payload.WorkerID)
+			title, body := "Job cancelled", "The job was cancelled."
 
-		if posterID != uuid.Nil {
-			_ = c.notifService.BulkPatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, jobUUID, map[string]string{
-				"interaction_state": "cancelled",
-				"client_actions":    "",
-			})
-		}
+			if posterID != uuid.Nil {
+				_ = c.notifService.BulkPatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, jobUUID, map[string]string{
+					"interaction_state": "cancelled",
+					"client_actions":    "",
+				})
+			}
+			if suppressJobConversationNotification(payload) {
+				return nil
+			}
 
-		if payload.CancelledBy == "poster" && payload.WorkerID != "" {
+			if payload.CancelledBy == "poster" && payload.WorkerID != "" {
 			_ = c.notifService.CreateNotification(ctx, workerID, models.NotificationTypeJobCancelled, title, body, data, posterID, jobUUID, "job", models.PriorityNormal)
 			_ = c.applyNotificationThread(
 				ctx,
