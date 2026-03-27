@@ -462,7 +462,7 @@ func threadToProto(thread notificationsrepo.NotificationThread) *notificationv1.
 	}
 	if thread.VideoID.Valid {
 		value := thread.VideoID.UUID.String()
-		out.VideoId = &value
+		out.ContentId = &value
 	}
 	return out
 }

@@ -4,14 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"log"
-	"strings"
 	"time"
 
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
-	"github.com/lib/pq"
 )
 
 // PreferencesRepository handles notification preferences
@@ -37,17 +34,6 @@ func (r *PreferencesRepository) GetPreferences(ctx context.Context, userID uuid.
 	err := r.db.GetContext(ctx, &prefs, query, userID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return r.defaultPreferences(userID), nil
-		}
-		// If notification_preferences table does not exist (migration not fully applied), return defaults so FCM still works
-		var pqErr *pq.Error
-		if errors.As(err, &pqErr) && pqErr.Code == "42P01" {
-			log.Printf("[prefs] notification_preferences table missing (42P01), using defaults for user=%s", userID)
-			return r.defaultPreferences(userID), nil
-		}
-		// Fallback: wrapped or driver error message (e.g. "relation \"notification_preferences\" does not exist")
-		if strings.Contains(err.Error(), "42P01") || strings.Contains(err.Error(), "does not exist") {
-			log.Printf("[prefs] notification_preferences table missing (error contains does not exist), using defaults for user=%s", userID)
 			return r.defaultPreferences(userID), nil
 		}
 		return nil, err
