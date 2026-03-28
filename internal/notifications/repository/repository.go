@@ -62,7 +62,7 @@ type NotificationThread struct {
 	SecondaryActionEnabled  bool                  `db:"secondary_action_enabled"`
 	ConversationID          basemodels.NullUUID   `db:"conversation_id"`
 	GigID                   basemodels.NullUUID   `db:"gig_id"`
-	QuoteID                   basemodels.NullUUID   `db:"quote_id"`
+	QuoteID                 basemodels.NullUUID   `db:"quote_id"`
 	VideoID                 basemodels.NullUUID   `db:"video_id"`
 	IsRead                  bool                  `db:"is_read"`
 	ThreadVersion           int64                 `db:"thread_version"`
@@ -85,6 +85,10 @@ type threadExecutor interface {
 	GetContext(ctx context.Context, dest any, query string, args ...any) error
 	SelectContext(ctx context.Context, dest any, query string, args ...any) error
 	sqlx.ExtContext
+}
+
+type namedThreadExecutor interface {
+	GetContext(ctx context.Context, dest any, query string, args ...any) error
 }
 
 func NewThreadRepository(db *sqlx.DB) *ThreadRepository {
@@ -210,7 +214,7 @@ func (r *ThreadRepository) upsertThread(
 			updated_at = NOW()
 		RETURNING ` + notificationThreadColumns
 
-	rows, err := sqlx.NamedQueryContext(ctx, exec, query, map[string]any{
+	return queryNamedThread(ctx, exec, query, map[string]any{
 		"id":                         thread.ID,
 		"user_id":                    thread.UserID,
 		"aggregate_key":              thread.AggregateKey,
@@ -238,22 +242,10 @@ func (r *ThreadRepository) upsertThread(
 		"secondary_action_enabled":   thread.SecondaryActionEnabled,
 		"conversation_id":            nullableUUIDValue(thread.ConversationID),
 		"gig_id":                     nullableUUIDValue(thread.GigID),
-		"quote_id":                     nullableUUIDValue(thread.QuoteID),
+		"quote_id":                   nullableUUIDValue(thread.QuoteID),
 		"video_id":                   nullableUUIDValue(thread.VideoID),
 		"is_read":                    thread.IsRead,
 	})
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	if rows.Next() {
-		var out NotificationThread
-		if err := rows.StructScan(&out); err != nil {
-			return nil, err
-		}
-		return &out, nil
-	}
-	return nil, sql.ErrNoRows
 }
 
 func (r *ThreadRepository) GetThreadByID(ctx context.Context, userID, notificationID uuid.UUID) (*NotificationThread, error) {
@@ -525,4 +517,115 @@ func nullableUUIDValue(value basemodels.NullUUID) any {
 		return nil
 	}
 	return value.UUID
+}
+
+func queryNamedThread(ctx context.Context, exec namedThreadExecutor, query string, arg any) (*NotificationThread, error) {
+	escapedQuery := escapePostgresCasts(query)
+	bound, args, err := sqlx.BindNamed(sqlx.DOLLAR, escapedQuery, arg)
+	if err != nil {
+		return nil, err
+	}
+	bound = restorePostgresCasts(bound)
+	if hasUnboundNamedParams(bound) {
+		return nil, fmt.Errorf("named parameter binding incomplete")
+	}
+	var out NotificationThread
+	if err := exec.GetContext(ctx, &out, bound, args...); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+const postgresCastSentinel = "__POSTGRES_CAST__"
+
+func escapePostgresCasts(query string) string {
+	return strings.ReplaceAll(query, "::", postgresCastSentinel)
+}
+
+func restorePostgresCasts(query string) string {
+	return strings.ReplaceAll(query, postgresCastSentinel, "::")
+}
+
+func hasUnboundNamedParams(query string) bool {
+	inSingleQuote := false
+	inDoubleQuote := false
+	inLineComment := false
+	inBlockComment := false
+	for i := 0; i < len(query); i++ {
+		if inLineComment {
+			if query[i] == '\n' {
+				inLineComment = false
+			}
+			continue
+		}
+		if inBlockComment {
+			if query[i] == '*' && i+1 < len(query) && query[i+1] == '/' {
+				inBlockComment = false
+				i++
+			}
+			continue
+		}
+		if inSingleQuote {
+			if query[i] == '\'' {
+				if i+1 < len(query) && query[i+1] == '\'' {
+					i++
+					continue
+				}
+				inSingleQuote = false
+			}
+			continue
+		}
+		if inDoubleQuote {
+			if query[i] == '"' {
+				if i+1 < len(query) && query[i+1] == '"' {
+					i++
+					continue
+				}
+				inDoubleQuote = false
+			}
+			continue
+		}
+		if query[i] == '-' && i+1 < len(query) && query[i+1] == '-' {
+			inLineComment = true
+			i++
+			continue
+		}
+		if query[i] == '/' && i+1 < len(query) && query[i+1] == '*' {
+			inBlockComment = true
+			i++
+			continue
+		}
+		if query[i] == '\'' {
+			inSingleQuote = true
+			continue
+		}
+		if query[i] == '"' {
+			inDoubleQuote = true
+			continue
+		}
+		if query[i] != ':' || i+1 >= len(query) {
+			continue
+		}
+		if query[i+1] == ':' {
+			i++
+			continue
+		}
+		if isNamedParamChar(query[i+1], true) {
+			return true
+		}
+	}
+	return false
+}
+
+func isNamedParamChar(ch byte, first bool) bool {
+	if ch == '_' {
+		return true
+	}
+	if ch >= 'a' && ch <= 'z' {
+		return true
+	}
+	if ch >= 'A' && ch <= 'Z' {
+		return true
+	}
+	return !first && ch >= '0' && ch <= '9'
 }
