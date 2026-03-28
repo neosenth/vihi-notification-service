@@ -27,6 +27,10 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
     ./cmd/server && \
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
     -ldflags="-s -w" \
+    -o preflight \
+    ./cmd/preflight && \
+    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+    -ldflags="-s -w" \
     -o reconcile-projections \
     ./cmd/reconcile-projections
 
@@ -49,6 +53,7 @@ WORKDIR /app
 
 # Copy binary from builder
 COPY --from=builder /build/server .
+COPY --from=builder /build/preflight .
 COPY --from=builder /build/reconcile-projections .
 
 # Copy migrations
