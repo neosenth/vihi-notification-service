@@ -17,7 +17,6 @@ import (
 	"git.xsenth.com/neosenth/vihi-gen-go/notification/v1/notificationv1connect"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/consumer"
-	"git.xsenth.com/neosenth/vihi-notification-service/internal/gigclient"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/middleware"
 	notificationhandler "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/handler"
 	notificationsrepo "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/repository"
@@ -92,7 +91,6 @@ func main() {
 	)
 	feedSvc := feedservice.NewFeedService(threadRepo, redisClient)
 	userSvc := userclient.NewClient(cfg.User.URL, cfg.User.Timeout)
-	gigSvc := gigclient.NewClient(cfg.Gig.URL, cfg.Gig.Timeout)
 
 	// Initialize NATS consumer
 	eventConsumer := consumer.NewEventConsumer(&cfg.NATS, notifService, feedSvc, userSvc)
@@ -108,7 +106,7 @@ func main() {
 	defer eventConsumer.Stop()
 
 	// Initialize handler
-	notifHandler := notificationhandler.NewNotificationHandler(notifService, feedSvc, gigSvc)
+	notifHandler := notificationhandler.NewNotificationHandler(notifService, feedSvc)
 
 	// Create interceptors
 	interceptors := connect.WithInterceptors(
@@ -151,11 +149,6 @@ func main() {
 		if strings.TrimSpace(cfg.User.URL) != "" {
 			checks = append(checks, readyCheck("user-service", func() error {
 				return checkHTTPDependency(r.Context(), cfg.User.URL)
-			}))
-		}
-		if strings.TrimSpace(cfg.Gig.URL) != "" {
-			checks = append(checks, readyCheck("gig-service", func() error {
-				return checkHTTPDependency(r.Context(), cfg.Gig.URL)
 			}))
 		}
 		writeReadiness(w, checks)

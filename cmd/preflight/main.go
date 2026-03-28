@@ -79,9 +79,6 @@ func main() {
 		runCheck(ctx, "user-service", func(context.Context) error {
 			return checkHTTPReady(ctx, cfg.User.URL)
 		}),
-		runCheck(ctx, "gig-service", func(context.Context) error {
-			return checkHTTPReady(ctx, cfg.Gig.URL)
-		}),
 		runCheck(ctx, "nats-interaction-events", func(context.Context) error {
 			return requireStreamSubject(js, streamExpectation{Stream: "INTERACTION_EVENTS", Subject: cfg.NATS.Subjects.InteractionEvents})
 		}),

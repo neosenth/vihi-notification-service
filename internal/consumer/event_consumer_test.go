@@ -298,21 +298,12 @@ func (f *fakeUserLookupClient) GetUserSummary(
 	return f.summary, nil
 }
 
-func TestHandleGigEvent_SuppressesConversationBackedQuoteAcceptedNotification(t *testing.T) {
+func TestHandleGigEvent_QuoteAcceptedCreatesImmutableOutcomeOnly(t *testing.T) {
 	posterID := uuid.New()
 	quoterID := uuid.New()
 	gigID := uuid.New()
 	quoteID := uuid.NewString()
-	threadFeed := &fakeThreadFeedService{
-		threads: map[string]*notificationsrepo.NotificationThread{
-			threadKey(posterID, notificationprojector.QuoteReceivedAggregateKey(posterID.String(), quoteID)): {
-				UserID:       posterID,
-				AggregateKey: notificationprojector.QuoteReceivedAggregateKey(posterID.String(), quoteID),
-				Kind:         notificationprojector.KindGigQuoteReceived,
-				State:        notificationprojector.StatePending,
-			},
-		},
-	}
+	threadFeed := &fakeThreadFeedService{}
 	consumer := &EventConsumer{notifService: &fakeNotificationService{}, feedService: threadFeed}
 	payload, err := json.Marshal(gigEventPayload{
 		Event:          gigEventQuoteAccepted,
@@ -331,77 +322,106 @@ func TestHandleGigEvent_SuppressesConversationBackedQuoteAcceptedNotification(t 
 	if err := consumer.handleGigEvent(context.Background(), payload); err != nil {
 		t.Fatalf("handleGigEvent returned error: %v", err)
 	}
-	if len(notifier.calls) != 0 {
-		t.Fatalf("expected no user-facing notifications for conversation-backed quote accepted, got %d", len(notifier.calls))
+	if notifier.patchCalls != 0 {
+		t.Fatalf("expected no legacy patch calls, got %d", notifier.patchCalls)
 	}
-	if notifier.patchCalls != 1 {
-		t.Fatalf("expected accepted event to patch existing quote state once, got %d", notifier.patchCalls)
+	if notifier.bulkPatchCalls != 0 {
+		t.Fatalf("expected no legacy bulk patch calls, got %d", notifier.bulkPatchCalls)
+	}
+	if len(notifier.calls) != 1 {
+		t.Fatalf("expected one user-facing notification, got %d", len(notifier.calls))
+	}
+	if notifier.calls[0].userID != quoterID {
+		t.Fatalf("expected accepted outcome for quoter, got %s", notifier.calls[0].userID)
 	}
 	if len(threadFeed.upserts) != 1 {
-		t.Fatalf("expected accepted event to update one existing thread, got %d", len(threadFeed.upserts))
+		t.Fatalf("expected exactly one immutable outcome thread, got %d", len(threadFeed.upserts))
 	}
-	updated := threadFeed.upserts[0]
-	if updated.State != notificationprojector.StateAccepted {
-		t.Fatalf("expected accepted thread state, got %q", updated.State)
+	thread := threadFeed.upserts[0]
+	if thread.Kind != notificationprojector.KindGigQuoteOutcome {
+		t.Fatalf("expected quote outcome kind, got %q", thread.Kind)
 	}
-	if !updated.PrimaryActionType.Valid || updated.PrimaryActionType.String != notificationprojector.ActionOpenChat {
-		t.Fatalf("expected open chat action, got %+v", updated.PrimaryActionType)
+	if thread.UserID != quoterID {
+		t.Fatalf("expected thread for quoter, got %s", thread.UserID)
+	}
+	if thread.PrimaryActionType.Valid || thread.SecondaryActionType.Valid {
+		t.Fatalf("expected no server-side workflow actions, got primary=%+v secondary=%+v", thread.PrimaryActionType, thread.SecondaryActionType)
 	}
 }
 
-func TestHandleGigEvent_SuppressesConversationBackedCancellationNotification(t *testing.T) {
-	posterID := uuid.New()
-	workerID := uuid.New()
-	gigID := uuid.New()
-	quoteID := uuid.NewString()
-	threadFeed := &fakeThreadFeedService{
-		threads: map[string]*notificationsrepo.NotificationThread{
-			threadKey(posterID, notificationprojector.QuoteReceivedAggregateKey(posterID.String(), quoteID)): {
-				UserID:       posterID,
-				AggregateKey: notificationprojector.QuoteReceivedAggregateKey(posterID.String(), quoteID),
-				Kind:         notificationprojector.KindGigQuoteReceived,
-				State:        notificationprojector.StateHired,
-			},
-			threadKey(workerID, notificationprojector.QuoteOutcomeAggregateKey(workerID.String(), quoteID)): {
-				UserID:       workerID,
-				AggregateKey: notificationprojector.QuoteOutcomeAggregateKey(workerID.String(), quoteID),
-				Kind:         notificationprojector.KindGigQuoteOutcome,
-				State:        notificationprojector.StateHired,
-			},
-		},
+func TestHandleGigEvent_IgnoresPostAcceptanceWorkflowStages(t *testing.T) {
+	consumer := &EventConsumer{
+		notifService: &fakeNotificationService{},
+		feedService:  &fakeThreadFeedService{},
 	}
-	consumer := &EventConsumer{notifService: &fakeNotificationService{}, feedService: threadFeed}
 	payload, err := json.Marshal(gigEventPayload{
-		Event:          gigEventCancelled,
-		EventID:        "gig-cancelled-1",
-		GigID:          gigID.String(),
-		QuoteID:        quoteID,
-		PosterID:       posterID.String(),
-		WorkerID:       workerID.String(),
-		CancelledBy:    "poster",
+		Event:          gigEventCompleted,
+		EventID:        "gig-completed-1",
+		GigID:          uuid.NewString(),
+		QuoteID:        uuid.NewString(),
+		PosterID:       uuid.NewString(),
+		WorkerID:       uuid.NewString(),
 		ConversationID: uuid.NewString(),
 	})
 	if err != nil {
 		t.Fatalf("marshal payload: %v", err)
 	}
 
-	notifier := consumer.notifService.(*fakeNotificationService)
 	if err := consumer.handleGigEvent(context.Background(), payload); err != nil {
 		t.Fatalf("handleGigEvent returned error: %v", err)
 	}
+	notifier := consumer.notifService.(*fakeNotificationService)
 	if len(notifier.calls) != 0 {
-		t.Fatalf("expected no user-facing notifications for conversation-backed cancellation, got %d", len(notifier.calls))
+		t.Fatalf("expected no notifications for post-acceptance workflow stage, got %d", len(notifier.calls))
 	}
-	if notifier.bulkPatchCalls != 1 {
-		t.Fatalf("expected cancellation to bulk patch existing quote state once, got %d", notifier.bulkPatchCalls)
+	feed := consumer.feedService.(*fakeThreadFeedService)
+	if len(feed.upserts) != 0 {
+		t.Fatalf("expected no notification threads for post-acceptance workflow stage, got %d", len(feed.upserts))
 	}
-	if len(threadFeed.upserts) != 2 {
-		t.Fatalf("expected cancellation to update two existing threads, got %d", len(threadFeed.upserts))
+}
+
+func TestHandleFollowEvent_CreatesImmutableFollowThread(t *testing.T) {
+	viewerID := uuid.New()
+	actorID := uuid.New()
+	consumer := &EventConsumer{
+		notifService: &fakeNotificationService{},
+		feedService:  &fakeThreadFeedService{},
 	}
-	for _, updated := range threadFeed.upserts {
-		if updated.State != notificationprojector.StateCancelled {
-			t.Fatalf("expected cancelled thread state, got %q", updated.State)
-		}
+	payload, err := json.Marshal(cloudEventEnvelope{
+		SpecVersion: "1.0",
+		Type:        userEventTypeFollowCreated,
+		Source:      "test",
+		ID:          "follow-1",
+		Time:        time.Now().UTC().Format(time.RFC3339),
+		Data: mustJSONMarshal(t, userFollowEventData{
+			FollowerID:          actorID.String(),
+			FollowingID:         viewerID.String(),
+			FollowerDisplayName: "Actor Person",
+			FollowerUsername:    "actor_person",
+			FollowerAvatarURL:   "https://cdn.example.com/actor.png",
+		}),
+	})
+	if err != nil {
+		t.Fatalf("marshal payload: %v", err)
+	}
+
+	if err := consumer.handleFollowEvent(context.Background(), payload); err != nil {
+		t.Fatalf("handleFollowEvent returned error: %v", err)
+	}
+	notifier := consumer.notifService.(*fakeNotificationService)
+	if notifier.patchCalls != 0 || notifier.bulkPatchCalls != 0 {
+		t.Fatalf("expected no follow-state mutation calls, got patch=%d bulk=%d", notifier.patchCalls, notifier.bulkPatchCalls)
+	}
+	feed := consumer.feedService.(*fakeThreadFeedService)
+	if len(feed.upserts) != 1 {
+		t.Fatalf("expected one immutable follow thread, got %d", len(feed.upserts))
+	}
+	thread := feed.upserts[0]
+	if thread.Kind != notificationprojector.KindFollowReceived {
+		t.Fatalf("expected follow_received kind, got %q", thread.Kind)
+	}
+	if thread.PrimaryActionType.Valid || thread.SecondaryActionType.Valid {
+		t.Fatalf("expected no server actions, got primary=%+v secondary=%+v", thread.PrimaryActionType, thread.SecondaryActionType)
 	}
 }
 

@@ -9,13 +9,12 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	gigv1 "git.xsenth.com/neosenth/vihi-gen-go/gig/v1"
 	notificationv1 "git.xsenth.com/neosenth/vihi-gen-go/notification/v1"
 	"git.xsenth.com/neosenth/vihi-gen-go/notification/v1/notificationv1connect"
-	"git.xsenth.com/neosenth/vihi-notification-service/internal/middleware"
 	basemodels "git.xsenth.com/neosenth/vihi-notification-service/internal/models"
-	notificationprojector "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/projector"
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/middleware"
 	notificationsrepo "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/repository"
+	notificationprojector "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/projector"
 	feedservice "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/service"
 	notificationstream "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/stream"
 	deliveryservice "git.xsenth.com/neosenth/vihi-notification-service/internal/service"
@@ -26,25 +25,15 @@ import (
 type NotificationHandler struct {
 	deliveryService *deliveryservice.NotificationService
 	feedService     *feedservice.FeedService
-	gigHydrator     workflowNotificationHydrator
-}
-
-type workflowNotificationHydrator interface {
-	BatchGetWorkflowNotificationViews(
-		ctx context.Context,
-		refs []*gigv1.WorkflowNotificationRef,
-	) ([]*gigv1.WorkflowNotificationView, error)
 }
 
 func NewNotificationHandler(
 	deliveryService *deliveryservice.NotificationService,
 	feedService *feedservice.FeedService,
-	gigHydrator workflowNotificationHydrator,
 ) *NotificationHandler {
 	return &NotificationHandler{
 		deliveryService: deliveryService,
 		feedService:     feedService,
-		gigHydrator:     gigHydrator,
 	}
 }
 
@@ -191,7 +180,6 @@ func (h *NotificationHandler) ListNotifications(
 	if err != nil {
 		return nil, errutil.ToConnectError(err)
 	}
-	threads = h.hydrateThreadsForResponse(ctx, userID, threads)
 	items := make([]*notificationv1.NotificationThread, 0, len(threads))
 	for _, thread := range threads {
 		items = append(items, threadToProto(thread))
@@ -233,7 +221,6 @@ func (h *NotificationHandler) StreamNotifications(
 			currentUnreadCount = int32(unreadCount)
 		}
 	}
-	initial = h.hydrateThreadsForResponse(ctx, userID, initial)
 
 	lastSentAt := time.Now()
 	send := func(event *notificationv1.NotificationStreamEvent) error {
@@ -326,12 +313,11 @@ func (h *NotificationHandler) StreamNotifications(
 				if err != nil || thread == nil {
 					continue
 				}
-				hydrated := h.hydrateThreadForResponse(ctx, userID, *thread)
 				refreshUnreadCount()
 				if err := send(&notificationv1.NotificationStreamEvent{
 					EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_UPSERT_THREAD,
 					Payload: &notificationv1.NotificationStreamEvent_Thread{
-						Thread: threadToProto(hydrated),
+						Thread: threadToProto(*thread),
 					},
 				}); err != nil {
 					return err
@@ -370,8 +356,7 @@ func (h *NotificationHandler) MarkNotificationRead(
 	}
 	resp := &notificationv1.MarkNotificationReadResponse{Success: thread != nil}
 	if thread != nil {
-		hydrated := h.hydrateThreadForResponse(ctx, userID, *thread)
-		resp.Notification = threadToProto(hydrated)
+		resp.Notification = threadToProto(*thread)
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -408,322 +393,6 @@ func (h *NotificationHandler) GetUnreadNotificationCount(
 		return nil, errutil.ToConnectError(err)
 	}
 	return connect.NewResponse(&notificationv1.GetUnreadNotificationCountResponse{Count: int32(count)}), nil
-}
-
-func (h *NotificationHandler) hydrateThreadsForResponse(
-	ctx context.Context,
-	userID uuid.UUID,
-	threads []notificationsrepo.NotificationThread,
-) []notificationsrepo.NotificationThread {
-	if len(threads) == 0 || h.gigHydrator == nil {
-		return threads
-	}
-
-	type indexedRef struct {
-		index int
-		ref   *gigv1.WorkflowNotificationRef
-	}
-
-	indexedRefs := make([]indexedRef, 0, len(threads))
-	unique := make(map[string]*gigv1.WorkflowNotificationRef)
-	for i, thread := range threads {
-		ref := workflowNotificationRef(userID, thread)
-		if ref == nil {
-			continue
-		}
-		indexedRefs = append(indexedRefs, indexedRef{index: i, ref: ref})
-		unique[workflowNotificationRefKey(ref)] = ref
-	}
-	if len(indexedRefs) == 0 {
-		return threads
-	}
-
-	refs := make([]*gigv1.WorkflowNotificationRef, 0, len(unique))
-	for _, ref := range unique {
-		refs = append(refs, ref)
-	}
-
-	views, err := h.gigHydrator.BatchGetWorkflowNotificationViews(ctx, refs)
-	if err != nil {
-		log.Printf("[notifications] workflow hydration failed user=%s refs=%d: %v", userID, len(refs), err)
-		for _, item := range indexedRefs {
-			threads[item.index] = clearWorkflowActions(threads[item.index])
-		}
-		return threads
-	}
-
-	viewMap := make(map[string]*gigv1.WorkflowNotificationView, len(views))
-	for _, view := range views {
-		if view == nil || view.Ref == nil {
-			continue
-		}
-		viewMap[workflowNotificationRefKey(view.Ref)] = view
-	}
-
-	for _, item := range indexedRefs {
-		view := viewMap[workflowNotificationRefKey(item.ref)]
-		if view == nil {
-			threads[item.index] = clearWorkflowActions(threads[item.index])
-			continue
-		}
-		threads[item.index] = applyWorkflowView(threads[item.index], view)
-	}
-	return threads
-}
-
-func (h *NotificationHandler) hydrateThreadForResponse(
-	ctx context.Context,
-	userID uuid.UUID,
-	thread notificationsrepo.NotificationThread,
-) notificationsrepo.NotificationThread {
-	hydrated := h.hydrateThreadsForResponse(ctx, userID, []notificationsrepo.NotificationThread{thread})
-	if len(hydrated) == 0 {
-		return thread
-	}
-	return hydrated[0]
-}
-
-func workflowNotificationRef(
-	viewerID uuid.UUID,
-	thread notificationsrepo.NotificationThread,
-) *gigv1.WorkflowNotificationRef {
-	meta := decodeThreadMetadata(thread.Metadata)
-	workflowID := strings.TrimSpace(meta["workflow_instance_id"])
-	quoteID := strings.TrimSpace(meta["quote_id"])
-	if quoteID == "" && thread.QuoteID.Valid {
-		quoteID = thread.QuoteID.UUID.String()
-	}
-	gigID := strings.TrimSpace(meta["gig_id"])
-	if gigID == "" && thread.GigID.Valid {
-		gigID = thread.GigID.UUID.String()
-	}
-
-	if workflowID == "" && quoteID == "" && gigID == "" {
-		return nil
-	}
-	if workflowID == "" && !isWorkflowBackedKind(thread.Kind) {
-		return nil
-	}
-
-	return &gigv1.WorkflowNotificationRef{
-		WorkflowInstanceId: workflowID,
-		ViewerId:           viewerID.String(),
-		QuoteId:            quoteID,
-		GigId:              gigID,
-	}
-}
-
-func workflowNotificationRefKey(ref *gigv1.WorkflowNotificationRef) string {
-	if ref == nil {
-		return ""
-	}
-	return strings.Join([]string{
-		strings.TrimSpace(ref.GetViewerId()),
-		strings.TrimSpace(ref.GetWorkflowInstanceId()),
-		strings.TrimSpace(ref.GetQuoteId()),
-		strings.TrimSpace(ref.GetGigId()),
-	}, "|")
-}
-
-func isWorkflowBackedKind(kind string) bool {
-	switch strings.TrimSpace(kind) {
-	case notificationprojector.KindGigQuoteReceived,
-		notificationprojector.KindGigQuoteOutcome,
-		notificationprojector.KindGigHired,
-		notificationprojector.KindGigCompleted,
-		notificationprojector.KindGigCancelled,
-		notificationprojector.KindGigRating,
-		notificationprojector.KindGigHappyCode,
-		notificationprojector.KindSmartGig:
-		return true
-	default:
-		return false
-	}
-}
-
-func decodeThreadMetadata(raw json.RawMessage) map[string]string {
-	if len(raw) == 0 {
-		return map[string]string{}
-	}
-	out := map[string]string{}
-	_ = json.Unmarshal(raw, &out)
-	return out
-}
-
-func encodeThreadMetadata(meta map[string]string) json.RawMessage {
-	if len(meta) == 0 {
-		return json.RawMessage(`{}`)
-	}
-	payload, err := json.Marshal(meta)
-	if err != nil {
-		return json.RawMessage(`{}`)
-	}
-	return payload
-}
-
-func clearWorkflowActions(thread notificationsrepo.NotificationThread) notificationsrepo.NotificationThread {
-	thread.PrimaryActionType = basemodels.NullString{}
-	thread.PrimaryActionLabel = basemodels.NullString{}
-	thread.PrimaryActionStyle = basemodels.NullString{}
-	thread.PrimaryActionDeepLink = basemodels.NullString{}
-	thread.PrimaryActionEnabled = false
-	thread.SecondaryActionType = basemodels.NullString{}
-	thread.SecondaryActionLabel = basemodels.NullString{}
-	thread.SecondaryActionStyle = basemodels.NullString{}
-	thread.SecondaryActionDeepLink = basemodels.NullString{}
-	thread.SecondaryActionEnabled = false
-	return thread
-}
-
-func applyWorkflowView(
-	thread notificationsrepo.NotificationThread,
-	view *gigv1.WorkflowNotificationView,
-) notificationsrepo.NotificationThread {
-	if view == nil {
-		return clearWorkflowActions(thread)
-	}
-
-	thread = clearWorkflowActions(thread)
-	if state := strings.TrimSpace(view.GetState()); state != "" {
-		thread.State = state
-	}
-	if title := strings.TrimSpace(view.GetTitle()); title != "" {
-		thread.Title = title
-	}
-	if body := strings.TrimSpace(view.GetBody()); body != "" {
-		thread.Body = body
-	}
-	ref := view.GetRef()
-	if conversationID, err := uuid.Parse(strings.TrimSpace(view.GetConversationId())); err == nil && conversationID != uuid.Nil {
-		thread.ConversationID = basemodels.NullUUID{UUID: conversationID, Valid: true}
-	}
-	if ref != nil {
-		if gigID, err := uuid.Parse(strings.TrimSpace(ref.GetGigId())); err == nil && gigID != uuid.Nil {
-			thread.GigID = basemodels.NullUUID{UUID: gigID, Valid: true}
-		}
-		if quoteID, err := uuid.Parse(strings.TrimSpace(ref.GetQuoteId())); err == nil && quoteID != uuid.Nil {
-			thread.QuoteID = basemodels.NullUUID{UUID: quoteID, Valid: true}
-		}
-	}
-
-	metadata := decodeThreadMetadata(thread.Metadata)
-	if ref != nil {
-		if workflowID := strings.TrimSpace(ref.GetWorkflowInstanceId()); workflowID != "" {
-			metadata["workflow_instance_id"] = workflowID
-		}
-		if quoteID := strings.TrimSpace(ref.GetQuoteId()); quoteID != "" {
-			metadata["quote_id"] = quoteID
-		}
-		if gigID := strings.TrimSpace(ref.GetGigId()); gigID != "" {
-			metadata["gig_id"] = gigID
-		}
-	}
-	if conversationID := strings.TrimSpace(view.GetConversationId()); conversationID != "" {
-		metadata["conversation_id"] = conversationID
-	}
-	if gigTitle := strings.TrimSpace(view.GetGigTitle()); gigTitle != "" {
-		metadata["gig_title"] = gigTitle
-	}
-	if contentID := strings.TrimSpace(view.GetContentId()); contentID != "" {
-		metadata["content_id"] = contentID
-	}
-	thread.Metadata = encodeThreadMetadata(metadata)
-
-	if len(view.GetActions()) > 0 {
-		applyWorkflowNotificationAction(&thread, view.GetActions()[0], true)
-	}
-	if len(view.GetActions()) > 1 {
-		applyWorkflowNotificationAction(&thread, view.GetActions()[1], false)
-	}
-	return thread
-}
-
-func applyWorkflowNotificationAction(
-	thread *notificationsrepo.NotificationThread,
-	action *gigv1.WorkflowNotificationAction,
-	primary bool,
-) {
-	if thread == nil || action == nil {
-		return
-	}
-	actionType := workflowNotificationActionType(strings.TrimSpace(action.GetKey()))
-	if actionType == "" {
-		return
-	}
-	record := notificationsrepo.NotificationActionRecord{
-		Type:     actionType,
-		Label:    strings.TrimSpace(action.GetLabel()),
-		Style:    strings.TrimSpace(action.GetStyle()),
-		DeepLink: strings.TrimSpace(action.GetDeepLink()),
-		Enabled:  action.GetEnabled(),
-	}
-	if record.Style == "" {
-		record.Style = notificationprojector.ActionStylePrimary
-	}
-	if record.Label == "" {
-		record.Label = workflowNotificationActionLabel(record.Type)
-	}
-	if primary {
-		thread.PrimaryActionType = nullableActionString(record.Type)
-		thread.PrimaryActionLabel = nullableActionString(record.Label)
-		thread.PrimaryActionStyle = nullableActionString(record.Style)
-		thread.PrimaryActionDeepLink = nullableActionString(record.DeepLink)
-		thread.PrimaryActionEnabled = record.Enabled
-		return
-	}
-	thread.SecondaryActionType = nullableActionString(record.Type)
-	thread.SecondaryActionLabel = nullableActionString(record.Label)
-	thread.SecondaryActionStyle = nullableActionString(record.Style)
-	thread.SecondaryActionDeepLink = nullableActionString(record.DeepLink)
-	thread.SecondaryActionEnabled = record.Enabled
-}
-
-func nullableActionString(value string) basemodels.NullString {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return basemodels.NullString{}
-	}
-	return basemodels.NullString{
-		NullString: sql.NullString{String: value, Valid: true},
-	}
-}
-
-func workflowNotificationActionType(key string) string {
-	switch strings.TrimSpace(key) {
-	case "ACCEPT_QUOTE":
-		return notificationprojector.ActionAcceptQuote
-	case "REJECT_QUOTE":
-		return notificationprojector.ActionRejectQuote
-	case "OPEN_CHAT":
-		return notificationprojector.ActionOpenChat
-	case "OPEN_GIG":
-		return notificationprojector.ActionOpenGig
-	case "OPEN_RATING":
-		return notificationprojector.ActionOpenRating
-	case "OPEN_HAPPY_CODE":
-		return notificationprojector.ActionOpenHappyCode
-	default:
-		return ""
-	}
-}
-
-func workflowNotificationActionLabel(actionType string) string {
-	switch actionType {
-	case notificationprojector.ActionAcceptQuote:
-		return "Accept"
-	case notificationprojector.ActionRejectQuote:
-		return "Reject"
-	case notificationprojector.ActionOpenChat:
-		return "Open Chat"
-	case notificationprojector.ActionOpenGig:
-		return "View Gig"
-	case notificationprojector.ActionOpenRating:
-		return "Rate Now"
-	case notificationprojector.ActionOpenHappyCode:
-		return "View Code"
-	default:
-		return "Open"
-	}
 }
 
 func threadToProto(thread notificationsrepo.NotificationThread) *notificationv1.NotificationThread {
