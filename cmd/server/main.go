@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -136,20 +138,20 @@ func main() {
 
 	// Ready check endpoint
 	mux.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
-		// Check database
-		if err := db.Ping(); err != nil {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			w.Write([]byte("Database not ready"))
-			return
+		checks := []readinessCheck{
+			readyCheck("database", pingReady(r.Context(), db.PingContext)),
+			readyCheck("redis", func() error {
+				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+				defer cancel()
+				return redisClient.Ping(ctx).Err()
+			}),
 		}
-		// Check Redis
-		if err := redisClient.Ping(context.Background()).Err(); err != nil {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			w.Write([]byte("Redis not ready"))
-			return
+		if strings.TrimSpace(cfg.User.URL) != "" {
+			checks = append(checks, readyCheck("user-service", func() error {
+				return checkHTTPDependency(r.Context(), cfg.User.URL)
+			}))
 		}
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("Ready"))
+		writeReadiness(w, checks)
 	})
 
 	// Create server.
@@ -211,6 +213,64 @@ func connectDB(cfg config.DatabaseConfig) (*sqlx.DB, error) {
 	}
 
 	return db, nil
+}
+
+type readinessCheck struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Detail string `json:"detail,omitempty"`
+}
+
+type readinessResponse struct {
+	Status string           `json:"status"`
+	Checks []readinessCheck `json:"checks"`
+}
+
+func readyCheck(name string, fn func() error) readinessCheck {
+	if err := fn(); err != nil {
+		return readinessCheck{Name: name, Status: "fail", Detail: err.Error()}
+	}
+	return readinessCheck{Name: name, Status: "ok"}
+}
+
+func pingReady(ctx context.Context, fn func(context.Context) error) func() error {
+	return func() error {
+		readyCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		return fn(readyCtx)
+	}
+}
+
+func checkHTTPDependency(ctx context.Context, baseURL string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/health", nil)
+	if err != nil {
+		return err
+	}
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("unexpected status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func writeReadiness(w http.ResponseWriter, checks []readinessCheck) {
+	status := http.StatusOK
+	body := readinessResponse{Status: "ok", Checks: checks}
+	for _, check := range checks {
+		if check.Status != "ok" {
+			status = http.StatusServiceUnavailable
+			body.Status = "fail"
+			break
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
 }
 
 func connectRedis(cfg config.RedisConfig) *redis.Client {

@@ -20,11 +20,15 @@ RUN go mod download
 # Copy source code
 COPY . .
 
-# Build the application
+# Build the application binaries
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
     -ldflags="-s -w" \
     -o server \
-    ./cmd/server
+    ./cmd/server && \
+    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+    -ldflags="-s -w" \
+    -o reconcile-projections \
+    ./cmd/reconcile-projections
 
 # Migrate stage - get golang-migrate binary
 FROM migrate/migrate:v4.19.1 AS migrate
@@ -45,6 +49,7 @@ WORKDIR /app
 
 # Copy binary from builder
 COPY --from=builder /build/server .
+COPY --from=builder /build/reconcile-projections .
 
 # Copy migrations
 COPY --from=builder /build/migrations ./migrations
