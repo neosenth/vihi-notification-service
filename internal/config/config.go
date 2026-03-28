@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strconv"
@@ -141,7 +142,7 @@ func Load() (*Config, error) {
 			Enabled:     getEnvAsBoolOrDefault("FCM_ENABLED", false),
 		},
 		User: UserServiceConfig{
-			URL:     getEnvOrDefault("USER_SERVICE_URL", "http://vihi-user-service:8001"),
+			URL:     getEnvOrDefault("USER_SERVICE_URL", "http://localhost:8001"),
 			Timeout: getEnvAsDurationOrDefault("USER_SERVICE_TIMEOUT", 5*time.Second),
 		},
 	}
@@ -193,16 +194,44 @@ func (c *Config) Validate() error {
 	if c.Service.PushQueueSize < 1 || c.Service.PushQueueSize > 10000 {
 		return fmt.Errorf("PUSH_QUEUE_SIZE must be between 1 and 10000, got %d", c.Service.PushQueueSize)
 	}
-	if strings.TrimSpace(c.User.URL) == "" {
-		return fmt.Errorf("USER_SERVICE_URL is required")
-	}
-	if _, err := url.ParseRequestURI(c.User.URL); err != nil {
-		return fmt.Errorf("USER_SERVICE_URL must be a valid URL: %w", err)
+	if err := validateUpstreamServiceURL("USER_SERVICE_URL", c.User.URL); err != nil {
+		return err
 	}
 	if c.User.Timeout <= 0 {
 		return fmt.Errorf("USER_SERVICE_TIMEOUT must be positive")
 	}
 	return nil
+}
+
+func validateUpstreamServiceURL(envKey, raw string) error {
+	if strings.TrimSpace(raw) == "" {
+		return fmt.Errorf("%s is required", envKey)
+	}
+	parsed, err := url.ParseRequestURI(raw)
+	if err != nil {
+		return fmt.Errorf("%s must be a valid URL: %w", envKey, err)
+	}
+	if _, inCluster := os.LookupEnv("KUBERNETES_SERVICE_HOST"); inCluster {
+		if explicit, set := os.LookupEnv(envKey); !set || strings.TrimSpace(explicit) == "" {
+			return fmt.Errorf("%s must be explicitly set when running in Kubernetes", envKey)
+		}
+		if isLoopbackHost(parsed.Hostname()) {
+			return fmt.Errorf("%s cannot use a loopback host when running in Kubernetes", envKey)
+		}
+	}
+	return nil
+}
+
+func isLoopbackHost(host string) bool {
+	trimmed := strings.TrimSpace(host)
+	if trimmed == "" {
+		return false
+	}
+	if strings.EqualFold(trimmed, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(trimmed)
+	return ip != nil && ip.IsLoopback()
 }
 
 // DatabaseDSN returns the PostgreSQL connection string
