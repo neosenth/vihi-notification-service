@@ -22,14 +22,26 @@ func NewNotificationRepository(db *sqlx.DB) *NotificationRepository {
 	return &NotificationRepository{db: db}
 }
 
-// CreateNotification creates a new notification
-func (r *NotificationRepository) CreateNotification(ctx context.Context, notif *models.Notification) error {
+// CreateNotification creates a new immutable notification row.
+// It is idempotent on (user_id, type, source_event_id) and returns whether a row
+// was inserted for this call.
+func (r *NotificationRepository) CreateNotification(ctx context.Context, notif *models.Notification) (bool, error) {
+	if notif == nil {
+		return false, errors.New("notification is required")
+	}
+	if notif.UserID == uuid.Nil {
+		return false, errors.New("user_id is required")
+	}
+	if notif.SourceEventID == "" {
+		return false, errors.New("source_event_id is required")
+	}
 	query := `
 		INSERT INTO notifications (
-			user_id, type, title, body, data, actor_id, target_type, target_id, priority, is_read
+			user_id, source_event_id, type, title, body, data, actor_id, target_type, target_id, priority, is_read
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
 		)
+		ON CONFLICT (user_id, type, source_event_id) DO NOTHING
 		RETURNING id, created_at
 	`
 
@@ -61,11 +73,17 @@ func (r *NotificationRepository) CreateNotification(ctx context.Context, notif *
 	}
 
 	err := r.db.QueryRowContext(ctx, query,
-		notif.UserID, notif.Type, notif.Title, body, dataJSON,
+		notif.UserID, notif.SourceEventID, notif.Type, notif.Title, body, dataJSON,
 		actorID, targetType, targetID, notif.Priority, notif.IsRead,
 	).Scan(&notif.ID, &notif.CreatedAt)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
 
-	return err
+	return true, nil
 }
 
 // GetNotifications retrieves notifications for a user
@@ -77,7 +95,7 @@ func (r *NotificationRepository) GetNotifications(
 	typeFilter string,
 ) ([]models.Notification, bool, error) {
 	query := `
-		SELECT id, user_id, type, title, body, data, actor_id, target_type, target_id,
+		SELECT id, user_id, source_event_id, type, title, body, data, actor_id, target_type, target_id,
 		       priority, is_read, created_at
 		FROM notifications
 		WHERE user_id = $1
@@ -94,10 +112,10 @@ func (r *NotificationRepository) GetNotifications(
 		args = append(args, typeFilter)
 		argIdx++
 	} else {
-		// Alerts feed excludes plain chat messages; smart messages remain visible.
-		query += fmt.Sprintf(" AND type <> $%d", argIdx)
-		args = append(args, models.NotificationTypeMessage)
-		argIdx++
+		// Alerts feed excludes direct message and smart-message notifications.
+		query += fmt.Sprintf(" AND type <> $%d AND type <> $%d", argIdx, argIdx+1)
+		args = append(args, models.NotificationTypeMessage, models.NotificationTypeSmartMessage)
+		argIdx += 2
 	}
 
 	query += " ORDER BY created_at DESC LIMIT $" + fmt.Sprintf("%d", argIdx) + " OFFSET $" + fmt.Sprintf("%d", argIdx+1)
@@ -139,8 +157,8 @@ func (r *NotificationRepository) CountNotifications(
 		args = append(args, typeFilter)
 	} else {
 		// Keep total count aligned with list query behavior.
-		query += fmt.Sprintf(" AND type <> $%d", argIdx)
-		args = append(args, models.NotificationTypeMessage)
+		query += fmt.Sprintf(" AND type <> $%d AND type <> $%d", argIdx, argIdx+1)
+		args = append(args, models.NotificationTypeMessage, models.NotificationTypeSmartMessage)
 	}
 
 	var total int64
@@ -157,7 +175,7 @@ func (r *NotificationRepository) GetNotificationByID(
 	notificationID uuid.UUID,
 ) (*models.Notification, error) {
 	const query = `
-		SELECT id, user_id, type, title, body, data, actor_id, target_type, target_id,
+		SELECT id, user_id, source_event_id, type, title, body, data, actor_id, target_type, target_id,
 		       priority, is_read, created_at
 		FROM notifications
 		WHERE id = $1 AND user_id = $2
@@ -182,8 +200,9 @@ func (r *NotificationRepository) GetUnreadCount(ctx context.Context, userID uuid
 		WHERE user_id = $1
 		  AND is_read = FALSE
 		  AND type <> $2
+		  AND type <> $3
 	`
-	err := r.db.GetContext(ctx, &count, query, userID, models.NotificationTypeMessage)
+	err := r.db.GetContext(ctx, &count, query, userID, models.NotificationTypeMessage, models.NotificationTypeSmartMessage)
 	return count, err
 }
 
@@ -215,9 +234,12 @@ func (r *NotificationRepository) MarkAllAsRead(ctx context.Context, userID uuid.
 	query := `
 		UPDATE notifications
 		SET is_read = TRUE
-		WHERE user_id = $1 AND is_read = FALSE
+		WHERE user_id = $1
+		  AND is_read = FALSE
+		  AND type <> $2
+		  AND type <> $3
 	`
-	result, err := r.db.ExecContext(ctx, query, userID)
+	result, err := r.db.ExecContext(ctx, query, userID, models.NotificationTypeMessage, models.NotificationTypeSmartMessage)
 	if err != nil {
 		return 0, err
 	}
@@ -243,66 +265,3 @@ func (r *NotificationRepository) DeleteNotification(ctx context.Context, notific
 
 	return nil
 }
-
-// PatchNotificationData updates the JSON data payload for a notification matching the criteria.
-func (r *NotificationRepository) PatchNotificationData(
-	ctx context.Context,
-	userID uuid.UUID,
-	notifType string,
-	actorID *uuid.UUID,
-	targetID *uuid.UUID,
-	patchData map[string]string,
-) error {
-	query := `
-		UPDATE notifications
-		SET data = data || $1::jsonb
-		WHERE user_id = $2 AND type = $3
-	`
-	
-	patchBytes, err := json.Marshal(patchData)
-	if err != nil {
-		return err
-	}
-	
-	args := []interface{}{patchBytes, userID, notifType}
-	argIdx := 4
-
-	if actorID != nil {
-		query += fmt.Sprintf(" AND actor_id = $%d", argIdx)
-		args = append(args, *actorID)
-		argIdx++
-	}
-
-	if targetID != nil {
-		query += fmt.Sprintf(" AND target_id = $%d", argIdx)
-		args = append(args, *targetID)
-		argIdx++
-	}
-
-	_, err = r.db.ExecContext(ctx, query, args...)
-	return err
-}
-
-// BulkPatchNotificationData updates the JSON data payload for all notifications matching the criteria.
-func (r *NotificationRepository) BulkPatchNotificationData(
-	ctx context.Context,
-	userID uuid.UUID,
-	notifType string,
-	targetID uuid.UUID,
-	patchData map[string]string,
-) error {
-	query := `
-		UPDATE notifications
-		SET data = data || $1::jsonb
-		WHERE user_id = $2 AND type = $3 AND target_id = $4
-	`
-	
-	patchBytes, err := json.Marshal(patchData)
-	if err != nil {
-		return err
-	}
-	
-	_, err = r.db.ExecContext(ctx, query, patchBytes, userID, notifType, targetID)
-	return err
-}
-

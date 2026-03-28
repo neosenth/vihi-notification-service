@@ -14,6 +14,7 @@ import (
 type Notification struct {
 	ID         uuid.UUID       `db:"id"`
 	UserID     uuid.UUID       `db:"user_id"`
+	SourceEventID string       `db:"source_event_id"`
 	Type       string          `db:"type"`
 	Title      string          `db:"title"`
 	Body       NullString      `db:"body"`

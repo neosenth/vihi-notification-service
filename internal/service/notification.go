@@ -124,7 +124,14 @@ func (s *NotificationService) CreateNotification(
 	targetType string,
 	priority string,
 ) error {
-	_ = actorID
+	if userID == uuid.Nil {
+		return errutil.WrapError(errutil.ErrInvalidInput, "user_id is required")
+	}
+	sourceEventID := strings.TrimSpace(data["event_id"])
+	if sourceEventID == "" {
+		return errutil.WrapError(errutil.ErrInvalidInput, "source event id is required")
+	}
+
 	// Check user preferences
 	shouldSend, err := s.prefsRepo.ShouldSendNotification(ctx, userID, notifType)
 	if err != nil {
@@ -136,17 +143,52 @@ func (s *NotificationService) CreateNotification(
 		log.Printf("[notif] skipping: user %s has disabled %s notifications", userID, notifType)
 		return nil // Not an error, just skip
 	}
-	if eventID := strings.TrimSpace(data["event_id"]); eventID != "" && s.redis != nil {
-		dedupeKey := "notifications:dedupe:" + userID.String() + ":" + notifType + ":" + eventID
+	if s.redis != nil {
+		dedupeKey := "notifications:dedupe:" + userID.String() + ":" + notifType + ":" + sourceEventID
 		ok, err := s.redis.SetNX(ctx, dedupeKey, "1", 24*time.Hour).Result()
 		if err != nil {
-			log.Printf("[notif] dedupe check failed user=%s type=%s event_id=%s: %v", userID, notifType, eventID, err)
+			log.Printf("[notif] dedupe check failed user=%s type=%s event_id=%s: %v", userID, notifType, sourceEventID, err)
 		} else if !ok {
 			return nil
 		}
 	}
 
 	data = normalizeNotificationData(data, notifType, targetType, targetID)
+	persistedData := immutableNotificationData(data, actorID, targetType, targetID)
+
+	notif := &models.Notification{
+		UserID:        userID,
+		SourceEventID: sourceEventID,
+		Type:          notifType,
+		Title:         strings.TrimSpace(title),
+		Body:          models.NullString{NullString: sql.NullString{String: strings.TrimSpace(body), Valid: strings.TrimSpace(body) != ""}},
+		Data:          mustMarshalNotificationData(persistedData),
+		Priority:      priority,
+		IsRead:        false,
+	}
+	if actorID != uuid.Nil {
+		notif.ActorID = models.NullUUID{UUID: actorID, Valid: true}
+	}
+	if strings.TrimSpace(targetType) != "" {
+		notif.TargetType = models.NullString{NullString: sql.NullString{String: strings.TrimSpace(targetType), Valid: true}}
+	}
+	if targetID != uuid.Nil {
+		notif.TargetID = models.NullUUID{UUID: targetID, Valid: true}
+	}
+	created, err := s.notifRepo.CreateNotification(ctx, notif)
+	if err != nil {
+		log.Printf("[notif] persist failed user=%s type=%s source_event_id=%s: %v", userID, notifType, sourceEventID, err)
+		return errutil.WrapError(err, "failed to persist notification")
+	}
+	if !created {
+		return nil
+	}
+	s.publishStreamEvent(ctx, StreamEvent{
+		EventType:      "created",
+		UserID:         userID.String(),
+		NotificationID: notif.ID.String(),
+		OccurredAt:     time.Now().Unix(),
+	})
 
 	// Send push notification if FCM is enabled (enqueue for worker pool)
 	if s.fcmClient == nil {
@@ -280,35 +322,54 @@ func (s *NotificationService) sendPushNotification(
 	log.Printf("[push] sent successfully user=%s type=%s devices=%d", userID, notifType, len(tokens))
 }
 
-// GetNotifications retrieves notifications for a user
-func (s *NotificationService) GetNotifications(
+// ListNotifications retrieves notifications for a user using an offset cursor.
+func (s *NotificationService) ListNotifications(
 	ctx context.Context,
 	userID uuid.UUID,
-	page, pageSize int,
+	pageSize int,
+	cursor string,
 	unreadOnly bool,
 	typeFilter string,
-) ([]models.Notification, bool, int, error) {
-	offset := (page - 1) * pageSize
+) ([]models.Notification, string, int, error) {
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	offset := 0
+	if trimmed := strings.TrimSpace(cursor); trimmed != "" {
+		parsed, err := strconv.Atoi(trimmed)
+		if err != nil || parsed < 0 {
+			return nil, "", 0, errutil.WrapError(errutil.ErrInvalidInput, "invalid cursor")
+		}
+		offset = parsed
+	}
 
 	notifications, hasNext, err := s.notifRepo.GetNotifications(ctx, userID, pageSize, offset, unreadOnly, typeFilter)
 	if err != nil {
 		log.Printf(
-			"[notif] GetNotifications list failed user=%s page=%d page_size=%d unread_only=%t type_filter=%q: %v",
-			userID, page, pageSize, unreadOnly, typeFilter, err,
+			"[notif] ListNotifications failed user=%s offset=%d page_size=%d unread_only=%t type_filter=%q: %v",
+			userID, offset, pageSize, unreadOnly, typeFilter, err,
 		)
-		return nil, false, 0, errutil.WrapError(err, "failed to get notifications")
+		return nil, "", 0, errutil.WrapError(err, "failed to get notifications")
 	}
 
 	unreadCount, err := s.notifRepo.GetUnreadCount(ctx, userID)
 	if err != nil {
 		log.Printf(
-			"[notif] GetNotifications unread count failed user=%s page=%d page_size=%d unread_only=%t type_filter=%q: %v",
-			userID, page, pageSize, unreadOnly, typeFilter, err,
+			"[notif] ListNotifications unread count failed user=%s offset=%d page_size=%d unread_only=%t type_filter=%q: %v",
+			userID, offset, pageSize, unreadOnly, typeFilter, err,
 		)
-		return nil, false, 0, errutil.WrapError(err, "failed to get unread count")
+		return nil, "", 0, errutil.WrapError(err, "failed to get unread count")
 	}
 
-	return notifications, hasNext, unreadCount, nil
+	nextCursor := ""
+	if hasNext {
+		nextCursor = strconv.Itoa(offset + len(notifications))
+	}
+
+	return notifications, nextCursor, unreadCount, nil
 }
 
 // MarkAsRead marks a notification as read
@@ -323,6 +384,49 @@ func (s *NotificationService) MarkAsRead(ctx context.Context, notificationID uui
 		OccurredAt:     time.Now().Unix(),
 	})
 	return nil
+}
+
+func mustMarshalNotificationData(data map[string]string) json.RawMessage {
+	if len(data) == 0 {
+		return json.RawMessage("{}")
+	}
+	payload, err := json.Marshal(data)
+	if err != nil {
+		return json.RawMessage("{}")
+	}
+	return json.RawMessage(payload)
+}
+
+func immutableNotificationData(
+	data map[string]string,
+	actorID uuid.UUID,
+	targetType string,
+	targetID uuid.UUID,
+) map[string]string {
+	out := make(map[string]string, len(data)+4)
+	for key, value := range data {
+		out[key] = value
+	}
+	delete(out, "event_id")
+	delete(out, "action_id")
+	delete(out, "action_deep_link")
+	delete(out, "interaction_state")
+	delete(out, "client_actions")
+	if actorID != uuid.Nil {
+		out["actor_user_id"] = actorID.String()
+	}
+	if strings.TrimSpace(targetType) != "" {
+		out["target_type"] = strings.TrimSpace(targetType)
+	}
+	if targetID != uuid.Nil {
+		out["target_id"] = targetID.String()
+	}
+	if strings.TrimSpace(out["target_parent_id"]) == "" {
+		if parentID := strings.TrimSpace(out["parent_comment_id"]); parentID != "" {
+			out["target_parent_id"] = parentID
+		}
+	}
+	return out
 }
 
 // MarkAllAsRead marks all notifications as read
@@ -778,27 +882,4 @@ func (s *NotificationService) UpdatePreferences(
 ) error {
 	prefs.UserID = userID
 	return s.prefsRepo.UpdatePreferences(ctx, prefs)
-}
-
-// PatchNotificationData applies a delta payload to the JSON data of matching notifications
-func (s *NotificationService) PatchNotificationData(
-	ctx context.Context,
-	userID uuid.UUID,
-	notifType string,
-	actorID *uuid.UUID,
-	targetID *uuid.UUID,
-	patchData map[string]string,
-) error {
-	return nil
-}
-
-// BulkPatchNotificationData applies a delta payload to the JSON data of matching notifications
-func (s *NotificationService) BulkPatchNotificationData(
-	ctx context.Context,
-	userID uuid.UUID,
-	notifType string,
-	targetID uuid.UUID,
-	patchData map[string]string,
-) error {
-	return nil
 }

@@ -2,9 +2,7 @@ package consumer
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"strconv"
@@ -14,8 +12,6 @@ import (
 	gigv1 "git.xsenth.com/neosenth/vihi-gen-go/gig/v1"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
-	notificationprojector "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/projector"
-	notificationsrepo "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/repository"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/userclient"
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
@@ -39,46 +35,11 @@ type notificationService interface {
 		targetType string,
 		priority string,
 	) error
-	PatchNotificationData(
-		ctx context.Context,
-		userID uuid.UUID,
-		notifType string,
-		actorID *uuid.UUID,
-		targetID *uuid.UUID,
-		patch map[string]string,
-	) error
-	BulkPatchNotificationData(
-		ctx context.Context,
-		userID uuid.UUID,
-		notifType string,
-		targetID uuid.UUID,
-		patch map[string]string,
-	) error
 }
 
 type userLookupClient interface {
 	GetFollowers(ctx context.Context, userID uuid.UUID, limit, offset int) ([]uuid.UUID, int64, error)
 	GetUserSummary(ctx context.Context, userID uuid.UUID) (*userclient.UserSummary, error)
-}
-
-type threadFeedService interface {
-	UpsertThreadFromEvent(
-		ctx context.Context,
-		eventID string,
-		thread *notificationsrepo.NotificationThread,
-		payload map[string]string,
-		occurredAt time.Time,
-	) (*notificationsrepo.NotificationThread, bool, error)
-	DeleteThreadFromEvent(
-		ctx context.Context,
-		eventID string,
-		userID uuid.UUID,
-		aggregateKey string,
-		kind string,
-		payload map[string]string,
-		occurredAt time.Time,
-	) error
-	GetThreadByAggregateKey(ctx context.Context, userID uuid.UUID, aggregateKey string) (*notificationsrepo.NotificationThread, error)
 }
 
 // EventConsumer consumes events from JetStream and creates notifications
@@ -87,7 +48,6 @@ type EventConsumer struct {
 	js           nats.JetStreamContext
 	subs         []subjectSubscription
 	notifService notificationService
-	feedService  threadFeedService
 	userClient   userLookupClient
 	cfg          *config.NATSConfig
 }
@@ -96,13 +56,11 @@ type EventConsumer struct {
 func NewEventConsumer(
 	cfg *config.NATSConfig,
 	notifService notificationService,
-	feedService threadFeedService,
 	userClient userLookupClient,
 ) *EventConsumer {
 	return &EventConsumer{
 		cfg:          cfg,
 		notifService: notifService,
-		feedService:  feedService,
 		userClient:   userClient,
 	}
 }
@@ -232,191 +190,6 @@ func (c *EventConsumer) handleMessage(ctx context.Context, subject string, paylo
 	}
 }
 
-func (c *EventConsumer) applyNotificationThread(
-	ctx context.Context,
-	eventID string,
-	thread *notificationsrepo.NotificationThread,
-	payload map[string]string,
-	occurredAt time.Time,
-) error {
-	if c.feedService == nil || thread == nil {
-		return nil
-	}
-	_, _, err := c.feedService.UpsertThreadFromEvent(ctx, strings.TrimSpace(eventID), thread, payload, occurredAt)
-	return err
-}
-
-func (c *EventConsumer) applyExistingNotificationThread(
-	ctx context.Context,
-	eventID string,
-	thread *notificationsrepo.NotificationThread,
-	payload map[string]string,
-	occurredAt time.Time,
-) error {
-	if c.feedService == nil || thread == nil {
-		return nil
-	}
-	existing, err := c.feedService.GetThreadByAggregateKey(ctx, thread.UserID, thread.AggregateKey)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		return err
-	}
-	if existing == nil {
-		return nil
-	}
-	thread.ID = existing.ID
-	return c.applyNotificationThread(ctx, eventID, thread, payload, occurredAt)
-}
-
-func (c *EventConsumer) deleteNotificationThread(
-	ctx context.Context,
-	eventID string,
-	userID uuid.UUID,
-	aggregateKey string,
-	kind string,
-	payload map[string]string,
-	occurredAt time.Time,
-) error {
-	if c.feedService == nil || userID == uuid.Nil || strings.TrimSpace(aggregateKey) == "" {
-		return nil
-	}
-	return c.feedService.DeleteThreadFromEvent(ctx, strings.TrimSpace(eventID), userID, aggregateKey, kind, payload, occurredAt)
-}
-
-func (c *EventConsumer) upsertExistingFollowThread(
-	ctx context.Context,
-	eventID string,
-	viewerID uuid.UUID,
-	actorID uuid.UUID,
-	title string,
-	body string,
-	metadata map[string]string,
-	primary notificationsrepo.NotificationActionRecord,
-	occurredAt time.Time,
-) error {
-	if c.feedService == nil || viewerID == uuid.Nil || actorID == uuid.Nil {
-		return nil
-	}
-	aggregateKey := notificationprojector.FollowAggregateKey(viewerID.String(), actorID.String())
-	thread, err := c.feedService.GetThreadByAggregateKey(ctx, viewerID, aggregateKey)
-	if err != nil || thread == nil {
-		return err
-	}
-	mergedMetadata := map[string]string{}
-	if len(thread.Metadata) > 0 {
-		_ = json.Unmarshal(thread.Metadata, &mergedMetadata)
-	}
-	for key, value := range metadata {
-		mergedMetadata[key] = value
-	}
-	updated := *thread
-	if strings.TrimSpace(title) != "" {
-		updated.Title = title
-	}
-	if strings.TrimSpace(body) != "" {
-		updated.Body = body
-	}
-	updated.State = notificationprojector.StateInfo
-	updated.Metadata, _ = json.Marshal(mergedMetadata)
-	updated.PrimaryActionType = nullableString(primary.Type)
-	updated.PrimaryActionLabel = nullableString(primary.Label)
-	updated.PrimaryActionStyle = nullableString(primary.Style)
-	updated.PrimaryActionDeepLink = nullableString(primary.DeepLink)
-	updated.PrimaryActionEnabled = primary.Enabled
-	return c.applyNotificationThread(ctx, strings.TrimSpace(eventID), &updated, mergedMetadata, occurredAt)
-}
-
-func buildNotificationThread(
-	userID uuid.UUID,
-	aggregateKey string,
-	kind string,
-	state string,
-	title string,
-	body string,
-	metadata map[string]string,
-	actorID uuid.UUID,
-	actorDisplayName string,
-	actorUsername string,
-	actorAvatarURL string,
-	targetType string,
-	targetID string,
-	targetParentID string,
-	primaryAction notificationsrepo.NotificationActionRecord,
-	secondaryAction notificationsrepo.NotificationActionRecord,
-	conversationID string,
-	gigID string,
-	quoteID string,
-	videoID string,
-	isRead bool,
-) *notificationsrepo.NotificationThread {
-	if metadata == nil {
-		metadata = map[string]string{}
-	}
-	metadataJSON, _ := json.Marshal(metadata)
-	thread := &notificationsrepo.NotificationThread{
-		UserID:                  userID,
-		AggregateKey:            aggregateKey,
-		Kind:                    kind,
-		State:                   state,
-		Title:                   title,
-		Body:                    body,
-		Metadata:                metadataJSON,
-		TargetType:              targetType,
-		TargetID:                strings.TrimSpace(targetID),
-		TargetParentID:          nullableString(strings.TrimSpace(targetParentID)),
-		PrimaryActionType:       nullableString(primaryAction.Type),
-		PrimaryActionLabel:      nullableString(primaryAction.Label),
-		PrimaryActionStyle:      nullableString(primaryAction.Style),
-		PrimaryActionDeepLink:   nullableString(primaryAction.DeepLink),
-		PrimaryActionEnabled:    primaryAction.Enabled,
-		SecondaryActionType:     nullableString(secondaryAction.Type),
-		SecondaryActionLabel:    nullableString(secondaryAction.Label),
-		SecondaryActionStyle:    nullableString(secondaryAction.Style),
-		SecondaryActionDeepLink: nullableString(secondaryAction.DeepLink),
-		SecondaryActionEnabled:  secondaryAction.Enabled,
-		ConversationID:          parseNullableUUID(conversationID),
-		GigID:                   parseNullableUUID(gigID),
-		QuoteID:                 parseNullableUUID(quoteID),
-		VideoID:                 parseNullableUUID(videoID),
-		IsRead:                  isRead,
-	}
-	if actorID != uuid.Nil {
-		thread.ActorID = models.NullUUID{UUID: actorID, Valid: true}
-	}
-	if strings.TrimSpace(actorUsername) != "" {
-		thread.ActorUsername = nullableString(actorUsername)
-	}
-	if strings.TrimSpace(actorDisplayName) != "" {
-		thread.ActorDisplayName = nullableString(actorDisplayName)
-	}
-	if strings.TrimSpace(actorAvatarURL) != "" {
-		thread.ActorAvatarURL = nullableString(actorAvatarURL)
-	}
-	return thread
-}
-
-func nullableString(value string) models.NullString {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return models.NullString{}
-	}
-	return models.NullString{NullString: sql.NullString{String: value, Valid: true}}
-}
-
-func parseNullableUUID(raw string) models.NullUUID {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return models.NullUUID{}
-	}
-	parsed, err := uuid.Parse(raw)
-	if err != nil {
-		return models.NullUUID{}
-	}
-	return models.NullUUID{UUID: parsed, Valid: true}
-}
-
 func firstNonEmpty(values ...string) string {
 	for _, value := range values {
 		value = strings.TrimSpace(value)
@@ -437,15 +210,15 @@ func cloneStringMap(source map[string]string) map[string]string {
 
 func sanitizeNotificationState(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case notificationprojector.StatePending,
-		notificationprojector.StateAccepted,
-		notificationprojector.StateRejected,
+	case "pending",
+		"accepted",
+		"rejected",
 		"denied",
-		notificationprojector.StateWithdrawn,
-		notificationprojector.StateCancelled,
-		notificationprojector.StateCompleted,
-		notificationprojector.StateExpired,
-		notificationprojector.StateInfo:
+		"withdrawn",
+		"cancelled",
+		"completed",
+		"expired",
+		"info":
 		return strings.ToLower(strings.TrimSpace(raw))
 	default:
 		return ""
@@ -597,8 +370,6 @@ func (c *EventConsumer) handleInteractionLike(ctx context.Context, data interact
 	if data.ThumbnailURL != "" {
 		dataMap["thumbnail_url"] = data.ThumbnailURL
 	}
-	dataMap["action_id"] = "OPEN_VIDEO"
-	dataMap["action_deep_link"] = "vihi://video/" + data.ContentID
 	body := withActorOrFallback(actorDisplayName, "%s liked your video", "Your video was liked")
 	if err := c.notifService.CreateNotification(
 		ctx, ownerUUID, models.NotificationTypeLike,
@@ -607,35 +378,7 @@ func (c *EventConsumer) handleInteractionLike(ctx context.Context, data interact
 	); err != nil {
 		return err
 	}
-	return c.applyNotificationThread(
-		ctx,
-		data.EventID,
-		buildNotificationThread(
-			ownerUUID,
-			notificationprojector.SocialAggregateKey(data.EventID),
-			notificationprojector.KindSocialLike,
-			notificationprojector.StateInfo,
-			"New like",
-			body,
-			dataMap,
-			userUUID,
-			actorDisplayName,
-			data.Username,
-			data.AvatarURL,
-			notificationprojector.TargetVideo,
-			data.ContentID,
-			"",
-			notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.ContentID, true),
-			notificationsrepo.NotificationActionRecord{},
-			"",
-			"",
-			"",
-			data.ContentID,
-			false,
-		),
-		dataMap,
-		time.Now().UTC(),
-	)
+	return nil
 }
 
 func (c *EventConsumer) handleInteractionComment(ctx context.Context, data interactionCommentData) error {
@@ -679,8 +422,6 @@ func (c *EventConsumer) handleInteractionComment(ctx context.Context, data inter
 	if data.ThumbnailURL != "" {
 		dataMap["thumbnail_url"] = data.ThumbnailURL
 	}
-	dataMap["action_id"] = "OPEN_VIDEO"
-	dataMap["action_deep_link"] = "vihi://video/" + data.ContentID
 	if err := c.notifService.CreateNotification(
 		ctx, ownerUUID, models.NotificationTypeComment,
 		withActorOrFallback(actorName, "New comment from %s", "New comment"), body,
@@ -688,35 +429,7 @@ func (c *EventConsumer) handleInteractionComment(ctx context.Context, data inter
 	); err != nil {
 		return err
 	}
-	return c.applyNotificationThread(
-		ctx,
-		data.EventID,
-		buildNotificationThread(
-			ownerUUID,
-			notificationprojector.SocialAggregateKey(data.EventID),
-			notificationprojector.KindSocialComment,
-			notificationprojector.StateInfo,
-			withActorOrFallback(actorName, "New comment from %s", "New comment"),
-			body,
-			dataMap,
-			userUUID,
-			actorName,
-			data.Username,
-			data.AvatarURL,
-			notificationprojector.TargetComment,
-			data.CommentID,
-			"",
-			notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.ContentID, true),
-			notificationsrepo.NotificationActionRecord{},
-			"",
-			"",
-			"",
-			data.ContentID,
-			false,
-		),
-		dataMap,
-		time.Now().UTC(),
-	)
+	return nil
 }
 
 func (c *EventConsumer) handleInteractionMention(ctx context.Context, data interactionCommentData) error {
@@ -746,8 +459,6 @@ func (c *EventConsumer) handleInteractionMention(ctx context.Context, data inter
 			"type":               "mention",
 			"event_id":           data.EventID,
 			"actor_display_name": actorNameFromFields(data.DisplayName, data.Username),
-			"action_id":          "OPEN_VIDEO",
-			"action_deep_link":   "vihi://video/" + data.ContentID,
 		}
 		if data.Username != "" {
 			payload["actor_username"] = data.Username
@@ -765,35 +476,6 @@ func (c *EventConsumer) handleInteractionMention(ctx context.Context, data inter
 		); err != nil {
 			log.Printf("[mention] failed creating mention notification target=%s: %v", mentionedUserID, err)
 		}
-		_ = c.applyNotificationThread(
-			ctx,
-			data.EventID+":"+mentionedUserID,
-			buildNotificationThread(
-				mentionedUUID,
-				notificationprojector.SocialAggregateKey(data.EventID+":"+mentionedUserID),
-				notificationprojector.KindSocialMention,
-				notificationprojector.StateInfo,
-				"Mentioned in comment",
-				body,
-				payload,
-				actorID,
-				actorNameFromFields(data.DisplayName, data.Username),
-				data.Username,
-				data.AvatarURL,
-				notificationprojector.TargetComment,
-				data.CommentID,
-				"",
-				notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.ContentID, true),
-				notificationsrepo.NotificationActionRecord{},
-				"",
-				"",
-				"",
-				data.ContentID,
-				false,
-			),
-			payload,
-			time.Now().UTC(),
-		)
 	}
 	return nil
 }
@@ -828,8 +510,6 @@ func (c *EventConsumer) handleInteractionReply(ctx context.Context, data interac
 		"type":               "reply",
 		"event_id":           data.EventID,
 		"actor_display_name": actorNameFromFields(data.DisplayName, data.Username),
-		"action_id":          "OPEN_VIDEO",
-		"action_deep_link":   "vihi://video/" + data.ContentID,
 	}
 	if data.Username != "" {
 		payload["actor_username"] = data.Username
@@ -849,35 +529,7 @@ func (c *EventConsumer) handleInteractionReply(ctx context.Context, data interac
 	); err != nil {
 		return err
 	}
-	return c.applyNotificationThread(
-		ctx,
-		data.EventID,
-		buildNotificationThread(
-			parentUUID,
-			notificationprojector.SocialAggregateKey(data.EventID),
-			notificationprojector.KindSocialReply,
-			notificationprojector.StateInfo,
-			withActorOrFallback(actorName, "New reply from %s", "New reply"),
-			body,
-			payload,
-			actorID,
-			actorName,
-			data.Username,
-			data.AvatarURL,
-			notificationprojector.TargetComment,
-			data.CommentID,
-			data.ParentID,
-			notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.ContentID, true),
-			notificationsrepo.NotificationActionRecord{},
-			"",
-			"",
-			"",
-			data.ContentID,
-			false,
-		),
-		payload,
-		time.Now().UTC(),
-	)
+	return nil
 }
 
 func (c *EventConsumer) handleInteractionShare(ctx context.Context, data interactionShareData) error {
@@ -924,35 +576,7 @@ func (c *EventConsumer) handleInteractionShare(ctx context.Context, data interac
 	); err != nil {
 		return err
 	}
-	return c.applyNotificationThread(
-		ctx,
-		data.EventID,
-		buildNotificationThread(
-			ownerUUID,
-			notificationprojector.SocialAggregateKey(data.EventID),
-			notificationprojector.KindSocialTrending,
-			notificationprojector.StateInfo,
-			"Video shared",
-			withActorOrFallback(actorName, "%s shared your video", "Your video was shared"),
-			dataMap,
-			userUUID,
-			actorName,
-			data.Username,
-			data.AvatarURL,
-			notificationprojector.TargetVideo,
-			data.ContentID,
-			"",
-			notificationprojector.Action(notificationprojector.ActionOpenVideo, "Open Video", notificationprojector.ActionStylePrimary, "vihi://video/"+data.ContentID, true),
-			notificationsrepo.NotificationActionRecord{},
-			"",
-			"",
-			"",
-			data.ContentID,
-			false,
-		),
-		dataMap,
-		time.Now().UTC(),
-	)
+	return nil
 }
 
 // User event types (CloudEvents type field; unknown types are ignored for future compatibility)
@@ -964,7 +588,6 @@ type userFollowEventData struct {
 	FollowerID          string `json:"follower_id"`
 	FollowingID         string `json:"following_id"`
 	EventID             string `json:"event_id,omitempty"`
-	AggregateKey        string `json:"aggregate_key,omitempty"`
 	FollowerDisplayName string `json:"follower_display_name,omitempty"`
 	FollowerUsername    string `json:"follower_username,omitempty"`
 	FollowerAvatarURL   string `json:"follower_avatar_url,omitempty"`
@@ -993,24 +616,6 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) e
 	if err != nil {
 		return err
 	}
-	occurredAt := time.Now().UTC()
-	if ce.Time != "" {
-		if parsed, parseErr := time.Parse(time.RFC3339, ce.Time); parseErr == nil {
-			occurredAt = parsed.UTC()
-		}
-	}
-	aggregateKey := strings.TrimSpace(data.AggregateKey)
-	if aggregateKey == "" {
-		aggregateKey = notificationprojector.FollowAggregateKey(data.FollowingID, data.FollowerID)
-	}
-	eventPayload := map[string]string{
-		"follower_id":  data.FollowerID,
-		"following_id": data.FollowingID,
-	}
-	if data.EventID != "" {
-		eventPayload["event_id"] = data.EventID
-	}
-
 	if ce.Type == userEventTypeUnfollowCreated {
 		return nil
 	}
@@ -1023,11 +628,6 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) e
 		"actor_display_name": actorName,
 		"actor_username":     data.FollowerUsername,
 		"actor_avatar_url":   data.FollowerAvatarURL,
-		"action_id":          "OPEN_PROFILE",
-		"action_deep_link":   "vihi://profile/" + data.FollowerID,
-	}
-	threadMetadata := map[string]string{
-		"event_id": firstNonEmpty(data.EventID, ce.ID),
 	}
 	if err := c.notifService.CreateNotification(
 		ctx, followingID, models.NotificationTypeFollow,
@@ -1036,45 +636,12 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) e
 	); err != nil {
 		return err
 	}
-	if err := c.applyNotificationThread(
-		ctx,
-		firstNonEmpty(data.EventID, ce.ID),
-		buildNotificationThread(
-			followingID,
-			aggregateKey,
-			notificationprojector.KindFollowReceived,
-			notificationprojector.StateInfo,
-			"New follower",
-			withActorOrFallback(actorName, "%s started following you", "You have a new follower"),
-			threadMetadata,
-			followerID,
-			actorName,
-			data.FollowerUsername,
-			data.FollowerAvatarURL,
-			notificationprojector.TargetUser,
-			data.FollowerID,
-			"",
-			notificationsrepo.NotificationActionRecord{},
-			notificationsrepo.NotificationActionRecord{},
-			"",
-			"",
-			"",
-			"",
-			false,
-		),
-		eventPayload,
-		occurredAt,
-	); err != nil {
-		return err
-	}
 	if isFollowerMilestone(data.FollowerCount) {
 		milestonePayload := map[string]string{
-			"type":             "milestone",
-			"event_id":         ce.ID + ":milestone",
-			"milestone_kind":   "followers",
-			"milestone_value":  strconv.FormatInt(data.FollowerCount, 10),
-			"action_id":        "OPEN_PROFILE",
-			"action_deep_link": "vihi://profile/" + data.FollowingID,
+			"type":            "milestone",
+			"event_id":        ce.ID + ":milestone",
+			"milestone_kind":  "followers",
+			"milestone_value": strconv.FormatInt(data.FollowerCount, 10),
 		}
 		return c.notifService.CreateNotification(
 			ctx, followingID, models.NotificationTypeMilestone,
@@ -1120,35 +687,7 @@ func (c *EventConsumer) handleVideoProcessedEvent(ctx context.Context, payload [
 	); err != nil {
 		return err
 	}
-	return c.applyNotificationThread(
-		ctx,
-		ce.ID,
-		buildNotificationThread(
-			userID,
-			notificationprojector.VideoWorkflowAggregateKey(data.UserID, data.VideoID, "ready"),
-			notificationprojector.KindVideoWorkflow,
-			notificationprojector.StateCompleted,
-			"Video ready",
-			"Your video is ready to watch",
-			dataMap,
-			uuid.Nil,
-			"",
-			"",
-			"",
-			notificationprojector.TargetVideo,
-			data.VideoID,
-			"",
-			notificationprojector.Action(notificationprojector.ActionOpenVideo, "Watch", notificationprojector.ActionStylePrimary, "vihi://video/"+data.VideoID, true),
-			notificationsrepo.NotificationActionRecord{},
-			"",
-			"",
-			"",
-			data.VideoID,
-			false,
-		),
-		dataMap,
-		time.Now().UTC(),
-	)
+	return nil
 }
 
 // Chat event types (CloudEvents type field; unknown types ignored for future compatibility)
@@ -1158,7 +697,6 @@ const chatEventTypeMessageSent = "vihi.chat.message.sent"
 type chatMessageEventData struct {
 	MessageID            string `json:"message_id"`
 	EventID              string `json:"event_id,omitempty"`
-	AggregateKey         string `json:"aggregate_key,omitempty"`
 	ConversationID       string `json:"conversation_id"`
 	WorkflowInstanceID   string `json:"workflow_instance_id,omitempty"`
 	SmartProjectionKey   string `json:"smart_projection_key,omitempty"`
@@ -1258,7 +796,7 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 	data["message_preview"] = body
 	if notifType == models.NotificationTypeSmartMessage {
 		data["action_id"] = "OPEN_CHAT"
-		data["action_deep_link"] = notificationprojector.CanonicalChatDeepLink(event.ConversationID)
+		data["action_deep_link"] = "vihi://chat/" + event.ConversationID
 	}
 	err = c.notifService.CreateNotification(
 		ctx, recipientID, notifType,
@@ -1268,56 +806,6 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 	if err != nil {
 		log.Printf("[chat] CreateNotification failed event_id=%s: %v", ce.ID, err)
 		return err
-	}
-	if notifType == models.NotificationTypeSmartMessage && event.NotificationEligible {
-		state := notificationprojector.StateInfo
-		if normalizedState := sanitizeNotificationState(data["interaction_state"]); normalizedState != "" {
-			state = normalizedState
-		} else if normalizedState := workflowNotificationState(data["workflow_state"]); normalizedState != "" {
-			state = normalizedState
-		}
-		aggregateKey := strings.TrimSpace(event.AggregateKey)
-		if aggregateKey == "" {
-			aggregateKey = notificationprojector.SmartGigAggregateKey(
-				event.RecipientID,
-				firstNonEmpty(event.SmartProjectionKey, event.WorkflowInstanceID, event.MessageID),
-			)
-		}
-		kind := notificationprojector.KindSmartGig
-		if strings.TrimSpace(event.NotificationKind) == notificationprojector.KindGigRating {
-			kind = notificationprojector.KindGigRating
-		}
-		if err := c.applyNotificationThread(
-			ctx,
-			firstNonEmpty(event.EventID, ce.ID),
-			buildNotificationThread(
-				recipientID,
-				aggregateKey,
-				kind,
-				state,
-				title,
-				body,
-				data,
-				senderID,
-				actorName,
-				event.SenderUsername,
-				event.SenderAvatarURL,
-				notificationprojector.TargetConversation,
-				event.ConversationID,
-				"",
-				notificationprojector.Action(notificationprojector.ActionOpenChat, "Open Chat", notificationprojector.ActionStylePrimary, notificationprojector.CanonicalChatDeepLink(event.ConversationID), true),
-				notificationsrepo.NotificationActionRecord{},
-				event.ConversationID,
-				event.GigID,
-				"",
-				"",
-				false,
-			),
-			data,
-			time.Now().UTC(),
-		); err != nil {
-			return err
-		}
 	}
 	log.Printf("[chat] notification created for event_id=%s", ce.ID)
 	return nil
@@ -1368,15 +856,15 @@ func workflowNotificationState(raw string) string {
 	normalized = strings.TrimPrefix(normalized, "gig_workflow_state_")
 	switch normalized {
 	case "awaiting_hire", "awaiting_worker_start", "awaiting_start_approval", "in_progress", "completion_requested", "happy_code_issued":
-		return notificationprojector.StatePending
+		return "pending"
 	case "completed":
-		return notificationprojector.StateCompleted
+		return "completed"
 	case "cancelled_by_poster", "cancelled_by_worker":
-		return notificationprojector.StateCancelled
+		return "cancelled"
 	case "superseded":
-		return notificationprojector.StateRejected
+		return "rejected"
 	case "cancellation_requested_by_poster", "cancellation_requested_by_worker":
-		return notificationprojector.StateInfo
+		return "info"
 	default:
 		return ""
 	}
@@ -1451,24 +939,6 @@ func encodeClientActions(raw interface{}) string {
 	return string(payload)
 }
 
-func setInteractionMetadata(data map[string]string, state string, actions ...map[string]string) {
-	state = strings.TrimSpace(state)
-	if state == "" {
-		delete(data, "interaction_state")
-	} else {
-		data["interaction_state"] = state
-	}
-	if len(actions) == 0 {
-		delete(data, "client_actions")
-		return
-	}
-	if encoded := encodeClientActions(actions); encoded != "" {
-		data["client_actions"] = encoded
-		return
-	}
-	delete(data, "client_actions")
-}
-
 // Gig event types (published by gig-service to vihi.gig.events.v1)
 const (
 	gigEventCreated        = "gig.created"
@@ -1482,23 +952,10 @@ const (
 	gigEventQuoteWithdrawn = "gig.quote.withdrawn"
 )
 
-func suppressGigConversationNotification(payload gigEventPayload) bool {
-	if strings.TrimSpace(payload.ConversationID) == "" {
-		return false
-	}
-	switch payload.Event {
-	case gigEventQuoteAccepted, gigEventHired, gigEventCompleted, gigEventCancelled:
-		return true
-	default:
-		return false
-	}
-}
-
 // gigEventPayload is the JSON payload for gig events (gig-service producer)
 type gigEventPayload struct {
 	Event              string   `json:"event"`
 	EventID            string   `json:"event_id,omitempty"`
-	AggregateKey       string   `json:"aggregate_key,omitempty"`
 	WorkflowInstanceID string   `json:"workflow_instance_id,omitempty"`
 	GigID              string   `json:"gig_id"`
 	QuoteID            string   `json:"quote_id"`
@@ -1553,7 +1010,6 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 	if payload.ConversationID != "" {
 		data["conversation_id"] = payload.ConversationID
 	}
-	occurredAt := time.Now().UTC()
 	actorName := actorNameFromFields(payload.ActorUsername, payload.ActorUsername)
 
 	switch payload.Event {
@@ -1562,8 +1018,6 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 		if err != nil {
 			return nil
 		}
-		data["action_id"] = "OPEN_GIG"
-		data["action_deep_link"] = "vihi://gig/" + payload.GigID
 		return c.fanOutNewGigPostingPush(ctx, posterID, gigUUID, payload, data)
 
 	case gigEventQuotePlaced:
@@ -1592,37 +1046,7 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 		); err != nil {
 			return err
 		}
-		return c.applyNotificationThread(
-			ctx,
-			eventID,
-			buildNotificationThread(
-				posterID,
-				notificationprojector.QuoteReceivedAggregateKey(payload.PosterID, payload.QuoteID),
-				notificationprojector.KindGigQuoteReceived,
-				notificationprojector.StateInfo,
-				"New quote",
-				withActorOrFallback(actorName, "%s placed a quote on your gig", "A quote was placed on your gig"),
-				map[string]string{
-					"event_id": firstNonEmpty(payload.EventID, eventID),
-				},
-				quoterID,
-				actorName,
-				payload.ActorUsername,
-				payload.ActorAvatarURL,
-				notificationprojector.TargetGig,
-				payload.GigID,
-				"",
-				notificationsrepo.NotificationActionRecord{},
-				notificationsrepo.NotificationActionRecord{},
-				"",
-				payload.GigID,
-				payload.QuoteID,
-				"",
-				false,
-			),
-			data,
-			occurredAt,
-		)
+		return nil
 
 	case gigEventQuoteAccepted:
 		quoterID, err := uuid.Parse(payload.QuoterID)
@@ -1644,37 +1068,7 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 		); err != nil {
 			return err
 		}
-		return c.applyNotificationThread(
-			ctx,
-			eventID,
-			buildNotificationThread(
-				quoterID,
-				notificationprojector.QuoteOutcomeAggregateKey(payload.QuoterID, payload.QuoteID),
-				notificationprojector.KindGigQuoteOutcome,
-				notificationprojector.StateInfo,
-				"Quote accepted",
-				"Your quote was accepted.",
-				map[string]string{
-					"event_id": firstNonEmpty(payload.EventID, eventID),
-				},
-				posterID,
-				actorName,
-				payload.ActorUsername,
-				payload.ActorAvatarURL,
-				notificationprojector.TargetGig,
-				payload.GigID,
-				"",
-				notificationsrepo.NotificationActionRecord{},
-				notificationsrepo.NotificationActionRecord{},
-				payload.ConversationID,
-				payload.GigID,
-				payload.QuoteID,
-				"",
-				false,
-			),
-			data,
-			occurredAt,
-		)
+		return nil
 
 	case gigEventQuoteRejected:
 		quoterID, err := uuid.Parse(payload.QuoterID)
@@ -1700,37 +1094,7 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 		); err != nil {
 			return err
 		}
-		return c.applyNotificationThread(
-			ctx,
-			eventID,
-			buildNotificationThread(
-				quoterID,
-				notificationprojector.QuoteOutcomeAggregateKey(payload.QuoterID, payload.QuoteID),
-				notificationprojector.KindGigQuoteOutcome,
-				notificationprojector.StateInfo,
-				"Quote declined",
-				body,
-				map[string]string{
-					"event_id": firstNonEmpty(payload.EventID, eventID),
-				},
-				posterID,
-				actorName,
-				payload.ActorUsername,
-				payload.ActorAvatarURL,
-				notificationprojector.TargetGig,
-				payload.GigID,
-				"",
-				notificationsrepo.NotificationActionRecord{},
-				notificationsrepo.NotificationActionRecord{},
-				"",
-				payload.GigID,
-				payload.QuoteID,
-				"",
-				false,
-			),
-			data,
-			occurredAt,
-		)
+		return nil
 
 	case gigEventQuoteWithdrawn, gigEventHired, gigEventCompleted, gigEventCancelled:
 		return nil
@@ -1755,37 +1119,7 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 		); err != nil {
 			return err
 		}
-		return c.applyNotificationThread(
-			ctx,
-			eventID,
-			buildNotificationThread(
-				quoterID,
-				notificationprojector.GigLifecycleAggregateKey(payload.QuoterID, payload.GigID, "quota_refunded"),
-				notificationprojector.KindGigQuotaRefunded,
-				notificationprojector.StateInfo,
-				"Quote quota refunded",
-				"Your quote quota has been refunded.",
-				map[string]string{
-					"event_id": firstNonEmpty(payload.EventID, eventID),
-				},
-				posterID,
-				actorName,
-				payload.ActorUsername,
-				payload.ActorAvatarURL,
-				notificationprojector.TargetGig,
-				payload.GigID,
-				"",
-				notificationsrepo.NotificationActionRecord{},
-				notificationsrepo.NotificationActionRecord{},
-				"",
-				payload.GigID,
-				payload.QuoteID,
-				"",
-				false,
-			),
-			data,
-			occurredAt,
-		)
+		return nil
 
 	default:
 		log.Printf("[gig] unknown gig event type: %s", payload.Event)

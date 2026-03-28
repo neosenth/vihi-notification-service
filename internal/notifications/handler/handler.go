@@ -13,10 +13,6 @@ import (
 	"git.xsenth.com/neosenth/vihi-gen-go/notification/v1/notificationv1connect"
 	basemodels "git.xsenth.com/neosenth/vihi-notification-service/internal/models"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/middleware"
-	notificationsrepo "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/repository"
-	notificationprojector "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/projector"
-	feedservice "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/service"
-	notificationstream "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/stream"
 	deliveryservice "git.xsenth.com/neosenth/vihi-notification-service/internal/service"
 	"git.xsenth.com/neosenth/vihi-notification-service/pkg/errutil"
 	"github.com/google/uuid"
@@ -24,17 +20,10 @@ import (
 
 type NotificationHandler struct {
 	deliveryService *deliveryservice.NotificationService
-	feedService     *feedservice.FeedService
 }
 
-func NewNotificationHandler(
-	deliveryService *deliveryservice.NotificationService,
-	feedService *feedservice.FeedService,
-) *NotificationHandler {
-	return &NotificationHandler{
-		deliveryService: deliveryService,
-		feedService:     feedService,
-	}
+func NewNotificationHandler(deliveryService *deliveryservice.NotificationService) *NotificationHandler {
+	return &NotificationHandler{deliveryService: deliveryService}
 }
 
 var _ notificationv1connect.NotificationServiceHandler = (*NotificationHandler)(nil)
@@ -165,25 +154,25 @@ func (h *NotificationHandler) ListNotifications(
 		return nil, errutil.ToConnectError(errutil.ErrUnauthorized)
 	}
 
-	kindFilter := ""
-	if req.Msg.KindFilter != nil {
-		kindFilter = kindToString(*req.Msg.KindFilter)
-	}
-	threads, nextCursor, unreadCount, err := h.feedService.ListNotifications(
+	typeFilter := kindFilterToNotificationType(req.Msg.KindFilter)
+
+	itemsData, nextCursor, unreadCount, err := h.deliveryService.ListNotifications(
 		ctx,
 		userID,
 		int(req.Msg.PageSize),
 		req.Msg.Cursor,
 		req.Msg.UnreadOnly,
-		kindFilter,
+		typeFilter,
 	)
 	if err != nil {
 		return nil, errutil.ToConnectError(err)
 	}
-	items := make([]*notificationv1.NotificationThread, 0, len(threads))
-	for _, thread := range threads {
-		items = append(items, threadToProto(thread))
+
+	items := make([]*notificationv1.NotificationThread, 0, len(itemsData))
+	for _, item := range itemsData {
+		items = append(items, notificationToProto(item))
 	}
+
 	return connect.NewResponse(&notificationv1.ListNotificationsResponse{
 		Notifications: items,
 		NextCursor:    nextCursor,
@@ -202,9 +191,11 @@ func (h *NotificationHandler) StreamNotifications(
 	if userID == uuid.Nil {
 		return errutil.ToConnectError(errutil.ErrUnauthorized)
 	}
+
 	log.Printf("[notifications-stream] subscribe user=%s", userID)
 	defer log.Printf("[notifications-stream] unsubscribe user=%s", userID)
-	events, closeFn, err := h.feedService.SubscribeStreamEvents(ctx, userID)
+
+	events, closeFn, err := h.deliveryService.SubscribeStreamEvents(ctx, userID)
 	if err != nil {
 		return errutil.ToConnectError(err)
 	}
@@ -214,10 +205,10 @@ func (h *NotificationHandler) StreamNotifications(
 		}
 	}()
 
-	initial, _, initialUnreadCount, err := h.feedService.ListNotifications(ctx, userID, 20, "", false, "")
+	initial, _, initialUnreadCount, err := h.deliveryService.ListNotifications(ctx, userID, 20, "", false, "")
 	currentUnreadCount := int32(initialUnreadCount)
 	if err != nil {
-		if unreadCount, unreadErr := h.feedService.GetUnreadCount(ctx, userID); unreadErr == nil {
+		if unreadCount, unreadErr := h.deliveryService.GetUnreadCount(ctx, userID); unreadErr == nil {
 			currentUnreadCount = int32(unreadCount)
 		}
 	}
@@ -237,7 +228,7 @@ func (h *NotificationHandler) StreamNotifications(
 		return nil
 	}
 	refreshUnreadCount := func() {
-		unreadCount, unreadErr := h.feedService.GetUnreadCount(ctx, userID)
+		unreadCount, unreadErr := h.deliveryService.GetUnreadCount(ctx, userID)
 		if unreadErr != nil {
 			return
 		}
@@ -247,17 +238,14 @@ func (h *NotificationHandler) StreamNotifications(
 	if err := send(notificationKeepaliveEvent(time.Now())); err != nil {
 		return err
 	}
-
-	if err == nil {
-		for _, thread := range initial {
-			if err := send(&notificationv1.NotificationStreamEvent{
-				EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_UPSERT_THREAD,
-				Payload: &notificationv1.NotificationStreamEvent_Thread{
-					Thread: threadToProto(thread),
-				},
-			}); err != nil {
-				return err
-			}
+	for _, item := range initial {
+		if err := send(&notificationv1.NotificationStreamEvent{
+			EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_UPSERT_THREAD,
+			Payload: &notificationv1.NotificationStreamEvent_Thread{
+				Thread: notificationToProto(item),
+			},
+		}); err != nil {
+			return err
 		}
 	}
 
@@ -280,25 +268,23 @@ func (h *NotificationHandler) StreamNotifications(
 				return nil
 			}
 			switch evt.EventType {
-			case notificationstream.EventTypeMarkAllRead:
+			case "mark_all_read":
 				currentUnreadCount = 0
 				if err := send(&notificationv1.NotificationStreamEvent{
 					EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_MARK_ALL_READ,
 					Payload: &notificationv1.NotificationStreamEvent_MarkAllRead{
-						MarkAllRead: &notificationv1.MarkAllNotificationsReadEvent{ThreadVersion: evt.ThreadVersion},
+						MarkAllRead: &notificationv1.MarkAllNotificationsReadEvent{},
 					},
 				}); err != nil {
 					return err
 				}
-			case notificationstream.EventTypeDeleteThread:
+			case "deleted":
 				refreshUnreadCount()
 				if err := send(&notificationv1.NotificationStreamEvent{
 					EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_DELETE_THREAD,
 					Payload: &notificationv1.NotificationStreamEvent_DeleteThread{
 						DeleteThread: &notificationv1.DeleteNotificationThreadEvent{
 							NotificationId: evt.NotificationID,
-							AggregateKey:   evt.AggregateKey,
-							ThreadVersion:  evt.ThreadVersion,
 						},
 					},
 				}); err != nil {
@@ -309,15 +295,15 @@ func (h *NotificationHandler) StreamNotifications(
 				if err != nil {
 					continue
 				}
-				thread, err := h.feedService.GetThreadByID(ctx, userID, notificationID)
-				if err != nil || thread == nil {
+				item, err := h.deliveryService.GetNotificationByID(ctx, userID, notificationID)
+				if err != nil || item == nil {
 					continue
 				}
 				refreshUnreadCount()
 				if err := send(&notificationv1.NotificationStreamEvent{
 					EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_UPSERT_THREAD,
 					Payload: &notificationv1.NotificationStreamEvent_Thread{
-						Thread: threadToProto(*thread),
+						Thread: notificationToProto(*item),
 					},
 				}); err != nil {
 					return err
@@ -350,13 +336,16 @@ func (h *NotificationHandler) MarkNotificationRead(
 	if err != nil {
 		return nil, errutil.ToConnectError(errutil.ErrInvalidInput)
 	}
-	thread, err := h.feedService.MarkNotificationRead(ctx, userID, notificationID)
+	if err := h.deliveryService.MarkAsRead(ctx, notificationID, userID); err != nil {
+		return nil, errutil.ToConnectError(err)
+	}
+	item, err := h.deliveryService.GetNotificationByID(ctx, userID, notificationID)
 	if err != nil {
 		return nil, errutil.ToConnectError(err)
 	}
-	resp := &notificationv1.MarkNotificationReadResponse{Success: thread != nil}
-	if thread != nil {
-		resp.Notification = threadToProto(*thread)
+	resp := &notificationv1.MarkNotificationReadResponse{Success: item != nil}
+	if item != nil {
+		resp.Notification = notificationToProto(*item)
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -369,14 +358,13 @@ func (h *NotificationHandler) MarkAllNotificationsRead(
 	if userID == uuid.Nil {
 		return nil, errutil.ToConnectError(errutil.ErrUnauthorized)
 	}
-	count, version, err := h.feedService.MarkAllNotificationsRead(ctx, userID)
+	count, err := h.deliveryService.MarkAllAsRead(ctx, userID)
 	if err != nil {
 		return nil, errutil.ToConnectError(err)
 	}
 	return connect.NewResponse(&notificationv1.MarkAllNotificationsReadResponse{
-		Success:       true,
-		MarkedCount:   int32(count),
-		ThreadVersion: version,
+		Success:     true,
+		MarkedCount: int32(count),
 	}), nil
 }
 
@@ -388,101 +376,186 @@ func (h *NotificationHandler) GetUnreadNotificationCount(
 	if userID == uuid.Nil {
 		return nil, errutil.ToConnectError(errutil.ErrUnauthorized)
 	}
-	count, err := h.feedService.GetUnreadCount(ctx, userID)
+	count, err := h.deliveryService.GetUnreadCount(ctx, userID)
 	if err != nil {
 		return nil, errutil.ToConnectError(err)
 	}
 	return connect.NewResponse(&notificationv1.GetUnreadNotificationCountResponse{Count: int32(count)}), nil
 }
 
-func threadToProto(thread notificationsrepo.NotificationThread) *notificationv1.NotificationThread {
+func notificationToProto(item basemodels.Notification) *notificationv1.NotificationThread {
+	metadata := notificationMetadata(item.Data)
 	out := &notificationv1.NotificationThread{
-		Id:           thread.ID.String(),
-		AggregateKey: thread.AggregateKey,
-		Kind:         kindToProto(thread.Kind),
-		State:        stateToProto(thread.State),
-		Title:        thread.Title,
-		Body:         thread.Body,
-		Target: &notificationv1.NotificationTarget{
-			Type: targetTypeToProto(thread.TargetType),
-			Id:   thread.TargetID,
-		},
-		IsRead:        thread.IsRead,
-		CreatedAt:     thread.CreatedAt.Unix(),
-		UpdatedAt:     thread.UpdatedAt.Unix(),
-		ThreadVersion: thread.ThreadVersion,
+		Id:            item.ID.String(),
+		SourceEventId: item.SourceEventID,
+		Kind:          typeToProtoKind(item.Type),
+		State:         metadataStateToProto(item.Type, metadata),
+		Title:         item.Title,
+		Body:          item.Body.String,
+		Metadata:      metadata,
+		IsRead:        item.IsRead,
+		CreatedAt:     item.CreatedAt.Unix(),
+		UpdatedAt:     item.CreatedAt.Unix(),
 	}
-	if thread.TargetParentID.Valid {
-		out.Target.ParentId = thread.TargetParentID.String
+	if actor := actorToProto(item, metadata); actor != nil {
+		out.Actor = actor
 	}
-	if len(thread.Metadata) > 0 {
-		meta := map[string]string{}
-		_ = json.Unmarshal(thread.Metadata, &meta)
-		out.Metadata = meta
+	if target := targetToProto(item, metadata); target != nil {
+		out.Target = target
 	}
-	if thread.ActorID.Valid || thread.ActorUsername.Valid || thread.ActorDisplayName.Valid || thread.ActorAvatarURL.Valid {
-		out.Actor = &notificationv1.NotificationActor{
-			Username:    thread.ActorUsername.String,
-			DisplayName: thread.ActorDisplayName.String,
-			AvatarUrl:   thread.ActorAvatarURL.String,
-		}
-		if thread.ActorID.Valid {
-			out.Actor.UserId = thread.ActorID.UUID.String()
-		}
+	if conversationID := firstNonEmpty(metadata["conversation_id"]); conversationID != "" {
+		out.ConversationId = &conversationID
 	}
-	if action := actionToProto(
-		thread.PrimaryActionType,
-		thread.PrimaryActionLabel,
-		thread.PrimaryActionStyle,
-		thread.PrimaryActionDeepLink,
-		thread.PrimaryActionEnabled,
-	); action != nil {
-		out.PrimaryAction = action
+	if gigID := firstNonEmpty(metadata["gig_id"], targetIDForProto(item, metadata, "gig")); gigID != "" {
+		out.GigId = &gigID
 	}
-	if action := actionToProto(
-		thread.SecondaryActionType,
-		thread.SecondaryActionLabel,
-		thread.SecondaryActionStyle,
-		thread.SecondaryActionDeepLink,
-		thread.SecondaryActionEnabled,
-	); action != nil {
-		out.SecondaryAction = action
+	if quoteID := firstNonEmpty(metadata["quote_id"], targetIDForProto(item, metadata, "quote")); quoteID != "" {
+		out.QuoteId = &quoteID
 	}
-	if thread.ConversationID.Valid {
-		value := thread.ConversationID.UUID.String()
-		out.ConversationId = &value
-	}
-	if thread.GigID.Valid {
-		value := thread.GigID.UUID.String()
-		out.GigId = &value
-	}
-	if thread.QuoteID.Valid {
-		value := thread.QuoteID.UUID.String()
-		out.QuoteId = &value
-	}
-	if thread.VideoID.Valid {
-		value := thread.VideoID.UUID.String()
-		out.ContentId = &value
+	if contentID := firstNonEmpty(metadata["content_id"], metadata["video_id"], targetIDForProto(item, metadata, "video")); contentID != "" {
+		out.ContentId = &contentID
 	}
 	return out
 }
 
-func actionToProto(
-	actionType basemodels.NullString,
-	label basemodels.NullString,
-	style basemodels.NullString,
-	deepLink basemodels.NullString,
-	enabled bool,
-) *notificationv1.NotificationAction {
-	if !actionType.Valid {
+func notificationMetadata(raw json.RawMessage) map[string]string {
+	if len(raw) == 0 {
+		return map[string]string{}
+	}
+	meta := map[string]string{}
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		return map[string]string{}
+	}
+	return meta
+}
+
+func actorToProto(item basemodels.Notification, metadata map[string]string) *notificationv1.NotificationActor {
+	userID := ""
+	if item.ActorID.Valid {
+		userID = item.ActorID.UUID.String()
+	}
+	username := firstNonEmpty(metadata["actor_username"])
+	displayName := firstNonEmpty(metadata["actor_display_name"], username)
+	avatarURL := firstNonEmpty(metadata["actor_avatar_url"])
+	if userID == "" && username == "" && displayName == "" && avatarURL == "" {
 		return nil
 	}
-	return &notificationv1.NotificationAction{
-		ActionType: actionTypeToProto(actionType.String),
-		Label:      label.String,
-		Style:      actionStyleToProto(style.String),
-		DeepLink:   deepLink.String,
-		Enabled:    enabled,
+	return &notificationv1.NotificationActor{
+		UserId:      userID,
+		Username:    username,
+		DisplayName: displayName,
+		AvatarUrl:   avatarURL,
+	}
+}
+
+func targetToProto(item basemodels.Notification, metadata map[string]string) *notificationv1.NotificationTarget {
+	targetType := strings.TrimSpace(item.TargetType.String)
+	targetID := targetIDForProto(item, metadata, targetType)
+	parentID := firstNonEmpty(metadata["target_parent_id"], metadata["parent_comment_id"])
+	if targetType == "" && targetID == "" && parentID == "" {
+		return nil
+	}
+	return &notificationv1.NotificationTarget{
+		Type:     targetTypeToProto(targetType),
+		Id:       targetID,
+		ParentId: parentID,
+	}
+}
+
+func targetIDForProto(item basemodels.Notification, metadata map[string]string, targetType string) string {
+	if item.TargetID.Valid {
+		return item.TargetID.UUID.String()
+	}
+	switch strings.TrimSpace(targetType) {
+	case "user":
+		return firstNonEmpty(metadata["actor_user_id"], metadata["follower_id"])
+	case "video":
+		return firstNonEmpty(metadata["content_id"], metadata["video_id"])
+	case "comment":
+		return firstNonEmpty(metadata["comment_id"])
+	case "gig":
+		return firstNonEmpty(metadata["gig_id"])
+	case "quote":
+		return firstNonEmpty(metadata["quote_id"])
+	case "conversation", "message":
+		return firstNonEmpty(metadata["conversation_id"])
+	default:
+		return firstNonEmpty(
+			metadata["target_id"],
+			metadata["content_id"],
+			metadata["gig_id"],
+			metadata["quote_id"],
+			metadata["conversation_id"],
+		)
+	}
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
+}
+
+func kindFilterToNotificationType(kind *notificationv1.NotificationKind) string {
+	if kind == nil {
+		return ""
+	}
+	switch *kind {
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_LIKE:
+		return basemodels.NotificationTypeLike
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_FOLLOW_RECEIVED:
+		return basemodels.NotificationTypeFollow
+	default:
+		return ""
+	}
+}
+
+func typeToProtoKind(notificationType string) notificationv1.NotificationKind {
+	switch strings.TrimSpace(notificationType) {
+	case basemodels.NotificationTypeLike:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_LIKE
+	case basemodels.NotificationTypeComment:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_COMMENT
+	case basemodels.NotificationTypeMention:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_MENTION
+	case basemodels.NotificationTypeReply:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_REPLY
+	case basemodels.NotificationTypeMilestone:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_MILESTONE
+	case basemodels.NotificationTypeTrending:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_TRENDING
+	case basemodels.NotificationTypeFollow:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_FOLLOW_RECEIVED
+	case basemodels.NotificationTypeNewQuote:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTE_RECEIVED
+	case basemodels.NotificationTypeQuoteAccepted, basemodels.NotificationTypeQuoteRejected:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTE_OUTCOME
+	case basemodels.NotificationTypeQuotaRefunded:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTA_REFUNDED
+	case basemodels.NotificationTypeVideoReady:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_VIDEO_WORKFLOW
+	case basemodels.NotificationTypeNewGigPosting,
+		basemodels.NotificationTypeSmartMessage,
+		basemodels.NotificationTypeHired,
+		basemodels.NotificationTypeGigCompleted,
+		basemodels.NotificationTypeGigCancelled,
+		basemodels.NotificationTypeNewsletter,
+		basemodels.NotificationTypeMarketing:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_SYSTEM
+	default:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_UNSPECIFIED
+	}
+}
+
+func metadataStateToProto(notificationType string, metadata map[string]string) notificationv1.NotificationState {
+	switch strings.TrimSpace(notificationType) {
+	case basemodels.NotificationTypeVideoReady:
+		return notificationv1.NotificationState_NOTIFICATION_STATE_COMPLETED
+	default:
+		return notificationv1.NotificationState_NOTIFICATION_STATE_INFO
 	}
 }
 
@@ -512,180 +585,23 @@ func deviceTypeToProto(dt string) notificationv1.DeviceType {
 	}
 }
 
-func kindToString(kind notificationv1.NotificationKind) string {
-	switch kind {
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_LIKE:
-		return notificationprojector.KindSocialLike
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_COMMENT:
-		return notificationprojector.KindSocialComment
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_MENTION:
-		return notificationprojector.KindSocialMention
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_REPLY:
-		return notificationprojector.KindSocialReply
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_MILESTONE:
-		return notificationprojector.KindSocialMilestone
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_TRENDING:
-		return notificationprojector.KindSocialTrending
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_FOLLOW_RECEIVED:
-		return notificationprojector.KindFollowReceived
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTE_RECEIVED:
-		return notificationprojector.KindGigQuoteReceived
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTE_OUTCOME:
-		return notificationprojector.KindGigQuoteOutcome
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_HIRED:
-		return notificationprojector.KindGigHired
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_COMPLETED:
-		return notificationprojector.KindGigCompleted
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_CANCELLED:
-		return notificationprojector.KindGigCancelled
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTA_REFUNDED:
-		return notificationprojector.KindGigQuotaRefunded
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_RATING:
-		return notificationprojector.KindGigRating
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_HAPPY_CODE:
-		return notificationprojector.KindGigHappyCode
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_SMART_GIG:
-		return notificationprojector.KindSmartGig
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_VIDEO_WORKFLOW:
-		return notificationprojector.KindVideoWorkflow
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_SYSTEM:
-		return notificationprojector.KindSystem
-	default:
-		return ""
-	}
-}
-
-func kindToProto(kind string) notificationv1.NotificationKind {
-	switch strings.TrimSpace(kind) {
-	case notificationprojector.KindSocialLike:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_LIKE
-	case notificationprojector.KindSocialComment:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_COMMENT
-	case notificationprojector.KindSocialMention:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_MENTION
-	case notificationprojector.KindSocialReply:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_REPLY
-	case notificationprojector.KindSocialMilestone:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_MILESTONE
-	case notificationprojector.KindSocialTrending:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_TRENDING
-	case notificationprojector.KindFollowReceived:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_FOLLOW_RECEIVED
-	case notificationprojector.KindGigQuoteReceived:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTE_RECEIVED
-	case notificationprojector.KindGigQuoteOutcome:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTE_OUTCOME
-	case notificationprojector.KindGigHired:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_HIRED
-	case notificationprojector.KindGigCompleted:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_COMPLETED
-	case notificationprojector.KindGigCancelled:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_CANCELLED
-	case notificationprojector.KindGigQuotaRefunded:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTA_REFUNDED
-	case notificationprojector.KindGigRating:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_RATING
-	case notificationprojector.KindGigHappyCode:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_HAPPY_CODE
-	case notificationprojector.KindSmartGig:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_SMART_GIG
-	case notificationprojector.KindVideoWorkflow:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_VIDEO_WORKFLOW
-	case notificationprojector.KindSystem:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_SYSTEM
-	default:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_UNSPECIFIED
-	}
-}
-
-func stateToProto(state string) notificationv1.NotificationState {
-	switch strings.TrimSpace(state) {
-	case notificationprojector.StatePending:
-		return notificationv1.NotificationState_NOTIFICATION_STATE_PENDING
-	case notificationprojector.StateAccepted:
-		return notificationv1.NotificationState_NOTIFICATION_STATE_ACCEPTED
-	case "denied":
-		return notificationv1.NotificationState_NOTIFICATION_STATE_REJECTED
-	case notificationprojector.StateRejected:
-		return notificationv1.NotificationState_NOTIFICATION_STATE_REJECTED
-	case notificationprojector.StateWithdrawn:
-		return notificationv1.NotificationState_NOTIFICATION_STATE_WITHDRAWN
-	case notificationprojector.StateCancelled:
-		return notificationv1.NotificationState_NOTIFICATION_STATE_CANCELLED
-	case notificationprojector.StateHired:
-		return notificationv1.NotificationState_NOTIFICATION_STATE_HIRED
-	case notificationprojector.StateCompleted:
-		return notificationv1.NotificationState_NOTIFICATION_STATE_COMPLETED
-	case notificationprojector.StateFailed:
-		return notificationv1.NotificationState_NOTIFICATION_STATE_FAILED
-	case notificationprojector.StateExpired:
-		return notificationv1.NotificationState_NOTIFICATION_STATE_EXPIRED
-	default:
-		return notificationv1.NotificationState_NOTIFICATION_STATE_INFO
-	}
-}
-
-func actionTypeToProto(actionType string) notificationv1.NotificationActionType {
-	switch strings.TrimSpace(actionType) {
-	case notificationprojector.ActionOpenProfile:
-		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_PROFILE
-	case notificationprojector.ActionOpenGig:
-		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_GIG
-	case notificationprojector.ActionOpenVideo:
-		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_VIDEO
-	case notificationprojector.ActionOpenChat:
-		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_CHAT
-	case notificationprojector.ActionFollowBack:
-		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_FOLLOW_BACK
-	case notificationprojector.ActionAcceptQuote:
-		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_ACCEPT_QUOTE
-	case notificationprojector.ActionRejectQuote:
-		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_REJECT_QUOTE
-	case notificationprojector.ActionOpenRating:
-		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_RATING
-	case notificationprojector.ActionOpenHappyCode:
-		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_HAPPY_CODE
-	case notificationprojector.ActionOpenOrder:
-		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_ORDER
-	case notificationprojector.ActionOpenQuotes:
-		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_QUOTES
-	default:
-		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_UNSPECIFIED
-	}
-}
-
-func actionStyleToProto(style string) notificationv1.NotificationActionStyle {
-	switch strings.TrimSpace(style) {
-	case notificationprojector.ActionStylePrimary:
-		return notificationv1.NotificationActionStyle_NOTIFICATION_ACTION_STYLE_PRIMARY
-	case notificationprojector.ActionStyleSecondary:
-		return notificationv1.NotificationActionStyle_NOTIFICATION_ACTION_STYLE_SECONDARY
-	case notificationprojector.ActionStyleDestructive:
-		return notificationv1.NotificationActionStyle_NOTIFICATION_ACTION_STYLE_DESTRUCTIVE
-	case notificationprojector.ActionStyleSubtle:
-		return notificationv1.NotificationActionStyle_NOTIFICATION_ACTION_STYLE_SUBTLE
-	default:
-		return notificationv1.NotificationActionStyle_NOTIFICATION_ACTION_STYLE_UNSPECIFIED
-	}
-}
-
 func targetTypeToProto(targetType string) notificationv1.NotificationTargetType {
 	switch strings.TrimSpace(targetType) {
-	case notificationprojector.TargetUser:
+	case "user":
 		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_USER
-	case notificationprojector.TargetVideo:
+	case "video":
 		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_VIDEO
-	case notificationprojector.TargetComment:
+	case "comment":
 		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_COMMENT
-	case notificationprojector.TargetGig:
+	case "gig":
 		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_GIG
-	case notificationprojector.TargetQuote:
+	case "quote":
 		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_QUOTE
-	case notificationprojector.TargetConversation:
+	case "conversation", "message":
 		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_CONVERSATION
-	case notificationprojector.TargetOrder:
+	case "order":
 		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_ORDER
-	case notificationprojector.TargetRating:
+	case "rating":
 		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_RATING
 	default:
 		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_SYSTEM
