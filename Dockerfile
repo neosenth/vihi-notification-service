@@ -28,11 +28,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
     -ldflags="-s -w" \
     -o preflight \
-    ./cmd/preflight && \
-    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
-    -ldflags="-s -w" \
-    -o reconcile-projections \
-    ./cmd/reconcile-projections
+    ./cmd/preflight
 
 # Migrate stage - get golang-migrate binary
 FROM migrate/migrate:v4.19.1 AS migrate
@@ -54,7 +50,6 @@ WORKDIR /app
 # Copy binary from builder
 COPY --from=builder /build/server .
 COPY --from=builder /build/preflight .
-COPY --from=builder /build/reconcile-projections .
 
 # Copy migrations
 COPY --from=builder /build/migrations ./migrations

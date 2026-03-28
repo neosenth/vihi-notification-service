@@ -1287,6 +1287,10 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 		}
 		applyWorkflowCardNotificationData(data, event.SmartCard)
 	}
+	if isWorkflowChatNotification(data, event) {
+		log.Printf("[chat] skipping workflow notification projection for event_id=%s conversation_id=%s", ce.ID, event.ConversationID)
+		return nil
+	}
 	body := strings.TrimSpace(event.MessagePreview)
 	if body == "" {
 		body = strings.TrimSpace(event.Content)
@@ -1360,6 +1364,25 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 	}
 	log.Printf("[chat] notification created for event_id=%s", ce.ID)
 	return nil
+}
+
+func isWorkflowChatNotification(data map[string]string, event chatMessageEventData) bool {
+	if !strings.EqualFold(event.MessageType, "MESSAGE_TYPE_SMART") && !strings.EqualFold(event.MessageType, "smart") {
+		return false
+	}
+	if strings.TrimSpace(event.WorkflowInstanceID) != "" {
+		return true
+	}
+	if strings.TrimSpace(event.SmartProjectionKey) != "" {
+		return true
+	}
+	if strings.TrimSpace(data["workflow_instance_id"]) != "" {
+		return true
+	}
+	if strings.TrimSpace(data["workflow_state"]) != "" {
+		return true
+	}
+	return strings.TrimSpace(event.SmartCard) != ""
 }
 
 func flattenStringMap(raw interface{}) map[string]string {
@@ -1516,24 +1539,25 @@ func suppressGigConversationNotification(payload gigEventPayload) bool {
 
 // gigEventPayload is the JSON payload for gig events (gig-service producer)
 type gigEventPayload struct {
-	Event             string   `json:"event"`
-	EventID           string   `json:"event_id,omitempty"`
-	AggregateKey      string   `json:"aggregate_key,omitempty"`
-	GigID             string   `json:"gig_id"`
-	QuoteID           string   `json:"quote_id"`
-	ConversationID    string   `json:"conversation_id"`
-	ActorUsername     string   `json:"actor_username"`
-	ActorAvatarURL    string   `json:"actor_avatar_url"`
-	ThumbnailURL      string   `json:"thumbnail_url"`
-	PosterID          string   `json:"poster_id"`
-	QuoterID          string   `json:"quoter_id"`
-	HiredUserID       string   `json:"hired_user_id"`
-	WorkerID          string   `json:"worker_id"`
-	GigTitle          string   `json:"gig_title"`
-	Amount            int64    `json:"amount"`
-	QuotaRefunded     bool     `json:"quota_refunded"`
-	RejectedQuoterIDs []string `json:"rejected_quoter_ids"`
-	CancelledBy       string   `json:"cancelled_by"`
+	Event              string   `json:"event"`
+	EventID            string   `json:"event_id,omitempty"`
+	AggregateKey       string   `json:"aggregate_key,omitempty"`
+	WorkflowInstanceID string   `json:"workflow_instance_id,omitempty"`
+	GigID              string   `json:"gig_id"`
+	QuoteID            string   `json:"quote_id"`
+	ConversationID     string   `json:"conversation_id"`
+	ActorUsername      string   `json:"actor_username"`
+	ActorAvatarURL     string   `json:"actor_avatar_url"`
+	ThumbnailURL       string   `json:"thumbnail_url"`
+	PosterID           string   `json:"poster_id"`
+	QuoterID           string   `json:"quoter_id"`
+	HiredUserID        string   `json:"hired_user_id"`
+	WorkerID           string   `json:"worker_id"`
+	GigTitle           string   `json:"gig_title"`
+	Amount             int64    `json:"amount"`
+	QuotaRefunded      bool     `json:"quota_refunded"`
+	RejectedQuoterIDs  []string `json:"rejected_quoter_ids"`
+	CancelledBy        string   `json:"cancelled_by"`
 }
 
 func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
@@ -1550,6 +1574,9 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 	data := map[string]string{"gig_id": payload.GigID, "type": "gig", "event_id": eventID}
 	if payload.QuoteID != "" {
 		data["quote_id"] = payload.QuoteID
+	}
+	if payload.WorkflowInstanceID != "" {
+		data["workflow_instance_id"] = payload.WorkflowInstanceID
 	}
 	if payload.GigTitle != "" {
 		data["gig_title"] = payload.GigTitle

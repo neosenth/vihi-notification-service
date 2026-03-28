@@ -19,6 +19,7 @@ type Config struct {
 	NATS     NATSConfig
 	FCM      FCMConfig
 	User     UserServiceConfig
+	Gig      GigServiceConfig
 }
 
 // ServiceConfig holds server settings
@@ -90,6 +91,11 @@ type UserServiceConfig struct {
 	Timeout time.Duration
 }
 
+type GigServiceConfig struct {
+	URL     string
+	Timeout time.Duration
+}
+
 // FCMConfig holds Firebase Cloud Messaging settings
 type FCMConfig struct {
 	ProjectID   string
@@ -145,6 +151,10 @@ func Load() (*Config, error) {
 			URL:     getEnvOrDefault("USER_SERVICE_URL", "http://localhost:8001"),
 			Timeout: getEnvAsDurationOrDefault("USER_SERVICE_TIMEOUT", 5*time.Second),
 		},
+		Gig: GigServiceConfig{
+			URL:     getEnvOrDefault("GIG_SERVICE_URL", "http://localhost:8011"),
+			Timeout: getEnvAsDurationOrDefault("GIG_SERVICE_TIMEOUT", 5*time.Second),
+		},
 	}
 
 	// Project ID is always read from the credentials JSON file (no FCM_PROJECT_ID env)
@@ -199,6 +209,12 @@ func (c *Config) Validate() error {
 	}
 	if c.User.Timeout <= 0 {
 		return fmt.Errorf("USER_SERVICE_TIMEOUT must be positive")
+	}
+	if err := validateUpstreamServiceURL("GIG_SERVICE_URL", c.Gig.URL); err != nil {
+		return err
+	}
+	if c.Gig.Timeout <= 0 {
+		return fmt.Errorf("GIG_SERVICE_TIMEOUT must be positive")
 	}
 	return nil
 }

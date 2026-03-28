@@ -101,6 +101,48 @@ func TestFanOutNewGigPostingPushHonorsEligibleFollowers(t *testing.T) {
 	}
 }
 
+func TestHandleChatMessageEventSkipsWorkflowSmartNotifications(t *testing.T) {
+	consumer := &EventConsumer{
+		notifService: &fakeNotificationService{},
+		feedService:  &fakeThreadFeedService{},
+	}
+	recipientID := uuid.New()
+	payload, err := json.Marshal(cloudEventEnvelope{
+		SpecVersion: "1.0",
+		Type:        chatEventTypeMessageSent,
+		Source:      "test",
+		ID:          "evt-1",
+		Time:        time.Now().UTC().Format(time.RFC3339),
+		Data: mustJSONMarshal(t, chatMessageEventData{
+			MessageID:          "msg-1",
+			ConversationID:     uuid.NewString(),
+			WorkflowInstanceID: uuid.NewString(),
+			SmartProjectionKey: "workflow:wf-1:viewer:user:active",
+			RecipientID:        recipientID.String(),
+			SenderID:           uuid.NewString(),
+			SenderDisplayName:  "Worker",
+			MessageType:        "MESSAGE_TYPE_SMART",
+			SmartCard:          "{}",
+		}),
+	})
+	if err != nil {
+		t.Fatalf("marshal cloud event: %v", err)
+	}
+
+	if err := consumer.handleChatMessageEvent(context.Background(), payload); err != nil {
+		t.Fatalf("handleChatMessageEvent returned error: %v", err)
+	}
+
+	notifier := consumer.notifService.(*fakeNotificationService)
+	if len(notifier.calls) != 0 {
+		t.Fatalf("expected no push notifications, got %d", len(notifier.calls))
+	}
+	feed := consumer.feedService.(*fakeThreadFeedService)
+	if len(feed.upserts) != 0 {
+		t.Fatalf("expected no notification threads, got %d", len(feed.upserts))
+	}
+}
+
 type fakeNotificationService struct {
 	allowed        map[uuid.UUID]bool
 	calls          []notificationCall
@@ -215,6 +257,15 @@ func (f *fakeThreadFeedService) GetThreadByAggregateKey(
 
 func threadKey(userID uuid.UUID, aggregateKey string) string {
 	return userID.String() + ":" + aggregateKey
+}
+
+func mustJSONMarshal(t *testing.T, value any) json.RawMessage {
+	t.Helper()
+	payload, err := json.Marshal(value)
+	if err != nil {
+		t.Fatalf("marshal payload: %v", err)
+	}
+	return payload
 }
 
 type fakeUserLookupClient struct {
