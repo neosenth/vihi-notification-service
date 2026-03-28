@@ -115,18 +115,18 @@ func TranslatePushNotification(locale, notifType, fallbackTitle, fallbackBody st
 		return resolveTitle("message.title"), fallbackBody
 	case "smart_message":
 		return t(lz, "smart_message.title", nil, fallbackTitle), fallbackBody
-	case "new_bid":
-		return t(lz, "new_bid.title", nil, fallbackTitle), resolveBody("new_bid.body")
-	case "bid_accepted":
-		return t(lz, "bid_accepted.title", nil, fallbackTitle), t(lz, "bid_accepted.body", nil, fallbackBody)
-	case "bid_rejected":
-		return t(lz, "bid_rejected.title", nil, fallbackTitle), t(lz, "bid_rejected.body", nil, fallbackBody)
+	case "new_quote":
+		return t(lz, "new_quote.title", nil, fallbackTitle), resolveBody("new_quote.body")
+	case "quote_accepted":
+		return t(lz, "quote_accepted.title", nil, fallbackTitle), t(lz, "quote_accepted.body", nil, fallbackBody)
+	case "quote_rejected":
+		return t(lz, "quote_rejected.title", nil, fallbackTitle), t(lz, "quote_rejected.body", nil, fallbackBody)
 	case "hired":
 		return t(lz, "hired.title", nil, fallbackTitle), resolveBody("hired.body")
-	case "job_completed":
-		return t(lz, "job_completed.title", nil, fallbackTitle), t(lz, "job_completed.body", nil, fallbackBody)
-	case "job_cancelled":
-		return t(lz, "job_cancelled.title", nil, fallbackTitle), t(lz, "job_cancelled.body", nil, fallbackBody)
+	case "gig_completed":
+		return t(lz, "gig_completed.title", nil, fallbackTitle), t(lz, "gig_completed.body", nil, fallbackBody)
+	case "gig_cancelled":
+		return t(lz, "gig_cancelled.title", nil, fallbackTitle), t(lz, "gig_cancelled.body", nil, fallbackBody)
 	case "quota_refunded":
 		return t(lz, "quota_refunded.title", nil, fallbackTitle), t(lz, "quota_refunded.body", nil, fallbackBody)
 	}

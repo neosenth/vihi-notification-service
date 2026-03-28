@@ -61,25 +61,25 @@ other = "{{.Actor}} இலிருந்து புதிய செய்த�
 [smart_message.title]
 other = "புதிய ஸ்மார்ட் செய்தி"
 
-[new_bid.title]
+[new_quote.title]
 other = "ஏல எச்சரிக்கை"
 
-[new_bid.body_actor]
+[new_quote.body_actor]
 other = "{{.Actor}} ஒரு ஏலம் கேட்டுள்ளார்."
 
-[new_bid.body]
+[new_quote.body]
 other = "உங்கள் வேலைக்கு புதிய ஏலம் உள்ளது."
 
-[bid_accepted.title]
+[quote_accepted.title]
 other = "ஏலம் ஏற்கப்பட்டது"
 
-[bid_accepted.body]
+[quote_accepted.body]
 other = "உங்கள் ஏலம் ஏற்கப்பட்டது."
 
-[bid_rejected.title]
+[quote_rejected.title]
 other = "ஏலம் மறுக்கப்பட்டது"
 
-[bid_rejected.body]
+[quote_rejected.body]
 other = "உங்கள் ஏலம் மறுக்கப்பட்டது."
 
 [hired.title]
@@ -91,16 +91,16 @@ other = "{{.Actor}} உங்களை வேலைக்கு அமர்த�
 [hired.body]
 other = "நீங்கள் ஒரு வேலைக்கு அமர்த்தப்பட்டுள்ளீர்கள்."
 
-[job_completed.title]
+[gig_completed.title]
 other = "வேலை முடிந்தது"
 
-[job_completed.body]
+[gig_completed.body]
 other = "வேலை முடிந்துவிட்டது."
 
-[job_cancelled.title]
+[gig_cancelled.title]
 other = "வேலை ரத்து செய்யப்பட்டது"
 
-[job_cancelled.body]
+[gig_cancelled.body]
 other = "வேலை ரத்து செய்யப்பட்டது."
 
 [quota_refunded.title]

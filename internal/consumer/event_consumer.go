@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	jobv1 "git.xsenth.com/neosenth/vihi-gen-go/job/v1"
+	gigv1 "git.xsenth.com/neosenth/vihi-gen-go/gig/v1"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
 	notificationprojector "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/projector"
@@ -94,7 +94,7 @@ func (c *EventConsumer) Start(ctx context.Context) error {
 		c.cfg.Subjects.UserEvents,
 		c.cfg.Subjects.VideoEvents,
 		c.cfg.Subjects.ChatEvents,
-		c.cfg.Subjects.JobEvents,
+		c.cfg.Subjects.GigEvents,
 	}
 
 	if len(c.cfg.Servers) == 0 || strings.TrimSpace(strings.Join(c.cfg.Servers, ",")) == "" {
@@ -204,8 +204,8 @@ func (c *EventConsumer) handleMessage(ctx context.Context, subject string, paylo
 		return c.handleVideoProcessedEvent(ctx, payload)
 	case c.cfg.Subjects.ChatEvents:
 		return c.handleChatMessageEvent(ctx, payload)
-	case c.cfg.Subjects.JobEvents:
-		return c.handleJobEvent(ctx, payload)
+	case c.cfg.Subjects.GigEvents:
+		return c.handleGigEvent(ctx, payload)
 	default:
 		log.Printf("Unknown subject: %s", subject)
 		return nil
@@ -302,8 +302,8 @@ func buildNotificationThread(
 	primaryAction notificationsrepo.NotificationActionRecord,
 	secondaryAction notificationsrepo.NotificationActionRecord,
 	conversationID string,
-	jobID string,
-	bidID string,
+	gigID string,
+	quoteID string,
 	videoID string,
 	isRead bool,
 ) *notificationsrepo.NotificationThread {
@@ -333,8 +333,8 @@ func buildNotificationThread(
 		SecondaryActionDeepLink: nullableString(secondaryAction.DeepLink),
 		SecondaryActionEnabled:  secondaryAction.Enabled,
 		ConversationID:          parseNullableUUID(conversationID),
-		JobID:                   parseNullableUUID(jobID),
-		BidID:                   parseNullableUUID(bidID),
+		GigID:                   parseNullableUUID(gigID),
+		QuoteID:                   parseNullableUUID(quoteID),
 		VideoID:                 parseNullableUUID(videoID),
 		IsRead:                  isRead,
 	}
@@ -1087,7 +1087,7 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) e
 // videoProcessedData matches vihi-video-worker VideoProcessingCompletedEvent (from CloudEvent data)
 type videoProcessedData struct {
 	VideoID string `json:"video_id"`
-	JobID   string `json:"job_id"`
+	GigID   string `json:"gig_id"`
 	UserID  string `json:"user_id"`
 }
 
@@ -1174,7 +1174,7 @@ type chatMessageEventData struct {
 	SmartCard            string `json:"smart_card"`
 	NotificationEligible bool   `json:"notification_eligible,omitempty"`
 	NotificationKind     string `json:"notification_kind,omitempty"`
-	JobID                string `json:"job_id"`
+	GigID                string `json:"gig_id"`
 	Timestamp            int64  `json:"timestamp"`
 }
 
@@ -1238,8 +1238,8 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 		notifType = models.NotificationTypeSmartMessage
 		title = withActorOrFallback(actorName, "New update from %s", "New update")
 		data["type"] = "smart_message"
-		if event.JobID != "" {
-			data["job_id"] = event.JobID
+		if event.GigID != "" {
+			data["gig_id"] = event.GigID
 		}
 		applyWorkflowCardNotificationData(data, event.SmartCard)
 	}
@@ -1273,14 +1273,14 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 		}
 		aggregateKey := strings.TrimSpace(event.AggregateKey)
 		if aggregateKey == "" {
-			aggregateKey = notificationprojector.SmartJobAggregateKey(
+			aggregateKey = notificationprojector.SmartGigAggregateKey(
 				event.RecipientID,
 				firstNonEmpty(event.SmartProjectionKey, event.WorkflowInstanceID, event.MessageID),
 			)
 		}
-		kind := notificationprojector.KindSmartJob
-		if strings.TrimSpace(event.NotificationKind) == notificationprojector.KindJobRating {
-			kind = notificationprojector.KindJobRating
+		kind := notificationprojector.KindSmartGig
+		if strings.TrimSpace(event.NotificationKind) == notificationprojector.KindGigRating {
+			kind = notificationprojector.KindGigRating
 		}
 		if err := c.applyNotificationThread(
 			ctx,
@@ -1303,7 +1303,7 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 				notificationprojector.Action(notificationprojector.ActionOpenChat, "Open Chat", notificationprojector.ActionStylePrimary, notificationprojector.CanonicalChatDeepLink(event.ConversationID), true),
 				notificationsrepo.NotificationActionRecord{},
 				event.ConversationID,
-				event.JobID,
+				event.GigID,
 				"",
 				"",
 				false,
@@ -1341,7 +1341,7 @@ func flattenStringMap(raw interface{}) map[string]string {
 
 func workflowNotificationState(raw string) string {
 	normalized := strings.ToLower(strings.TrimSpace(raw))
-	normalized = strings.TrimPrefix(normalized, "job_workflow_state_")
+	normalized = strings.TrimPrefix(normalized, "gig_workflow_state_")
 	switch normalized {
 	case "awaiting_hire", "awaiting_worker_start", "awaiting_start_approval", "in_progress", "completion_requested", "happy_code_issued":
 		return notificationprojector.StatePending
@@ -1363,7 +1363,7 @@ func applyWorkflowCardNotificationData(data map[string]string, raw string) {
 	if raw == "" {
 		return
 	}
-	card := &jobv1.WorkflowCard{}
+	card := &gigv1.WorkflowCard{}
 	if err := protojson.Unmarshal([]byte(raw), card); err != nil {
 		return
 	}
@@ -1387,7 +1387,7 @@ func applyWorkflowCardNotificationData(data map[string]string, raw string) {
 	}
 }
 
-func workflowCardClientActions(card *jobv1.WorkflowCard) []map[string]string {
+func workflowCardClientActions(card *gigv1.WorkflowCard) []map[string]string {
 	if card == nil || len(card.GetActions()) == 0 {
 		return nil
 	}
@@ -1399,7 +1399,7 @@ func workflowCardClientActions(card *jobv1.WorkflowCard) []map[string]string {
 		item := map[string]string{
 			"label": strings.TrimSpace(action.GetLabel()),
 		}
-		if value := strings.ToLower(strings.TrimPrefix(action.GetActionType().String(), "JOB_WORKFLOW_ACTION_TYPE_")); value != "" && value != "unspecified" {
+		if value := strings.ToLower(strings.TrimPrefix(action.GetActionType().String(), "GIG_WORKFLOW_ACTION_TYPE_")); value != "" && value != "unspecified" {
 			item["action_type"] = value
 		}
 		if value := strings.ToLower(strings.TrimPrefix(action.GetStyle().String(), "WORKFLOW_ACTION_STYLE_")); value != "" && value != "unspecified" {
@@ -1445,70 +1445,70 @@ func setInteractionMetadata(data map[string]string, state string, actions ...map
 	delete(data, "client_actions")
 }
 
-// Job event types (published by job-service to vihi.job.events.v1)
+// Gig event types (published by gig-service to vihi.gig.events.v1)
 const (
-	jobEventCreated       = "job.created"
-	jobEventBidPlaced     = "job.bid.placed"
-	jobEventBidAccepted   = "job.bid.accepted"
-	jobEventBidRejected   = "job.bid.rejected"
-	jobEventHired         = "job.hired"
-	jobEventCompleted     = "job.completed"
-	jobEventCancelled     = "job.cancelled"
-	jobEventQuotaRefunded = "job.quota_refunded"
-	jobEventBidWithdrawn  = "job.bid.withdrawn"
+	gigEventCreated       = "gig.created"
+	gigEventQuotePlaced     = "gig.quote.placed"
+	gigEventQuoteAccepted   = "gig.quote.accepted"
+	gigEventQuoteRejected   = "gig.quote.rejected"
+	gigEventHired         = "gig.hired"
+	gigEventCompleted     = "gig.completed"
+	gigEventCancelled     = "gig.cancelled"
+	gigEventQuotaRefunded = "gig.quota_refunded"
+	gigEventQuoteWithdrawn  = "gig.quote.withdrawn"
 )
 
-func suppressJobConversationNotification(payload jobEventPayload) bool {
+func suppressGigConversationNotification(payload gigEventPayload) bool {
 	if strings.TrimSpace(payload.ConversationID) == "" {
 		return false
 	}
 	switch payload.Event {
-	case jobEventBidAccepted, jobEventHired, jobEventCompleted, jobEventCancelled:
+	case gigEventQuoteAccepted, gigEventHired, gigEventCompleted, gigEventCancelled:
 		return true
 	default:
 		return false
 	}
 }
 
-// jobEventPayload is the JSON payload for job events (job-service producer)
-type jobEventPayload struct {
+// gigEventPayload is the JSON payload for gig events (gig-service producer)
+type gigEventPayload struct {
 	Event             string   `json:"event"`
 	EventID           string   `json:"event_id,omitempty"`
 	AggregateKey      string   `json:"aggregate_key,omitempty"`
-	JobID             string   `json:"job_id"`
-	BidID             string   `json:"bid_id"`
+	GigID             string   `json:"gig_id"`
+	QuoteID             string   `json:"quote_id"`
 	ConversationID    string   `json:"conversation_id"`
 	ActorUsername     string   `json:"actor_username"`
 	ActorAvatarURL    string   `json:"actor_avatar_url"`
 	ThumbnailURL      string   `json:"thumbnail_url"`
 	PosterID          string   `json:"poster_id"`
-	BidderID          string   `json:"bidder_id"`
+	QuoterID          string   `json:"quoter_id"`
 	HiredUserID       string   `json:"hired_user_id"`
 	WorkerID          string   `json:"worker_id"`
-	JobTitle          string   `json:"job_title"`
+	GigTitle          string   `json:"gig_title"`
 	Amount            int64    `json:"amount"`
 	QuotaRefunded     bool     `json:"quota_refunded"`
-	RejectedBidderIDs []string `json:"rejected_bidder_ids"`
+	RejectedQuoterIDs []string `json:"rejected_quoter_ids"`
 	CancelledBy       string   `json:"cancelled_by"`
 }
 
-func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
-	var payload jobEventPayload
+func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
+	var payload gigEventPayload
 	if err := json.Unmarshal(raw, &payload); err != nil {
-		log.Printf("[job] failed to unmarshal job event: %v", err)
+		log.Printf("[gig] failed to unmarshal gig event: %v", err)
 		return err
 	}
-	jobUUID, _ := uuid.Parse(payload.JobID)
+	gigUUID, _ := uuid.Parse(payload.GigID)
 	eventID := strings.TrimSpace(payload.EventID)
 	if eventID == "" {
-		eventID = strings.TrimSpace(fmt.Sprintf("%s:%s:%s:%s", payload.Event, payload.JobID, payload.BidID, payload.ConversationID))
+		eventID = strings.TrimSpace(fmt.Sprintf("%s:%s:%s:%s", payload.Event, payload.GigID, payload.QuoteID, payload.ConversationID))
 	}
-	data := map[string]string{"job_id": payload.JobID, "type": "job", "event_id": eventID}
-	if payload.BidID != "" {
-		data["bid_id"] = payload.BidID
+	data := map[string]string{"gig_id": payload.GigID, "type": "gig", "event_id": eventID}
+	if payload.QuoteID != "" {
+		data["quote_id"] = payload.QuoteID
 	}
-	if payload.JobTitle != "" {
-		data["job_title"] = payload.JobTitle
+	if payload.GigTitle != "" {
+		data["gig_title"] = payload.GigTitle
 	}
 	if payload.ActorUsername != "" {
 		data["actor_username"] = payload.ActorUsername
@@ -1525,21 +1525,21 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 	chatDeepLink := notificationprojector.CanonicalChatDeepLink(payload.ConversationID)
 
 	switch payload.Event {
-	case jobEventCreated:
+	case gigEventCreated:
 		posterID, err := uuid.Parse(payload.PosterID)
 		if err != nil {
 			return nil
 		}
-		data["action_id"] = "OPEN_JOB"
-		data["action_deep_link"] = "vihi://job/" + payload.JobID
-		return c.fanOutNewJobPostingPush(ctx, posterID, jobUUID, payload, data)
+		data["action_id"] = "OPEN_GIG"
+		data["action_deep_link"] = "vihi://gig/" + payload.GigID
+		return c.fanOutNewGigPostingPush(ctx, posterID, gigUUID, payload, data)
 
-	case jobEventBidPlaced:
+	case gigEventQuotePlaced:
 		posterID, err := uuid.Parse(payload.PosterID)
-		if err != nil || payload.BidderID == "" {
+		if err != nil || payload.QuoterID == "" {
 			return nil
 		}
-		bidderID, err := uuid.Parse(payload.BidderID)
+		quoterID, err := uuid.Parse(payload.QuoterID)
 		if err != nil {
 			return nil
 		}
@@ -1547,17 +1547,17 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 		if payload.Amount > 0 {
 			data["amount"] = strconv.FormatInt(payload.Amount, 10)
 		}
-		data["action_id"] = "OPEN_JOB"
-		data["action_deep_link"] = "vihi://job/" + payload.JobID
+		data["action_id"] = "OPEN_GIG"
+		data["action_deep_link"] = "vihi://gig/" + payload.GigID
 		setInteractionMetadata(
 			data,
 			"pending",
-			map[string]string{"key": "ACCEPT_BID", "label": "Accept", "style": "primary"},
-			map[string]string{"key": "DENY_BID", "label": "Deny", "style": "destructive"},
+			map[string]string{"key": "ACCEPT_QUOTE", "label": "Accept", "style": "primary"},
+			map[string]string{"key": "DENY_QUOTE", "label": "Deny", "style": "destructive"},
 		)
-		if err := c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeNewBid,
-			"New bid", withActorOrFallback(actorName, "%s placed a bid on your job", "A bid was placed on your job"),
-			data, bidderID, jobUUID, "job", models.PriorityHigh); err != nil {
+		if err := c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeNewQuote,
+			"New quote", withActorOrFallback(actorName, "%s placed a quote on your gig", "A quote was placed on your gig"),
+			data, quoterID, gigUUID, "gig", models.PriorityHigh); err != nil {
 			return err
 		}
 		return c.applyNotificationThread(
@@ -1565,24 +1565,24 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			eventID,
 			buildNotificationThread(
 				posterID,
-				notificationprojector.BidReceivedAggregateKey(payload.PosterID, payload.BidID),
-				notificationprojector.KindJobBidReceived,
+				notificationprojector.QuoteReceivedAggregateKey(payload.PosterID, payload.QuoteID),
+				notificationprojector.KindGigQuoteReceived,
 				notificationprojector.StatePending,
-				"New bid",
-				withActorOrFallback(actorName, "%s placed a bid on your job", "A bid was placed on your job"),
+				"New quote",
+				withActorOrFallback(actorName, "%s placed a quote on your gig", "A quote was placed on your gig"),
 				data,
-				bidderID,
+				quoterID,
 				actorName,
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				notificationprojector.TargetJob,
-				payload.JobID,
+				notificationprojector.TargetGig,
+				payload.GigID,
 				"",
-				notificationprojector.Action(notificationprojector.ActionAcceptBid, "Accept", notificationprojector.ActionStylePrimary, "", true),
-				notificationprojector.Action(notificationprojector.ActionRejectBid, "Reject", notificationprojector.ActionStyleDestructive, "", true),
+				notificationprojector.Action(notificationprojector.ActionAcceptQuote, "Accept", notificationprojector.ActionStylePrimary, "", true),
+				notificationprojector.Action(notificationprojector.ActionRejectQuote, "Reject", notificationprojector.ActionStyleDestructive, "", true),
 				"",
-				payload.JobID,
-				payload.BidID,
+				payload.GigID,
+				payload.QuoteID,
 				"",
 				false,
 			),
@@ -1590,8 +1590,8 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			time.Now().UTC(),
 		)
 
-		case jobEventBidAccepted:
-			bidderID, err := uuid.Parse(payload.BidderID)
+		case gigEventQuoteAccepted:
+			quoterID, err := uuid.Parse(payload.QuoterID)
 			if err != nil || payload.PosterID == "" {
 				return nil
 		}
@@ -1602,14 +1602,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			map[string]string{"key": "OPEN_CHAT", "label": "Chat", "style": "primary"},
 		)
 
-		// Update the poster's original NEW_BID notification to reflect the accepted state
-			_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, &bidderID, &jobUUID, map[string]string{
+		// Update the poster's original NEW_QUOTE notification to reflect the accepted state
+			_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewQuote, &quoterID, &gigUUID, map[string]string{
 				"interaction_state": "accepted",
 				"client_actions": encodeClientActions([]map[string]string{
 					{"key": "OPEN_CHAT", "label": "Chat", "style": "primary"},
 				}),
 			})
-			if suppressJobConversationNotification(payload) {
+			if suppressGigConversationNotification(payload) {
 				return nil
 			}
 
@@ -1618,12 +1618,12 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			data["action_id"] = "OPEN_CHAT"
 			data["action_deep_link"] = chatDeepLink
 		} else {
-			data["action_id"] = "OPEN_JOB"
-			data["action_deep_link"] = "vihi://job/" + payload.JobID
+			data["action_id"] = "OPEN_GIG"
+			data["action_deep_link"] = "vihi://gig/" + payload.GigID
 		}
-		if err := c.notifService.CreateNotification(ctx, bidderID, models.NotificationTypeBidAccepted,
-			"Bid accepted", "Your bid was accepted",
-			data, posterID, jobUUID, "job", models.PriorityHigh); err != nil {
+		if err := c.notifService.CreateNotification(ctx, quoterID, models.NotificationTypeQuoteAccepted,
+			"Quote accepted", "Your quote was accepted",
+			data, posterID, gigUUID, "gig", models.PriorityHigh); err != nil {
 			return err
 		}
 		if err := c.applyNotificationThread(
@@ -1631,24 +1631,24 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			eventID,
 			buildNotificationThread(
 				posterID,
-				notificationprojector.BidReceivedAggregateKey(payload.PosterID, payload.BidID),
-				notificationprojector.KindJobBidReceived,
+				notificationprojector.QuoteReceivedAggregateKey(payload.PosterID, payload.QuoteID),
+				notificationprojector.KindGigQuoteReceived,
 				notificationprojector.StateAccepted,
-				"Bid accepted",
-				"Accepted bid is ready for chat.",
+				"Quote accepted",
+				"Accepted quote is ready for chat.",
 				data,
-				bidderID,
+				quoterID,
 				actorNameFromFields(payload.ActorUsername, payload.ActorUsername),
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				notificationprojector.TargetJob,
-				payload.JobID,
+				notificationprojector.TargetGig,
+				payload.GigID,
 				"",
 				notificationprojector.Action(notificationprojector.ActionOpenChat, "Chat", notificationprojector.ActionStylePrimary, chatDeepLink, payload.ConversationID != ""),
 				notificationsrepo.NotificationActionRecord{},
 				payload.ConversationID,
-				payload.JobID,
-				payload.BidID,
+				payload.GigID,
+				payload.QuoteID,
 				"",
 				false,
 			),
@@ -1661,25 +1661,25 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			ctx,
 			eventID,
 			buildNotificationThread(
-				bidderID,
-				notificationprojector.BidOutcomeAggregateKey(payload.BidderID, payload.BidID),
-				notificationprojector.KindJobBidOutcome,
+				quoterID,
+				notificationprojector.QuoteOutcomeAggregateKey(payload.QuoterID, payload.QuoteID),
+				notificationprojector.KindGigQuoteOutcome,
 				notificationprojector.StateAccepted,
-				"Bid accepted",
-				"Your bid was accepted.",
+				"Quote accepted",
+				"Your quote was accepted.",
 				data,
 				posterID,
 				actorNameFromFields(payload.ActorUsername, payload.ActorUsername),
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				notificationprojector.TargetJob,
-				payload.JobID,
+				notificationprojector.TargetGig,
+				payload.GigID,
 				"",
 				notificationprojector.Action(notificationprojector.ActionOpenChat, "Chat", notificationprojector.ActionStylePrimary, chatDeepLink, payload.ConversationID != ""),
 				notificationsrepo.NotificationActionRecord{},
 				payload.ConversationID,
-				payload.JobID,
-				payload.BidID,
+				payload.GigID,
+				payload.QuoteID,
 				"",
 				false,
 			),
@@ -1687,30 +1687,30 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			time.Now().UTC(),
 		)
 
-	case jobEventBidRejected:
-		bidderID, err := uuid.Parse(payload.BidderID)
+	case gigEventQuoteRejected:
+		quoterID, err := uuid.Parse(payload.QuoterID)
 		if err != nil {
 			return nil
 		}
 		posterID, _ := uuid.Parse(payload.PosterID)
-		notifType := models.NotificationTypeBidRejected
-		title, body := "Bid declined", "Your bid was not selected"
+		notifType := models.NotificationTypeQuoteRejected
+		title, body := "Quote declined", "Your quote was not selected"
 		if payload.QuotaRefunded {
 			notifType = models.NotificationTypeQuotaRefunded
-			title, body = "Bid declined", "Your bid was not selected. Your daily bid quota has been refunded."
+			title, body = "Quote declined", "Your quote was not selected. Your daily quote quota has been refunded."
 		}
 		setInteractionMetadata(data, "denied")
 
-		// Update the poster's original NEW_BID notification to reflect the denied state
-		_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, &bidderID, &jobUUID, map[string]string{
+		// Update the poster's original NEW_QUOTE notification to reflect the denied state
+		_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewQuote, &quoterID, &gigUUID, map[string]string{
 			"interaction_state": "denied",
 			"client_actions":    "",
 		})
 
-		data["action_id"] = "OPEN_JOB"
-		data["action_deep_link"] = "vihi://job/" + payload.JobID
-		if err := c.notifService.CreateNotification(ctx, bidderID, notifType, title, body,
-			data, posterID, jobUUID, "job", models.PriorityNormal); err != nil {
+		data["action_id"] = "OPEN_GIG"
+		data["action_deep_link"] = "vihi://gig/" + payload.GigID
+		if err := c.notifService.CreateNotification(ctx, quoterID, notifType, title, body,
+			data, posterID, gigUUID, "gig", models.PriorityNormal); err != nil {
 			return err
 		}
 		if err := c.applyNotificationThread(
@@ -1718,24 +1718,24 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			eventID,
 			buildNotificationThread(
 				posterID,
-				notificationprojector.BidReceivedAggregateKey(payload.PosterID, payload.BidID),
-				notificationprojector.KindJobBidReceived,
+				notificationprojector.QuoteReceivedAggregateKey(payload.PosterID, payload.QuoteID),
+				notificationprojector.KindGigQuoteReceived,
 				notificationprojector.StateRejected,
-				"Bid rejected",
-				"Rejected bid no longer needs action.",
+				"Quote rejected",
+				"Rejected quote no longer needs action.",
 				data,
-				bidderID,
+				quoterID,
 				actorNameFromFields(payload.ActorUsername, payload.ActorUsername),
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				notificationprojector.TargetJob,
-				payload.JobID,
+				notificationprojector.TargetGig,
+				payload.GigID,
 				"",
 				notificationsrepo.NotificationActionRecord{},
 				notificationsrepo.NotificationActionRecord{},
 				"",
-				payload.JobID,
-				payload.BidID,
+				payload.GigID,
+				payload.QuoteID,
 				"",
 				false,
 			),
@@ -1748,9 +1748,9 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			ctx,
 			eventID,
 			buildNotificationThread(
-				bidderID,
-				notificationprojector.BidOutcomeAggregateKey(payload.BidderID, payload.BidID),
-				notificationprojector.KindJobBidOutcome,
+				quoterID,
+				notificationprojector.QuoteOutcomeAggregateKey(payload.QuoterID, payload.QuoteID),
+				notificationprojector.KindGigQuoteOutcome,
 				notificationprojector.StateRejected,
 				title,
 				body,
@@ -1759,14 +1759,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 				actorNameFromFields(payload.ActorUsername, payload.ActorUsername),
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				notificationprojector.TargetJob,
-				payload.JobID,
+				notificationprojector.TargetGig,
+				payload.GigID,
 				"",
-				notificationprojector.Action(notificationprojector.ActionOpenJob, "View Job", notificationprojector.ActionStyleSecondary, "vihi://job/"+payload.JobID, true),
+				notificationprojector.Action(notificationprojector.ActionOpenGig, "View Gig", notificationprojector.ActionStyleSecondary, "vihi://gig/"+payload.GigID, true),
 				notificationsrepo.NotificationActionRecord{},
 				"",
-				payload.JobID,
-				payload.BidID,
+				payload.GigID,
+				payload.QuoteID,
 				"",
 				false,
 			),
@@ -1774,15 +1774,15 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			time.Now().UTC(),
 		)
 
-	case jobEventBidWithdrawn:
+	case gigEventQuoteWithdrawn:
 		posterID, err := uuid.Parse(payload.PosterID)
 		if err != nil {
 			return nil
 		}
-		bidderID, _ := uuid.Parse(payload.BidderID)
+		quoterID, _ := uuid.Parse(payload.QuoterID)
 
-		// Update the poster's original NEW_BID notification to reflect the withdrawn state
-		_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, &bidderID, &jobUUID, map[string]string{
+		// Update the poster's original NEW_QUOTE notification to reflect the withdrawn state
+		_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewQuote, &quoterID, &gigUUID, map[string]string{
 			"interaction_state": "withdrawn",
 			"client_actions":    "",
 		})
@@ -1791,24 +1791,24 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			eventID,
 			buildNotificationThread(
 				posterID,
-				notificationprojector.BidReceivedAggregateKey(payload.PosterID, payload.BidID),
-				notificationprojector.KindJobBidReceived,
+				notificationprojector.QuoteReceivedAggregateKey(payload.PosterID, payload.QuoteID),
+				notificationprojector.KindGigQuoteReceived,
 				notificationprojector.StateWithdrawn,
-				"Bid withdrawn",
-				"The bidder withdrew this bid.",
+				"Quote withdrawn",
+				"The quoter withdrew this quote.",
 				data,
-				bidderID,
+				quoterID,
 				actorNameFromFields(payload.ActorUsername, payload.ActorUsername),
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				notificationprojector.TargetJob,
-				payload.JobID,
+				notificationprojector.TargetGig,
+				payload.GigID,
 				"",
 				notificationsrepo.NotificationActionRecord{},
 				notificationsrepo.NotificationActionRecord{},
 				"",
-				payload.JobID,
-				payload.BidID,
+				payload.GigID,
+				payload.QuoteID,
 				"",
 				false,
 			),
@@ -1816,26 +1816,26 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			time.Now().UTC(),
 		)
 
-		case jobEventHired:
+		case gigEventHired:
 			hiredID, err := uuid.Parse(payload.HiredUserID)
 			if err != nil {
 			return nil
 		}
 		posterID, _ := uuid.Parse(payload.PosterID)
 		if err := c.notifService.CreateNotification(ctx, hiredID, models.NotificationTypeHired,
-			"You're hired!", "You were selected for the job",
-			data, posterID, jobUUID, "job", models.PriorityHigh); err != nil {
+			"You're hired!", "You were selected for the gig",
+			data, posterID, gigUUID, "gig", models.PriorityHigh); err != nil {
 			return err
 		}
 
-		// Update the poster's original NEW_BID notification for the hired person
-			_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, &hiredID, &jobUUID, map[string]string{
+		// Update the poster's original NEW_QUOTE notification for the hired person
+			_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewQuote, &hiredID, &gigUUID, map[string]string{
 				"interaction_state": "completed",
 				"client_actions": encodeClientActions([]map[string]string{
 					{"key": "OPEN_CHAT", "label": "Chat", "style": "primary"},
 				}),
 			})
-			if suppressJobConversationNotification(payload) {
+			if suppressGigConversationNotification(payload) {
 				return nil
 			}
 			_ = c.applyNotificationThread(
@@ -1843,24 +1843,24 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			eventID,
 			buildNotificationThread(
 				posterID,
-				notificationprojector.BidReceivedAggregateKey(payload.PosterID, payload.BidID),
-				notificationprojector.KindJobBidReceived,
+				notificationprojector.QuoteReceivedAggregateKey(payload.PosterID, payload.QuoteID),
+				notificationprojector.KindGigQuoteReceived,
 				notificationprojector.StateHired,
 				"Worker hired",
-				"You hired this bidder.",
+				"You hired this quoter.",
 				data,
 				hiredID,
 				actorNameFromFields(payload.ActorUsername, payload.ActorUsername),
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				notificationprojector.TargetJob,
-				payload.JobID,
+				notificationprojector.TargetGig,
+				payload.GigID,
 				"",
 				notificationprojector.Action(notificationprojector.ActionOpenChat, "Chat", notificationprojector.ActionStylePrimary, chatDeepLink, payload.ConversationID != ""),
 				notificationsrepo.NotificationActionRecord{},
 				payload.ConversationID,
-				payload.JobID,
-				payload.BidID,
+				payload.GigID,
+				payload.QuoteID,
 				"",
 				false,
 			),
@@ -1872,24 +1872,24 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			eventID,
 			buildNotificationThread(
 				hiredID,
-				notificationprojector.BidOutcomeAggregateKey(payload.HiredUserID, payload.BidID),
-				notificationprojector.KindJobBidOutcome,
+				notificationprojector.QuoteOutcomeAggregateKey(payload.HiredUserID, payload.QuoteID),
+				notificationprojector.KindGigQuoteOutcome,
 				notificationprojector.StateHired,
 				"You're hired!",
-				"You were selected for this job.",
+				"You were selected for this gig.",
 				data,
 				posterID,
 				actorNameFromFields(payload.ActorUsername, payload.ActorUsername),
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				notificationprojector.TargetJob,
-				payload.JobID,
+				notificationprojector.TargetGig,
+				payload.GigID,
 				"",
 				notificationprojector.Action(notificationprojector.ActionOpenChat, "Chat", notificationprojector.ActionStylePrimary, chatDeepLink, payload.ConversationID != ""),
 				notificationsrepo.NotificationActionRecord{},
 				payload.ConversationID,
-				payload.JobID,
-				payload.BidID,
+				payload.GigID,
+				payload.QuoteID,
 				"",
 				false,
 			),
@@ -1897,42 +1897,42 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 			time.Now().UTC(),
 		)
 
-		for _, bidderIDStr := range payload.RejectedBidderIDs {
-			rejID, err := uuid.Parse(bidderIDStr)
+		for _, quoterIDStr := range payload.RejectedQuoterIDs {
+			rejID, err := uuid.Parse(quoterIDStr)
 			if err != nil {
 				continue
 			}
 
-			// Update the poster's original NEW_BID notifications for the rejected bidders
-			_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, &rejID, &jobUUID, map[string]string{
+			// Update the poster's original NEW_QUOTE notifications for the rejected quoters
+			_ = c.notifService.PatchNotificationData(ctx, posterID, models.NotificationTypeNewQuote, &rejID, &gigUUID, map[string]string{
 				"interaction_state": "denied",
 				"client_actions":    "",
 			})
 			_ = c.notifService.CreateNotification(ctx, rejID, models.NotificationTypeQuotaRefunded,
-				"Job filled", "Another bidder was selected. Your bid quota has been refunded.",
-				data, posterID, jobUUID, "job", models.PriorityNormal)
+				"Gig filled", "Another quoter was selected. Your quote quota has been refunded.",
+				data, posterID, gigUUID, "gig", models.PriorityNormal)
 			_ = c.applyNotificationThread(
 				ctx,
 				eventID+":"+rejID.String(),
 				buildNotificationThread(
 					rejID,
-					notificationprojector.JobLifecycleAggregateKey(rejID.String(), payload.JobID, "quota_refunded"),
-					notificationprojector.KindJobQuotaRefunded,
+					notificationprojector.GigLifecycleAggregateKey(rejID.String(), payload.GigID, "quota_refunded"),
+					notificationprojector.KindGigQuotaRefunded,
 					notificationprojector.StateRejected,
-					"Job filled",
-					"Another bidder was selected. Your bid quota was refunded.",
+					"Gig filled",
+					"Another quoter was selected. Your quote quota was refunded.",
 					data,
 					posterID,
 					actorNameFromFields(payload.ActorUsername, payload.ActorUsername),
 					payload.ActorUsername,
 					payload.ActorAvatarURL,
-					notificationprojector.TargetJob,
-					payload.JobID,
+					notificationprojector.TargetGig,
+					payload.GigID,
 					"",
-					notificationprojector.Action(notificationprojector.ActionOpenJob, "View Job", notificationprojector.ActionStyleSecondary, "vihi://job/"+payload.JobID, true),
+					notificationprojector.Action(notificationprojector.ActionOpenGig, "View Gig", notificationprojector.ActionStyleSecondary, "vihi://gig/"+payload.GigID, true),
 					notificationsrepo.NotificationActionRecord{},
 					"",
-					payload.JobID,
+					payload.GigID,
 					"",
 					"",
 					false,
@@ -1943,47 +1943,47 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 		}
 		return nil
 
-		case jobEventCompleted:
+		case gigEventCompleted:
 			posterID, err := uuid.Parse(payload.PosterID)
 			if err != nil {
 				return nil
 			}
 			workerID, _ := uuid.Parse(payload.WorkerID)
-			if suppressJobConversationNotification(payload) {
+			if suppressGigConversationNotification(payload) {
 				return nil
 			}
-			if err := c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeJobCompleted,
-				"Job completed", "The job has been marked complete",
-			data, workerID, jobUUID, "job", models.PriorityNormal); err != nil {
+			if err := c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeGigCompleted,
+				"Gig completed", "The gig has been marked complete",
+			data, workerID, gigUUID, "gig", models.PriorityNormal); err != nil {
 			return err
 		}
 		if payload.WorkerID != "" {
-			_ = c.notifService.CreateNotification(ctx, workerID, models.NotificationTypeJobCompleted,
-				"Job completed", "The job has been marked complete",
-				data, posterID, jobUUID, "job", models.PriorityNormal)
+			_ = c.notifService.CreateNotification(ctx, workerID, models.NotificationTypeGigCompleted,
+				"Gig completed", "The gig has been marked complete",
+				data, posterID, gigUUID, "gig", models.PriorityNormal)
 		}
 		_ = c.applyNotificationThread(
 			ctx,
 			eventID+":poster",
 			buildNotificationThread(
 				posterID,
-				notificationprojector.JobLifecycleAggregateKey(payload.PosterID, payload.JobID, "completed"),
-				notificationprojector.KindJobCompleted,
+				notificationprojector.GigLifecycleAggregateKey(payload.PosterID, payload.GigID, "completed"),
+				notificationprojector.KindGigCompleted,
 				notificationprojector.StateCompleted,
-				"Job completed",
-				"The job has been marked complete.",
+				"Gig completed",
+				"The gig has been marked complete.",
 				data,
 				workerID,
 				"",
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				notificationprojector.TargetJob,
-				payload.JobID,
+				notificationprojector.TargetGig,
+				payload.GigID,
 				"",
-				notificationprojector.Action(notificationprojector.ActionOpenJob, "View Job", notificationprojector.ActionStylePrimary, "vihi://job/"+payload.JobID, true),
+				notificationprojector.Action(notificationprojector.ActionOpenGig, "View Gig", notificationprojector.ActionStylePrimary, "vihi://gig/"+payload.GigID, true),
 				notificationsrepo.NotificationActionRecord{},
 				payload.ConversationID,
-				payload.JobID,
+				payload.GigID,
 				"",
 				"",
 				false,
@@ -1997,23 +1997,23 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 				eventID+":worker",
 				buildNotificationThread(
 					workerID,
-					notificationprojector.JobLifecycleAggregateKey(payload.WorkerID, payload.JobID, "completed"),
-					notificationprojector.KindJobCompleted,
+					notificationprojector.GigLifecycleAggregateKey(payload.WorkerID, payload.GigID, "completed"),
+					notificationprojector.KindGigCompleted,
 					notificationprojector.StateCompleted,
-					"Job completed",
-					"The job has been marked complete.",
+					"Gig completed",
+					"The gig has been marked complete.",
 					data,
 					posterID,
 					"",
 					payload.ActorUsername,
 					payload.ActorAvatarURL,
-					notificationprojector.TargetJob,
-					payload.JobID,
+					notificationprojector.TargetGig,
+					payload.GigID,
 					"",
-					notificationprojector.Action(notificationprojector.ActionOpenJob, "View Job", notificationprojector.ActionStylePrimary, "vihi://job/"+payload.JobID, true),
+					notificationprojector.Action(notificationprojector.ActionOpenGig, "View Gig", notificationprojector.ActionStylePrimary, "vihi://gig/"+payload.GigID, true),
 					notificationsrepo.NotificationActionRecord{},
 					payload.ConversationID,
-					payload.JobID,
+					payload.GigID,
 					"",
 					"",
 					false,
@@ -2024,30 +2024,30 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 		}
 		return nil
 
-		case jobEventCancelled:
+		case gigEventCancelled:
 			posterID, _ := uuid.Parse(payload.PosterID)
 			workerID, _ := uuid.Parse(payload.WorkerID)
-			title, body := "Job cancelled", "The job was cancelled."
+			title, body := "Gig cancelled", "The gig was cancelled."
 
 			if posterID != uuid.Nil {
-				_ = c.notifService.BulkPatchNotificationData(ctx, posterID, models.NotificationTypeNewBid, jobUUID, map[string]string{
+				_ = c.notifService.BulkPatchNotificationData(ctx, posterID, models.NotificationTypeNewQuote, gigUUID, map[string]string{
 					"interaction_state": "cancelled",
 					"client_actions":    "",
 				})
 			}
-			if suppressJobConversationNotification(payload) {
+			if suppressGigConversationNotification(payload) {
 				return nil
 			}
 
 			if payload.CancelledBy == "poster" && payload.WorkerID != "" {
-			_ = c.notifService.CreateNotification(ctx, workerID, models.NotificationTypeJobCancelled, title, body, data, posterID, jobUUID, "job", models.PriorityNormal)
+			_ = c.notifService.CreateNotification(ctx, workerID, models.NotificationTypeGigCancelled, title, body, data, posterID, gigUUID, "gig", models.PriorityNormal)
 			_ = c.applyNotificationThread(
 				ctx,
 				eventID+":worker",
 				buildNotificationThread(
 					workerID,
-					notificationprojector.JobLifecycleAggregateKey(payload.WorkerID, payload.JobID, "cancelled"),
-					notificationprojector.KindJobCancelled,
+					notificationprojector.GigLifecycleAggregateKey(payload.WorkerID, payload.GigID, "cancelled"),
+					notificationprojector.KindGigCancelled,
 					notificationprojector.StateCancelled,
 					title,
 					body,
@@ -2056,13 +2056,13 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 					"",
 					payload.ActorUsername,
 					payload.ActorAvatarURL,
-					notificationprojector.TargetJob,
-					payload.JobID,
+					notificationprojector.TargetGig,
+					payload.GigID,
 					"",
-					notificationprojector.Action(notificationprojector.ActionOpenJob, "View Job", notificationprojector.ActionStylePrimary, "vihi://job/"+payload.JobID, true),
+					notificationprojector.Action(notificationprojector.ActionOpenGig, "View Gig", notificationprojector.ActionStylePrimary, "vihi://gig/"+payload.GigID, true),
 					notificationsrepo.NotificationActionRecord{},
 					payload.ConversationID,
-					payload.JobID,
+					payload.GigID,
 					"",
 					"",
 					false,
@@ -2071,14 +2071,14 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 				time.Now().UTC(),
 			)
 		} else if payload.CancelledBy == "worker" && payload.PosterID != "" {
-			_ = c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeJobCancelled, title, body, data, workerID, jobUUID, "job", models.PriorityNormal)
+			_ = c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeGigCancelled, title, body, data, workerID, gigUUID, "gig", models.PriorityNormal)
 			_ = c.applyNotificationThread(
 				ctx,
 				eventID+":poster",
 				buildNotificationThread(
 					posterID,
-					notificationprojector.JobLifecycleAggregateKey(payload.PosterID, payload.JobID, "cancelled"),
-					notificationprojector.KindJobCancelled,
+					notificationprojector.GigLifecycleAggregateKey(payload.PosterID, payload.GigID, "cancelled"),
+					notificationprojector.KindGigCancelled,
 					notificationprojector.StateCancelled,
 					title,
 					body,
@@ -2087,13 +2087,13 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 					"",
 					payload.ActorUsername,
 					payload.ActorAvatarURL,
-					notificationprojector.TargetJob,
-					payload.JobID,
+					notificationprojector.TargetGig,
+					payload.GigID,
 					"",
-					notificationprojector.Action(notificationprojector.ActionOpenJob, "View Job", notificationprojector.ActionStylePrimary, "vihi://job/"+payload.JobID, true),
+					notificationprojector.Action(notificationprojector.ActionOpenGig, "View Gig", notificationprojector.ActionStylePrimary, "vihi://gig/"+payload.GigID, true),
 					notificationsrepo.NotificationActionRecord{},
 					payload.ConversationID,
-					payload.JobID,
+					payload.GigID,
 					"",
 					"",
 					false,
@@ -2102,50 +2102,50 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 				time.Now().UTC(),
 			)
 		} else {
-			// CancelJob (before hire) or generic: notify both if present
+			// CancelGig (before hire) or generic: notify both if present
 			if payload.PosterID != "" {
-				_ = c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeJobCancelled, title, body, data, uuid.Nil, jobUUID, "job", models.PriorityNormal)
+				_ = c.notifService.CreateNotification(ctx, posterID, models.NotificationTypeGigCancelled, title, body, data, uuid.Nil, gigUUID, "gig", models.PriorityNormal)
 			}
 			if payload.WorkerID != "" {
-				_ = c.notifService.CreateNotification(ctx, workerID, models.NotificationTypeJobCancelled, title, body, data, uuid.Nil, jobUUID, "job", models.PriorityNormal)
+				_ = c.notifService.CreateNotification(ctx, workerID, models.NotificationTypeGigCancelled, title, body, data, uuid.Nil, gigUUID, "gig", models.PriorityNormal)
 			}
 		}
 		return nil
 
-	case jobEventQuotaRefunded:
-		bidderID, err := uuid.Parse(payload.BidderID)
+	case gigEventQuotaRefunded:
+		quoterID, err := uuid.Parse(payload.QuoterID)
 		if err != nil {
 			return nil
 		}
 		posterID, _ := uuid.Parse(payload.PosterID)
-		if err := c.notifService.CreateNotification(ctx, bidderID, models.NotificationTypeQuotaRefunded,
-			"Bid quota refunded", "Your bid quota has been refunded.",
-			data, posterID, jobUUID, "job", models.PriorityNormal); err != nil {
+		if err := c.notifService.CreateNotification(ctx, quoterID, models.NotificationTypeQuotaRefunded,
+			"Quote quota refunded", "Your quote quota has been refunded.",
+			data, posterID, gigUUID, "gig", models.PriorityNormal); err != nil {
 			return err
 		}
 		return c.applyNotificationThread(
 			ctx,
 			eventID,
 			buildNotificationThread(
-				bidderID,
-				notificationprojector.JobLifecycleAggregateKey(payload.BidderID, payload.JobID, "quota_refunded"),
-				notificationprojector.KindJobQuotaRefunded,
+				quoterID,
+				notificationprojector.GigLifecycleAggregateKey(payload.QuoterID, payload.GigID, "quota_refunded"),
+				notificationprojector.KindGigQuotaRefunded,
 				notificationprojector.StateInfo,
-				"Bid quota refunded",
-				"Your bid quota has been refunded.",
+				"Quote quota refunded",
+				"Your quote quota has been refunded.",
 				data,
 				posterID,
 				"",
 				payload.ActorUsername,
 				payload.ActorAvatarURL,
-				notificationprojector.TargetJob,
-				payload.JobID,
+				notificationprojector.TargetGig,
+				payload.GigID,
 				"",
-				notificationprojector.Action(notificationprojector.ActionOpenJob, "View Job", notificationprojector.ActionStyleSecondary, "vihi://job/"+payload.JobID, true),
+				notificationprojector.Action(notificationprojector.ActionOpenGig, "View Gig", notificationprojector.ActionStyleSecondary, "vihi://gig/"+payload.GigID, true),
 				notificationsrepo.NotificationActionRecord{},
 				"",
-				payload.JobID,
-				payload.BidID,
+				payload.GigID,
+				payload.QuoteID,
 				"",
 				false,
 			),
@@ -2154,20 +2154,20 @@ func (c *EventConsumer) handleJobEvent(ctx context.Context, raw []byte) error {
 		)
 
 	default:
-		log.Printf("[job] unknown job event type: %s", payload.Event)
+		log.Printf("[gig] unknown gig event type: %s", payload.Event)
 		return nil
 	}
 }
 
-func (c *EventConsumer) fanOutNewJobPostingPush(
+func (c *EventConsumer) fanOutNewGigPostingPush(
 	ctx context.Context,
 	posterID uuid.UUID,
-	jobID uuid.UUID,
-	payload jobEventPayload,
+	gigID uuid.UUID,
+	payload gigEventPayload,
 	data map[string]string,
 ) error {
 	if c.userClient == nil {
-		log.Printf("[job] skipping follower fan-out for job.created job=%s: user client not configured", payload.JobID)
+		log.Printf("[gig] skipping follower fan-out for gig.created gig=%s: user client not configured", payload.GigID)
 		return nil
 	}
 
@@ -2183,20 +2183,20 @@ func (c *EventConsumer) fanOutNewJobPostingPush(
 			data["actor_avatar_url"] = summary.AvatarURL
 		}
 	} else if err != nil {
-		log.Printf("[job] failed to resolve poster summary poster=%s job=%s: %v", posterID, payload.JobID, err)
+		log.Printf("[gig] failed to resolve poster summary poster=%s gig=%s: %v", posterID, payload.GigID, err)
 	}
 	if actorName != "" {
 		data["actor_display_name"] = actorName
 	}
 
-	title := "New job posting"
-	body := "Someone you follow posted a new job"
-	if actorName != "" && strings.TrimSpace(payload.JobTitle) != "" {
-		body = fmt.Sprintf("%s posted a new job: %s", actorName, payload.JobTitle)
+	title := "New gig posting"
+	body := "Someone you follow posted a new gig"
+	if actorName != "" && strings.TrimSpace(payload.GigTitle) != "" {
+		body = fmt.Sprintf("%s posted a new gig: %s", actorName, payload.GigTitle)
 	} else if actorName != "" {
-		body = fmt.Sprintf("%s posted a new job", actorName)
-	} else if strings.TrimSpace(payload.JobTitle) != "" {
-		body = fmt.Sprintf("Someone you follow posted a new job: %s", payload.JobTitle)
+		body = fmt.Sprintf("%s posted a new gig", actorName)
+	} else if strings.TrimSpace(payload.GigTitle) != "" {
+		body = fmt.Sprintf("Someone you follow posted a new gig: %s", payload.GigTitle)
 	}
 
 	const pageSize = 500
@@ -2216,13 +2216,13 @@ func (c *EventConsumer) fanOutNewJobPostingPush(
 			if err := c.notifService.CreateNotification(
 				ctx,
 				followerID,
-				models.NotificationTypeNewJobPosting,
+				models.NotificationTypeNewGigPosting,
 				title,
 				body,
 				cloneStringMap(data),
 				posterID,
-				jobID,
-				"job",
+				gigID,
+				"gig",
 				models.PriorityNormal,
 			); err != nil {
 				return err
@@ -2244,8 +2244,8 @@ func deriveDurableName(base, subject string) string {
 		return base + "-user"
 	case "vihi.chat.events.v1":
 		return base + "-chat"
-	case "vihi.job.events.v1":
-		return base + "-job"
+	case "vihi.gig.events.v1":
+		return base + "-gig"
 	default:
 		return base
 	}
@@ -2259,8 +2259,8 @@ func streamForSubject(subject string) (string, error) {
 		return "VIDEO_EVENTS", nil
 	case "vihi.user.events.v1", "vihi.chat.events.v1":
 		return "USER_CHAT_EVENTS", nil
-	case "vihi.job.events.v1", "vihi.share.events.v1":
-		return "JOB_SHARE_EVENTS", nil
+	case "vihi.gig.events.v1", "vihi.share.events.v1":
+		return "GIG_SHARE_EVENTS", nil
 	default:
 		return "", fmt.Errorf("unknown stream for subject %q", subject)
 	}

@@ -61,25 +61,25 @@ other = "{{.Actor}}-ರಿಂದ ಹೊಸ ಸಂದೇಶ"
 [smart_message.title]
 other = "ಹೊಸ ಸ್ಮಾರ್ಟ್ ಸಂದೇಶ"
 
-[new_bid.title]
+[new_quote.title]
 other = "ಬಿಡ್ ಎಚ್ಚರಿಕೆ"
 
-[new_bid.body_actor]
+[new_quote.body_actor]
 other = "{{.Actor}} ಬಿಡ್ ಮಾಡಿದ್ದಾರೆ."
 
-[new_bid.body]
+[new_quote.body]
 other = "ನಿಮ್ಮ ಕೆಲಸಕ್ಕೆ ಹೊಸ ಬಿಡ್ ಇದೆ."
 
-[bid_accepted.title]
+[quote_accepted.title]
 other = "ಬಿಡ್ ಅಂಗೀಕರಿಸಲಾಗಿದೆ"
 
-[bid_accepted.body]
+[quote_accepted.body]
 other = "ನಿಮ್ಮ ಬಿಡ್ ಅಂಗೀಕರಿಸಲಾಗಿದೆ."
 
-[bid_rejected.title]
+[quote_rejected.title]
 other = "ಬಿಡ್ ನಿರಾಕರಿಸಲಾಗಿದೆ"
 
-[bid_rejected.body]
+[quote_rejected.body]
 other = "ನಿಮ್ಮ ಬಿಡ್ ಅನ್ನು ನಿರಾಕರಿಸಲಾಗಿದೆ."
 
 [hired.title]
@@ -91,16 +91,16 @@ other = "{{.Actor}} ನಿಮ್ಮನ್ನು ನೇಮಿಸಿಕೊಂಡ�
 [hired.body]
 other = "ನಿಮ್ಮನ್ನು ಕೆಲಸಕ್ಕೆ ನೇಮಿಸಿಕೊಳ್ಳಲಾಗಿದೆ."
 
-[job_completed.title]
+[gig_completed.title]
 other = "ಕೆಲಸ ಮುಗಿದಿದೆ"
 
-[job_completed.body]
+[gig_completed.body]
 other = "ಕೆಲಸ ಮುಗಿದಿದೆ."
 
-[job_cancelled.title]
+[gig_cancelled.title]
 other = "ಕೆಲಸ ರದ್ದುಗೊಂಡಿದೆ"
 
-[job_cancelled.body]
+[gig_cancelled.body]
 other = "ಕೆಲಸ ರದ್ದುಪಡಿಸಲಾಗಿದೆ."
 
 [quota_refunded.title]

@@ -33,7 +33,7 @@ type ServiceConfig struct {
 	EnableReflection  bool
 	// PushWorkerCount is the number of goroutines that send FCM push notifications (default 10)
 	PushWorkerCount int
-	// PushQueueSize is the buffer size of the push job queue (default 256)
+	// PushQueueSize is the buffer size of the push gig queue (default 256)
 	PushQueueSize int
 }
 
@@ -80,7 +80,7 @@ type NATSSubjects struct {
 	UserEvents        string // User events: follow, etc.
 	VideoEvents       string // Video lifecycle: processed, etc.
 	ChatEvents        string // Chat events: message, reactions, etc.
-	JobEvents         string // Job/gig events: bid placed, accepted, hired, etc.
+	GigEvents         string // Gig/gig events: quote placed, accepted, hired, etc.
 }
 
 // UserServiceConfig holds InternalUserService connection settings.
@@ -133,7 +133,7 @@ func Load() (*Config, error) {
 				UserEvents:        getEnvOrDefault("NATS_SUBJECT_USER_EVENTS", "vihi.user.events.v1"),
 				VideoEvents:       getEnvOrDefault("NATS_SUBJECT_VIDEO_EVENTS", "vihi.video.processing.events.v1"),
 				ChatEvents:        getEnvOrDefault("NATS_SUBJECT_CHAT_EVENTS", "vihi.chat.events.v1"),
-				JobEvents:         getEnvOrDefault("NATS_SUBJECT_JOB_EVENTS", "vihi.job.events.v1"),
+				GigEvents:         getEnvOrDefault("NATS_SUBJECT_GIG_EVENTS", "vihi.gig.events.v1"),
 			},
 		},
 		FCM: FCMConfig{

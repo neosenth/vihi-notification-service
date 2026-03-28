@@ -61,25 +61,25 @@ other = "{{.Actor}} থেকে নতুন বার্তা"
 [smart_message.title]
 other = "নতুন স্মার্ট বার্তা"
 
-[new_bid.title]
+[new_quote.title]
 other = "বিড সতর্কতা"
 
-[new_bid.body_actor]
+[new_quote.body_actor]
 other = "{{.Actor}} একটি বিড করেছে।"
 
-[new_bid.body]
+[new_quote.body]
 other = "আপনার চাকরিতে একটি নতুন বিড আছে।"
 
-[bid_accepted.title]
+[quote_accepted.title]
 other = "বিড গৃহীত"
 
-[bid_accepted.body]
+[quote_accepted.body]
 other = "আপনার বিড গ্রহণ করা হয়েছে।"
 
-[bid_rejected.title]
+[quote_rejected.title]
 other = "বিড প্রত্যাখ্যাত"
 
-[bid_rejected.body]
+[quote_rejected.body]
 other = "আপনার বিড প্রত্যাখ্যান করা হয়েছে।"
 
 [hired.title]
@@ -91,16 +91,16 @@ other = "{{.Actor}} আপনাকে নিয়োগ দিয়েছে�
 [hired.body]
 other = "আপনাকে একটি চাকরির জন্য নিয়োগ করা হয়েছে।"
 
-[job_completed.title]
+[gig_completed.title]
 other = "চাকরি সম্পন্ন"
 
-[job_completed.body]
+[gig_completed.body]
 other = "চাকরি সম্পন্ন হয়েছে।"
 
-[job_cancelled.title]
+[gig_cancelled.title]
 other = "চাকরি বাতিল করা হয়েছে"
 
-[job_cancelled.body]
+[gig_cancelled.body]
 other = "চাকরি বাতিল করা হয়েছে।"
 
 [quota_refunded.title]

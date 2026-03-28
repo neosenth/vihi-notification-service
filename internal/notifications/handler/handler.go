@@ -452,13 +452,13 @@ func threadToProto(thread notificationsrepo.NotificationThread) *notificationv1.
 		value := thread.ConversationID.UUID.String()
 		out.ConversationId = &value
 	}
-	if thread.JobID.Valid {
-		value := thread.JobID.UUID.String()
-		out.JobId = &value
+	if thread.GigID.Valid {
+		value := thread.GigID.UUID.String()
+		out.GigId = &value
 	}
-	if thread.BidID.Valid {
-		value := thread.BidID.UUID.String()
-		out.BidId = &value
+	if thread.QuoteID.Valid {
+		value := thread.QuoteID.UUID.String()
+		out.QuoteId = &value
 	}
 	if thread.VideoID.Valid {
 		value := thread.VideoID.UUID.String()
@@ -528,24 +528,24 @@ func kindToString(kind notificationv1.NotificationKind) string {
 		return notificationprojector.KindSocialTrending
 	case notificationv1.NotificationKind_NOTIFICATION_KIND_FOLLOW_RECEIVED:
 		return notificationprojector.KindFollowReceived
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_BID_RECEIVED:
-		return notificationprojector.KindJobBidReceived
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_BID_OUTCOME:
-		return notificationprojector.KindJobBidOutcome
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_HIRED:
-		return notificationprojector.KindJobHired
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_COMPLETED:
-		return notificationprojector.KindJobCompleted
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_CANCELLED:
-		return notificationprojector.KindJobCancelled
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_QUOTA_REFUNDED:
-		return notificationprojector.KindJobQuotaRefunded
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_RATING:
-		return notificationprojector.KindJobRating
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_HAPPY_CODE:
-		return notificationprojector.KindJobHappyCode
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_SMART_JOB:
-		return notificationprojector.KindSmartJob
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTE_RECEIVED:
+		return notificationprojector.KindGigQuoteReceived
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTE_OUTCOME:
+		return notificationprojector.KindGigQuoteOutcome
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_HIRED:
+		return notificationprojector.KindGigHired
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_COMPLETED:
+		return notificationprojector.KindGigCompleted
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_CANCELLED:
+		return notificationprojector.KindGigCancelled
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTA_REFUNDED:
+		return notificationprojector.KindGigQuotaRefunded
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_RATING:
+		return notificationprojector.KindGigRating
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_HAPPY_CODE:
+		return notificationprojector.KindGigHappyCode
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_SMART_GIG:
+		return notificationprojector.KindSmartGig
 	case notificationv1.NotificationKind_NOTIFICATION_KIND_VIDEO_WORKFLOW:
 		return notificationprojector.KindVideoWorkflow
 	case notificationv1.NotificationKind_NOTIFICATION_KIND_SYSTEM:
@@ -571,24 +571,24 @@ func kindToProto(kind string) notificationv1.NotificationKind {
 		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_TRENDING
 	case notificationprojector.KindFollowReceived:
 		return notificationv1.NotificationKind_NOTIFICATION_KIND_FOLLOW_RECEIVED
-	case notificationprojector.KindJobBidReceived:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_BID_RECEIVED
-	case notificationprojector.KindJobBidOutcome:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_BID_OUTCOME
-	case notificationprojector.KindJobHired:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_HIRED
-	case notificationprojector.KindJobCompleted:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_COMPLETED
-	case notificationprojector.KindJobCancelled:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_CANCELLED
-	case notificationprojector.KindJobQuotaRefunded:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_QUOTA_REFUNDED
-	case notificationprojector.KindJobRating:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_RATING
-	case notificationprojector.KindJobHappyCode:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_JOB_HAPPY_CODE
-	case notificationprojector.KindSmartJob:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_SMART_JOB
+	case notificationprojector.KindGigQuoteReceived:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTE_RECEIVED
+	case notificationprojector.KindGigQuoteOutcome:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTE_OUTCOME
+	case notificationprojector.KindGigHired:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_HIRED
+	case notificationprojector.KindGigCompleted:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_COMPLETED
+	case notificationprojector.KindGigCancelled:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_CANCELLED
+	case notificationprojector.KindGigQuotaRefunded:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTA_REFUNDED
+	case notificationprojector.KindGigRating:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_RATING
+	case notificationprojector.KindGigHappyCode:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_HAPPY_CODE
+	case notificationprojector.KindSmartGig:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_SMART_GIG
 	case notificationprojector.KindVideoWorkflow:
 		return notificationv1.NotificationKind_NOTIFICATION_KIND_VIDEO_WORKFLOW
 	case notificationprojector.KindSystem:
@@ -629,26 +629,26 @@ func actionTypeToProto(actionType string) notificationv1.NotificationActionType 
 	switch strings.TrimSpace(actionType) {
 	case notificationprojector.ActionOpenProfile:
 		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_PROFILE
-	case notificationprojector.ActionOpenJob:
-		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_JOB
+	case notificationprojector.ActionOpenGig:
+		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_GIG
 	case notificationprojector.ActionOpenVideo:
 		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_VIDEO
 	case notificationprojector.ActionOpenChat:
 		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_CHAT
 	case notificationprojector.ActionFollowBack:
 		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_FOLLOW_BACK
-	case notificationprojector.ActionAcceptBid:
-		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_ACCEPT_BID
-	case notificationprojector.ActionRejectBid:
-		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_REJECT_BID
+	case notificationprojector.ActionAcceptQuote:
+		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_ACCEPT_QUOTE
+	case notificationprojector.ActionRejectQuote:
+		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_REJECT_QUOTE
 	case notificationprojector.ActionOpenRating:
 		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_RATING
 	case notificationprojector.ActionOpenHappyCode:
 		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_HAPPY_CODE
 	case notificationprojector.ActionOpenOrder:
 		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_ORDER
-	case notificationprojector.ActionOpenBids:
-		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_BIDS
+	case notificationprojector.ActionOpenQuotes:
+		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_OPEN_QUOTES
 	default:
 		return notificationv1.NotificationActionType_NOTIFICATION_ACTION_TYPE_UNSPECIFIED
 	}
@@ -677,10 +677,10 @@ func targetTypeToProto(targetType string) notificationv1.NotificationTargetType 
 		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_VIDEO
 	case notificationprojector.TargetComment:
 		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_COMMENT
-	case notificationprojector.TargetJob:
-		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_JOB
-	case notificationprojector.TargetBid:
-		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_BID
+	case notificationprojector.TargetGig:
+		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_GIG
+	case notificationprojector.TargetQuote:
+		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_QUOTE
 	case notificationprojector.TargetConversation:
 		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_CONVERSATION
 	case notificationprojector.TargetOrder:
@@ -704,8 +704,8 @@ func preferencesToProto(p *basemodels.NotificationPreferences) *notificationv1.N
 		Marketing:        p.Marketing,
 		Locale:           p.Locale,
 		PauseAll:         p.PauseAll,
-		NewJobPostings:   p.NewJobPostings,
-		BidStatusUpdates: p.BidStatusUpdates,
+		NewGigPostings:   p.NewGigPostings,
+		QuoteStatusUpdates: p.QuoteStatusUpdates,
 		Newsletter:       p.Newsletter,
 	}
 	if p.QuietHoursStart.Valid {
@@ -729,8 +729,8 @@ func preferencesFromProto(p *notificationv1.NotificationPreferences) *basemodels
 		Marketing:        p.Marketing,
 		Locale:           p.Locale,
 		PauseAll:         p.PauseAll,
-		NewJobPostings:   p.NewJobPostings,
-		BidStatusUpdates: p.BidStatusUpdates,
+		NewGigPostings:   p.NewGigPostings,
+		QuoteStatusUpdates: p.QuoteStatusUpdates,
 		Newsletter:       p.Newsletter,
 	}
 	if p.QuietHoursStart != "" {

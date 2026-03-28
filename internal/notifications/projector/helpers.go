@@ -15,15 +15,15 @@ const (
 	KindSocialMilestone  = "social_milestone"
 	KindSocialTrending   = "social_trending"
 	KindFollowReceived   = "follow_received"
-	KindJobBidReceived   = "job_bid_received"
-	KindJobBidOutcome    = "job_bid_outcome"
-	KindJobHired         = "job_hired"
-	KindJobCompleted     = "job_completed"
-	KindJobCancelled     = "job_cancelled"
-	KindJobQuotaRefunded = "job_quota_refunded"
-	KindJobRating        = "job_rating"
-	KindJobHappyCode     = "job_happy_code"
-	KindSmartJob         = "smart_job"
+	KindGigQuoteReceived   = "gig_quote_received"
+	KindGigQuoteOutcome    = "gig_quote_outcome"
+	KindGigHired         = "gig_hired"
+	KindGigCompleted     = "gig_completed"
+	KindGigCancelled     = "gig_cancelled"
+	KindGigQuotaRefunded = "gig_quota_refunded"
+	KindGigRating        = "gig_rating"
+	KindGigHappyCode     = "gig_happy_code"
+	KindSmartGig         = "smart_gig"
 	KindVideoWorkflow    = "video_workflow"
 	KindSystem           = "system"
 
@@ -39,16 +39,16 @@ const (
 	StateExpired   = "expired"
 
 	ActionOpenProfile   = "OPEN_PROFILE"
-	ActionOpenJob       = "OPEN_JOB"
+	ActionOpenGig       = "OPEN_GIG"
 	ActionOpenVideo     = "OPEN_VIDEO"
 	ActionOpenChat      = "OPEN_CHAT"
 	ActionFollowBack    = "FOLLOW_BACK"
-	ActionAcceptBid     = "ACCEPT_BID"
-	ActionRejectBid     = "REJECT_BID"
+	ActionAcceptQuote     = "ACCEPT_QUOTE"
+	ActionRejectQuote     = "REJECT_QUOTE"
 	ActionOpenRating    = "OPEN_RATING"
 	ActionOpenHappyCode = "OPEN_HAPPY_CODE"
 	ActionOpenOrder     = "OPEN_ORDER"
-	ActionOpenBids      = "OPEN_BIDS"
+	ActionOpenQuotes      = "OPEN_QUOTES"
 
 	ActionStylePrimary     = "primary"
 	ActionStyleSecondary   = "secondary"
@@ -58,8 +58,8 @@ const (
 	TargetUser         = "user"
 	TargetVideo        = "video"
 	TargetComment      = "comment"
-	TargetJob          = "job"
-	TargetBid          = "bid"
+	TargetGig          = "gig"
+	TargetQuote          = "quote"
 	TargetConversation = "conversation"
 	TargetOrder        = "order"
 	TargetRating       = "rating"
@@ -88,20 +88,20 @@ func FollowAggregateKey(viewerID, actorID string) string {
 	return fmt.Sprintf("follow.received:%s:%s", viewerID, actorID)
 }
 
-func BidReceivedAggregateKey(viewerID, bidID string) string {
-	return fmt.Sprintf("job.bid.received:%s:%s", viewerID, bidID)
+func QuoteReceivedAggregateKey(viewerID, quoteID string) string {
+	return fmt.Sprintf("gig.quote.received:%s:%s", viewerID, quoteID)
 }
 
-func BidOutcomeAggregateKey(viewerID, bidID string) string {
-	return fmt.Sprintf("job.bid.outcome:%s:%s", viewerID, bidID)
+func QuoteOutcomeAggregateKey(viewerID, quoteID string) string {
+	return fmt.Sprintf("gig.quote.outcome:%s:%s", viewerID, quoteID)
 }
 
-func JobLifecycleAggregateKey(viewerID, jobID, kind string) string {
-	return fmt.Sprintf("job.lifecycle:%s:%s:%s", viewerID, jobID, kind)
+func GigLifecycleAggregateKey(viewerID, gigID, kind string) string {
+	return fmt.Sprintf("gig.lifecycle:%s:%s:%s", viewerID, gigID, kind)
 }
 
-func SmartJobAggregateKey(viewerID, aggregateKey string) string {
-	return fmt.Sprintf("smart.job:%s:%s", viewerID, aggregateKey)
+func SmartGigAggregateKey(viewerID, aggregateKey string) string {
+	return fmt.Sprintf("smart.gig:%s:%s", viewerID, aggregateKey)
 }
 
 func VideoWorkflowAggregateKey(viewerID, videoID, kind string) string {

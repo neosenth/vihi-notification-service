@@ -61,25 +61,25 @@ other = "{{.Actor}} થી નવો સંદેશ"
 [smart_message.title]
 other = "નવો સ્માર્ટ સંદેશ"
 
-[new_bid.title]
+[new_quote.title]
 other = "બોલી એલર્ટ"
 
-[new_bid.body_actor]
+[new_quote.body_actor]
 other = "{{.Actor}} એ બોલી લગાવી છે."
 
-[new_bid.body]
+[new_quote.body]
 other = "તમારી નોકરી પર નવી બોલી છે."
 
-[bid_accepted.title]
+[quote_accepted.title]
 other = "બોલી સ્વીકૃત"
 
-[bid_accepted.body]
+[quote_accepted.body]
 other = "તમારી બોલી સ્વીકારવામાં આવી છે."
 
-[bid_rejected.title]
+[quote_rejected.title]
 other = "બોલી નકારાયેલ"
 
-[bid_rejected.body]
+[quote_rejected.body]
 other = "તમારી બોલી નકારવામાં આવી છે."
 
 [hired.title]
@@ -91,16 +91,16 @@ other = "{{.Actor}} એ તમને નોકરી પર રાખ્યા �
 [hired.body]
 other = "તમને એક નોકરી માટે રાખવામાં આવ્યા છે."
 
-[job_completed.title]
+[gig_completed.title]
 other = "નોકરી પૂર્ણ"
 
-[job_completed.body]
+[gig_completed.body]
 other = "નોકરી પૂર્ણ થઈ છે."
 
-[job_cancelled.title]
+[gig_cancelled.title]
 other = "નોકરી રદ"
 
-[job_cancelled.body]
+[gig_cancelled.body]
 other = "નોકરી રદ કરવામાં આવી છે."
 
 [quota_refunded.title]

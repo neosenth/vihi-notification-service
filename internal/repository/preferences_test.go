@@ -17,8 +17,8 @@ func TestPreferenceEnabledForNotificationType(t *testing.T) {
 		VideoUpdates:     true,
 		Marketing:        true,
 		PauseAll:         false,
-		NewJobPostings:   true,
-		BidStatusUpdates: true,
+		NewGigPostings:   true,
+		QuoteStatusUpdates: true,
 		Newsletter:       true,
 	}
 
@@ -35,20 +35,20 @@ func TestPreferenceEnabledForNotificationType(t *testing.T) {
 			want:      false,
 		},
 		{
-			name:      "new job postings uses dedicated toggle",
+			name:      "new gig postings uses dedicated toggle",
 			prefs:     base,
-			notifType: models.NotificationTypeNewJobPosting,
+			notifType: models.NotificationTypeNewGigPosting,
 			want:      true,
 		},
 		{
-			name:      "new bid uses bid status toggle",
-			prefs:     &models.NotificationPreferences{BidStatusUpdates: false},
-			notifType: models.NotificationTypeNewBid,
+			name:      "new quote uses quote status toggle",
+			prefs:     &models.NotificationPreferences{QuoteStatusUpdates: false},
+			notifType: models.NotificationTypeNewQuote,
 			want:      false,
 		},
 		{
-			name:      "smart message uses bid status toggle",
-			prefs:     &models.NotificationPreferences{BidStatusUpdates: false},
+			name:      "smart message uses quote status toggle",
+			prefs:     &models.NotificationPreferences{QuoteStatusUpdates: false},
 			notifType: models.NotificationTypeSmartMessage,
 			want:      false,
 		},

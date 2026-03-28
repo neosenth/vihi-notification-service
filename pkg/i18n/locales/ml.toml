@@ -61,25 +61,25 @@ other = "{{.Actor}}-ൽ നിന്നുള്ള പുതിയ സന്ദ
 [smart_message.title]
 other = "പുതിയ സ്മാർട്ട് സന്ദേശം"
 
-[new_bid.title]
+[new_quote.title]
 other = "ബിഡ് അലെർട്"
 
-[new_bid.body_actor]
+[new_quote.body_actor]
 other = "{{.Actor}} ബിഡ് ചെയ്തു."
 
-[new_bid.body]
+[new_quote.body]
 other = "നിങ്ങളുടെ ജോലിക്ക് പുതിയ ബിഡ് ഉണ്ട്."
 
-[bid_accepted.title]
+[quote_accepted.title]
 other = "ബിഡ് സ്വീകരിച്ചു"
 
-[bid_accepted.body]
+[quote_accepted.body]
 other = "നിങ്ങളുടെ ബിഡ് സ്വീകരിച്ചു."
 
-[bid_rejected.title]
+[quote_rejected.title]
 other = "ബിഡ് നിരസിച്ചു"
 
-[bid_rejected.body]
+[quote_rejected.body]
 other = "നിങ്ങളുടെ ബിഡ് നിരസിച്ചു."
 
 [hired.title]
@@ -91,16 +91,16 @@ other = "{{.Actor}} നിങ്ങളെ നിയമിച്ചു."
 [hired.body]
 other = "നിങ്ങളെ ഒരു ജോലിക്ക് നിയമിച്ചിരിക്കുന്നു."
 
-[job_completed.title]
+[gig_completed.title]
 other = "ജോലി പൂർത്തിയായി"
 
-[job_completed.body]
+[gig_completed.body]
 other = "ജോലി പൂർത്തിയായി."
 
-[job_cancelled.title]
+[gig_cancelled.title]
 other = "ജോലി റദ്ദാക്കി"
 
-[job_cancelled.body]
+[gig_cancelled.body]
 other = "ജോലി റദ്ദാക്കിയിരിക്കുന്നു."
 
 [quota_refunded.title]

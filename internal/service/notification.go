@@ -32,8 +32,8 @@ type StreamEvent struct {
 	OccurredAt     int64  `json:"occurred_at"`
 }
 
-// pushJob is a unit of work for the push worker pool
-type pushJob struct {
+// pushGig is a unit of work for the push worker pool
+type pushGig struct {
 	userID    uuid.UUID
 	notifType string
 	title     string
@@ -51,7 +51,7 @@ type NotificationService struct {
 	redis      *redis.Client
 	cfg        *config.Config
 
-	pushJobs     chan pushJob
+	pushGigs     chan pushGig
 	pushWg       sync.WaitGroup
 	shutdownOnce sync.Once
 	pushClosed   atomic.Bool
@@ -82,7 +82,7 @@ func NewNotificationService(
 		fcmClient:  fcmClient,
 		redis:      redis,
 		cfg:        cfg,
-		pushJobs:   make(chan pushJob, queueSize),
+		pushGigs:   make(chan pushGig, queueSize),
 	}
 	for i := 0; i < n; i++ {
 		s.pushWg.Add(1)
@@ -92,22 +92,22 @@ func NewNotificationService(
 	return s
 }
 
-// pushWorker runs in a loop until the push job channel is closed
+// pushWorker runs in a loop until the push gig channel is closed
 func (s *NotificationService) pushWorker(id int) {
 	defer s.pushWg.Done()
-	for job := range s.pushJobs {
-		s.sendPushNotification(context.Background(), job.userID, job.notifType, job.title, job.body, job.data, job.priority)
+	for gig := range s.pushGigs {
+		s.sendPushNotification(context.Background(), gig.userID, gig.notifType, gig.title, gig.body, gig.data, gig.priority)
 	}
 	log.Printf("[push] worker %d stopped", id)
 }
 
-// Shutdown closes the push job queue and waits for all workers to finish current jobs.
+// Shutdown closes the push gig queue and waits for all workers to finish current gigs.
 // Safe to call multiple times; only the first call has effect.
-// After Shutdown, enqueueing push jobs is a no-op (push is skipped).
+// After Shutdown, enqueueing push gigs is a no-op (push is skipped).
 func (s *NotificationService) Shutdown() {
 	s.shutdownOnce.Do(func() {
 		s.pushClosed.Store(true)
-		close(s.pushJobs)
+		close(s.pushGigs)
 		s.pushWg.Wait()
 		log.Printf("[push] all workers stopped")
 	})
@@ -162,9 +162,9 @@ func (s *NotificationService) CreateNotification(
 	for k, v := range data {
 		dataCopy[k] = v
 	}
-	job := pushJob{userID: userID, notifType: notifType, title: title, body: body, data: dataCopy, priority: priority}
+	gig := pushGig{userID: userID, notifType: notifType, title: title, body: body, data: dataCopy, priority: priority}
 	select {
-	case s.pushJobs <- job:
+	case s.pushGigs <- gig:
 		// enqueued
 	default:
 		// Queue full; send synchronously so we don't drop
@@ -587,15 +587,15 @@ func sanitizeActionMetadataID(actionID string) string {
 	case "OPEN_VIDEO",
 		"OPEN_PROFILE",
 		"OPEN_CHAT",
-		"OPEN_JOB",
-		"ACCEPT_BID",
-		"DENY_BID",
-		"REJECT_BID",
-		"HIRE_BIDDER",
+		"OPEN_GIG",
+		"ACCEPT_QUOTE",
+		"DENY_QUOTE",
+		"REJECT_QUOTE",
+		"HIRE_QUOTER",
 		"HIRE",
 		"OPEN_RATING_DETAIL",
 		"OPEN_RATING_SHEET",
-		"OPEN_COMPLETE_JOB_WITH_CODE_SHEET",
+		"OPEN_COMPLETE_GIG_WITH_CODE_SHEET",
 		"ACKNOWLEDGE_HIRE",
 		"ISSUE_HAPPY_CODE",
 		"FETCH_HAPPY_CODE_FOR_POSTER",
@@ -677,8 +677,8 @@ func isValidActionDeepLink(actionID string, rawLink string) bool {
 		return resource == "video"
 	case "OPEN_PROFILE":
 		return resource == "profile"
-	case "OPEN_JOB":
-		return resource == "job"
+	case "OPEN_GIG":
+		return resource == "gig"
 	case "OPEN_CHAT":
 		return resource == "chat"
 	default:
@@ -694,8 +694,8 @@ func defaultActionID(notifType string) string {
 		return "OPEN_PROFILE"
 	case models.NotificationTypeMessage, models.NotificationTypeSmartMessage:
 		return "OPEN_CHAT"
-	case models.NotificationTypeNewBid, models.NotificationTypeBidAccepted, models.NotificationTypeBidRejected, models.NotificationTypeHired, models.NotificationTypeJobCompleted, models.NotificationTypeJobCancelled, models.NotificationTypeQuotaRefunded:
-		return "OPEN_JOB"
+	case models.NotificationTypeNewQuote, models.NotificationTypeQuoteAccepted, models.NotificationTypeQuoteRejected, models.NotificationTypeHired, models.NotificationTypeGigCompleted, models.NotificationTypeGigCancelled, models.NotificationTypeQuotaRefunded:
+		return "OPEN_GIG"
 	default:
 		return ""
 	}
@@ -720,16 +720,16 @@ func defaultDeepLink(
 		if conversationID := strings.TrimSpace(data["conversation_id"]); conversationID != "" {
 			return "vihi://chat/" + conversationID
 		}
-	case models.NotificationTypeNewBid, models.NotificationTypeBidAccepted, models.NotificationTypeBidRejected, models.NotificationTypeHired, models.NotificationTypeJobCompleted, models.NotificationTypeJobCancelled, models.NotificationTypeQuotaRefunded:
-		if jobID := strings.TrimSpace(data["job_id"]); jobID != "" {
-			return "vihi://job/" + jobID
+	case models.NotificationTypeNewQuote, models.NotificationTypeQuoteAccepted, models.NotificationTypeQuoteRejected, models.NotificationTypeHired, models.NotificationTypeGigCompleted, models.NotificationTypeGigCancelled, models.NotificationTypeQuotaRefunded:
+		if gigID := strings.TrimSpace(data["gig_id"]); gigID != "" {
+			return "vihi://gig/" + gigID
 		}
 	}
 	if targetType == "video" && targetID != uuid.Nil {
 		return "vihi://video/" + targetID.String()
 	}
-	if targetType == "job" && targetID != uuid.Nil {
-		return "vihi://job/" + targetID.String()
+	if targetType == "gig" && targetID != uuid.Nil {
+		return "vihi://gig/" + targetID.String()
 	}
 	return ""
 }

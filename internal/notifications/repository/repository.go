@@ -22,7 +22,7 @@ const notificationThreadColumns = `
 	target_type, target_id, target_parent_id,
 	primary_action_type, primary_action_label, primary_action_style, primary_action_deep_link, primary_action_enabled,
 	secondary_action_type, secondary_action_label, secondary_action_style, secondary_action_deep_link, secondary_action_enabled,
-	conversation_id, job_id, bid_id, video_id,
+	conversation_id, gig_id, quote_id, video_id,
 	is_read, thread_version, created_at, updated_at
 `
 
@@ -61,8 +61,8 @@ type NotificationThread struct {
 	SecondaryActionDeepLink basemodels.NullString `db:"secondary_action_deep_link"`
 	SecondaryActionEnabled  bool                  `db:"secondary_action_enabled"`
 	ConversationID          basemodels.NullUUID   `db:"conversation_id"`
-	JobID                   basemodels.NullUUID   `db:"job_id"`
-	BidID                   basemodels.NullUUID   `db:"bid_id"`
+	GigID                   basemodels.NullUUID   `db:"gig_id"`
+	QuoteID                   basemodels.NullUUID   `db:"quote_id"`
 	VideoID                 basemodels.NullUUID   `db:"video_id"`
 	IsRead                  bool                  `db:"is_read"`
 	ThreadVersion           int64                 `db:"thread_version"`
@@ -167,7 +167,7 @@ func (r *ThreadRepository) upsertThread(
 			target_type, target_id, target_parent_id,
 			primary_action_type, primary_action_label, primary_action_style, primary_action_deep_link, primary_action_enabled,
 			secondary_action_type, secondary_action_label, secondary_action_style, secondary_action_deep_link, secondary_action_enabled,
-			conversation_id, job_id, bid_id, video_id,
+			conversation_id, gig_id, quote_id, video_id,
 			is_read, created_at, updated_at
 		) VALUES (
 			:id, :user_id, :aggregate_key, :kind, :state, :title, :body, :metadata,
@@ -175,7 +175,7 @@ func (r *ThreadRepository) upsertThread(
 			:target_type, :target_id, :target_parent_id,
 			:primary_action_type, :primary_action_label, :primary_action_style, :primary_action_deep_link, :primary_action_enabled,
 			:secondary_action_type, :secondary_action_label, :secondary_action_style, :secondary_action_deep_link, :secondary_action_enabled,
-			:conversation_id, :job_id, :bid_id, :video_id,
+			:conversation_id, :gig_id, :quote_id, :video_id,
 			:is_read, NOW(), NOW()
 		)
 		ON CONFLICT (user_id, aggregate_key) DO UPDATE SET
@@ -202,8 +202,8 @@ func (r *ThreadRepository) upsertThread(
 			secondary_action_deep_link = EXCLUDED.secondary_action_deep_link,
 			secondary_action_enabled = EXCLUDED.secondary_action_enabled,
 			conversation_id = EXCLUDED.conversation_id,
-			job_id = EXCLUDED.job_id,
-			bid_id = EXCLUDED.bid_id,
+			gig_id = EXCLUDED.gig_id,
+			quote_id = EXCLUDED.quote_id,
 			video_id = EXCLUDED.video_id,
 			is_read = EXCLUDED.is_read,
 			thread_version = notification_threads.thread_version + 1,
@@ -237,8 +237,8 @@ func (r *ThreadRepository) upsertThread(
 		"secondary_action_deep_link": nullableStringValue(thread.SecondaryActionDeepLink),
 		"secondary_action_enabled":   thread.SecondaryActionEnabled,
 		"conversation_id":            nullableUUIDValue(thread.ConversationID),
-		"job_id":                     nullableUUIDValue(thread.JobID),
-		"bid_id":                     nullableUUIDValue(thread.BidID),
+		"gig_id":                     nullableUUIDValue(thread.GigID),
+		"quote_id":                     nullableUUIDValue(thread.QuoteID),
 		"video_id":                   nullableUUIDValue(thread.VideoID),
 		"is_read":                    thread.IsRead,
 	})

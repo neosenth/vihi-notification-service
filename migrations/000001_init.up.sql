@@ -73,8 +73,8 @@ CREATE TABLE notification_preferences (
     quiet_hours_end TIME,
     locale VARCHAR(10) DEFAULT 'en',
     pause_all BOOLEAN DEFAULT FALSE,
-    new_job_postings BOOLEAN DEFAULT TRUE,
-    bid_status_updates BOOLEAN DEFAULT TRUE,
+    new_gig_postings BOOLEAN DEFAULT TRUE,
+    quote_status_updates BOOLEAN DEFAULT TRUE,
     newsletter BOOLEAN DEFAULT FALSE,
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -120,8 +120,8 @@ CREATE TABLE notification_threads (
     secondary_action_deep_link TEXT,
     secondary_action_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     conversation_id UUID,
-    job_id UUID,
-    bid_id UUID,
+    gig_id UUID,
+    quote_id UUID,
     video_id UUID,
     is_read BOOLEAN NOT NULL DEFAULT FALSE,
     thread_version BIGINT NOT NULL DEFAULT 1,

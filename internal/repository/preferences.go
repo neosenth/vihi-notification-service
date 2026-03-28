@@ -27,7 +27,7 @@ func (r *PreferencesRepository) GetPreferences(ctx context.Context, userID uuid.
 	query := `
 		SELECT user_id, likes, comments, follows, mentions, replies, messages,
 		       video_updates, marketing, quiet_hours_start, quiet_hours_end, locale,
-		       pause_all, new_job_postings, bid_status_updates, newsletter, updated_at
+		       pause_all, new_gig_postings, quote_status_updates, newsletter, updated_at
 		FROM notification_preferences
 		WHERE user_id = $1
 	`
@@ -54,8 +54,8 @@ func (r *PreferencesRepository) defaultPreferences(userID uuid.UUID) *models.Not
 		Marketing:        false,
 		Locale:           "en",
 		PauseAll:         false,
-		NewJobPostings:   true,
-		BidStatusUpdates: true,
+		NewGigPostings:   true,
+		QuoteStatusUpdates: true,
 		Newsletter:       false,
 		UpdatedAt:        time.Time{},
 	}
@@ -67,7 +67,7 @@ func (r *PreferencesRepository) UpdatePreferences(ctx context.Context, prefs *mo
 		INSERT INTO notification_preferences (
 			user_id, likes, comments, follows, mentions, replies, messages,
 			video_updates, marketing, quiet_hours_start, quiet_hours_end, locale,
-			pause_all, new_job_postings, bid_status_updates, newsletter
+			pause_all, new_gig_postings, quote_status_updates, newsletter
 		) VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 		)
@@ -84,8 +84,8 @@ func (r *PreferencesRepository) UpdatePreferences(ctx context.Context, prefs *mo
 			quiet_hours_end = EXCLUDED.quiet_hours_end,
 			locale = EXCLUDED.locale,
 			pause_all = EXCLUDED.pause_all,
-			new_job_postings = EXCLUDED.new_job_postings,
-			bid_status_updates = EXCLUDED.bid_status_updates,
+			new_gig_postings = EXCLUDED.new_gig_postings,
+			quote_status_updates = EXCLUDED.quote_status_updates,
 			newsletter = EXCLUDED.newsletter,
 			updated_at = NOW()
 	`
@@ -105,8 +105,8 @@ func (r *PreferencesRepository) UpdatePreferences(ctx context.Context, prefs *mo
 	_, err := r.db.ExecContext(ctx, query,
 		prefs.UserID, prefs.Likes, prefs.Comments, prefs.Follows, prefs.Mentions,
 		prefs.Replies, prefs.Messages, prefs.VideoUpdates, prefs.Marketing,
-		quietStart, quietEnd, prefs.Locale, prefs.PauseAll, prefs.NewJobPostings,
-		prefs.BidStatusUpdates, prefs.Newsletter,
+		quietStart, quietEnd, prefs.Locale, prefs.PauseAll, prefs.NewGigPostings,
+		prefs.QuoteStatusUpdates, prefs.Newsletter,
 	)
 
 	if err == nil {
@@ -144,17 +144,17 @@ func preferenceEnabledForNotificationType(
 		models.NotificationTypeMilestone,
 		models.NotificationTypeTrending:
 		return prefs.VideoUpdates
-	case models.NotificationTypeNewJobPosting:
-		return prefs.NewJobPostings
-	case models.NotificationTypeNewBid,
-		models.NotificationTypeBidAccepted,
-		models.NotificationTypeBidRejected,
+	case models.NotificationTypeNewGigPosting:
+		return prefs.NewGigPostings
+	case models.NotificationTypeNewQuote,
+		models.NotificationTypeQuoteAccepted,
+		models.NotificationTypeQuoteRejected,
 		models.NotificationTypeHired,
-		models.NotificationTypeJobCompleted,
-		models.NotificationTypeJobCancelled,
+		models.NotificationTypeGigCompleted,
+		models.NotificationTypeGigCancelled,
 		models.NotificationTypeQuotaRefunded,
 		models.NotificationTypeSmartMessage:
-		return prefs.BidStatusUpdates
+		return prefs.QuoteStatusUpdates
 	case models.NotificationTypeMarketing:
 		return prefs.Marketing
 	case models.NotificationTypeNewsletter:

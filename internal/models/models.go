@@ -56,8 +56,8 @@ type NotificationPreferences struct {
 	QuietHoursEnd    NullString `db:"quiet_hours_end"`
 	Locale           string     `db:"locale"`
 	PauseAll         bool       `db:"pause_all"`
-	NewJobPostings   bool       `db:"new_job_postings"`
-	BidStatusUpdates bool       `db:"bid_status_updates"`
+	NewGigPostings   bool       `db:"new_gig_postings"`
+	QuoteStatusUpdates bool       `db:"quote_status_updates"`
 	Newsletter       bool       `db:"newsletter"`
 	UpdatedAt        time.Time  `db:"updated_at"`
 }
@@ -128,14 +128,14 @@ const (
 	NotificationTypeMessage       = "message"
 	NotificationTypeNewsletter    = "newsletter"
 	NotificationTypeMarketing     = "marketing"
-	NotificationTypeNewJobPosting = "new_job_posting"
-	// Job / gig economy
-	NotificationTypeNewBid        = "new_bid"
-	NotificationTypeBidAccepted   = "bid_accepted"
-	NotificationTypeBidRejected   = "bid_rejected"
+	NotificationTypeNewGigPosting = "new_gig_posting"
+	// Gig / gig economy
+	NotificationTypeNewQuote        = "new_quote"
+	NotificationTypeQuoteAccepted   = "quote_accepted"
+	NotificationTypeQuoteRejected   = "quote_rejected"
 	NotificationTypeHired         = "hired"
-	NotificationTypeJobCompleted  = "job_completed"
-	NotificationTypeJobCancelled  = "job_cancelled"
+	NotificationTypeGigCompleted  = "gig_completed"
+	NotificationTypeGigCancelled  = "gig_cancelled"
 	NotificationTypeSmartMessage  = "smart_message"
 	NotificationTypeQuotaRefunded = "quota_refunded"
 )
