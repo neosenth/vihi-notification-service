@@ -2,10 +2,14 @@ package consumer
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
+	notificationprojector "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/projector"
+	notificationsrepo "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/repository"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/userclient"
 	"github.com/google/uuid"
 )
@@ -112,6 +116,11 @@ type notificationCall struct {
 	data      map[string]string
 }
 
+type fakeThreadFeedService struct {
+	threads map[string]*notificationsrepo.NotificationThread
+	upserts []notificationsrepo.NotificationThread
+}
+
 func (f *fakeNotificationService) CreateNotification(
 	_ context.Context,
 	userID uuid.UUID,
@@ -158,6 +167,56 @@ func (f *fakeNotificationService) BulkPatchNotificationData(
 	return nil
 }
 
+func (f *fakeThreadFeedService) UpsertThreadFromEvent(
+	_ context.Context,
+	_ string,
+	thread *notificationsrepo.NotificationThread,
+	_ map[string]string,
+	_ time.Time,
+) (*notificationsrepo.NotificationThread, bool, error) {
+	if thread == nil {
+		return nil, true, nil
+	}
+	copied := *thread
+	f.upserts = append(f.upserts, copied)
+	if f.threads == nil {
+		f.threads = map[string]*notificationsrepo.NotificationThread{}
+	}
+	f.threads[threadKey(thread.UserID, thread.AggregateKey)] = &copied
+	return &copied, true, nil
+}
+
+func (f *fakeThreadFeedService) DeleteThreadFromEvent(
+	_ context.Context,
+	_ string,
+	userID uuid.UUID,
+	aggregateKey string,
+	_ string,
+	_ map[string]string,
+	_ time.Time,
+) error {
+	if f.threads != nil {
+		delete(f.threads, threadKey(userID, aggregateKey))
+	}
+	return nil
+}
+
+func (f *fakeThreadFeedService) GetThreadByAggregateKey(
+	_ context.Context,
+	userID uuid.UUID,
+	aggregateKey string,
+) (*notificationsrepo.NotificationThread, error) {
+	if thread, ok := f.threads[threadKey(userID, aggregateKey)]; ok {
+		copied := *thread
+		return &copied, nil
+	}
+	return nil, sql.ErrNoRows
+}
+
+func threadKey(userID uuid.UUID, aggregateKey string) string {
+	return userID.String() + ":" + aggregateKey
+}
+
 type fakeUserLookupClient struct {
 	followersByOffset map[int][]uuid.UUID
 	summary           *userclient.UserSummary
@@ -192,12 +251,23 @@ func TestHandleGigEvent_SuppressesConversationBackedQuoteAcceptedNotification(t 
 	posterID := uuid.New()
 	quoterID := uuid.New()
 	gigID := uuid.New()
-	consumer := &EventConsumer{notifService: &fakeNotificationService{}}
+	quoteID := uuid.NewString()
+	threadFeed := &fakeThreadFeedService{
+		threads: map[string]*notificationsrepo.NotificationThread{
+			threadKey(posterID, notificationprojector.QuoteReceivedAggregateKey(posterID.String(), quoteID)): {
+				UserID:       posterID,
+				AggregateKey: notificationprojector.QuoteReceivedAggregateKey(posterID.String(), quoteID),
+				Kind:         notificationprojector.KindGigQuoteReceived,
+				State:        notificationprojector.StatePending,
+			},
+		},
+	}
+	consumer := &EventConsumer{notifService: &fakeNotificationService{}, feedService: threadFeed}
 	payload, err := json.Marshal(gigEventPayload{
 		Event:          gigEventQuoteAccepted,
 		EventID:        "gig-accepted-1",
 		GigID:          gigID.String(),
-		QuoteID:          uuid.NewString(),
+		QuoteID:        quoteID,
 		PosterID:       posterID.String(),
 		QuoterID:       quoterID.String(),
 		ConversationID: uuid.NewString(),
@@ -216,17 +286,45 @@ func TestHandleGigEvent_SuppressesConversationBackedQuoteAcceptedNotification(t 
 	if notifier.patchCalls != 1 {
 		t.Fatalf("expected accepted event to patch existing quote state once, got %d", notifier.patchCalls)
 	}
+	if len(threadFeed.upserts) != 1 {
+		t.Fatalf("expected accepted event to update one existing thread, got %d", len(threadFeed.upserts))
+	}
+	updated := threadFeed.upserts[0]
+	if updated.State != notificationprojector.StateAccepted {
+		t.Fatalf("expected accepted thread state, got %q", updated.State)
+	}
+	if !updated.PrimaryActionType.Valid || updated.PrimaryActionType.String != notificationprojector.ActionOpenChat {
+		t.Fatalf("expected open chat action, got %+v", updated.PrimaryActionType)
+	}
 }
 
 func TestHandleGigEvent_SuppressesConversationBackedCancellationNotification(t *testing.T) {
 	posterID := uuid.New()
 	workerID := uuid.New()
 	gigID := uuid.New()
-	consumer := &EventConsumer{notifService: &fakeNotificationService{}}
+	quoteID := uuid.NewString()
+	threadFeed := &fakeThreadFeedService{
+		threads: map[string]*notificationsrepo.NotificationThread{
+			threadKey(posterID, notificationprojector.QuoteReceivedAggregateKey(posterID.String(), quoteID)): {
+				UserID:       posterID,
+				AggregateKey: notificationprojector.QuoteReceivedAggregateKey(posterID.String(), quoteID),
+				Kind:         notificationprojector.KindGigQuoteReceived,
+				State:        notificationprojector.StateHired,
+			},
+			threadKey(workerID, notificationprojector.QuoteOutcomeAggregateKey(workerID.String(), quoteID)): {
+				UserID:       workerID,
+				AggregateKey: notificationprojector.QuoteOutcomeAggregateKey(workerID.String(), quoteID),
+				Kind:         notificationprojector.KindGigQuoteOutcome,
+				State:        notificationprojector.StateHired,
+			},
+		},
+	}
+	consumer := &EventConsumer{notifService: &fakeNotificationService{}, feedService: threadFeed}
 	payload, err := json.Marshal(gigEventPayload{
 		Event:          gigEventCancelled,
 		EventID:        "gig-cancelled-1",
 		GigID:          gigID.String(),
+		QuoteID:        quoteID,
 		PosterID:       posterID.String(),
 		WorkerID:       workerID.String(),
 		CancelledBy:    "poster",
@@ -245,6 +343,14 @@ func TestHandleGigEvent_SuppressesConversationBackedCancellationNotification(t *
 	}
 	if notifier.bulkPatchCalls != 1 {
 		t.Fatalf("expected cancellation to bulk patch existing quote state once, got %d", notifier.bulkPatchCalls)
+	}
+	if len(threadFeed.upserts) != 2 {
+		t.Fatalf("expected cancellation to update two existing threads, got %d", len(threadFeed.upserts))
+	}
+	for _, updated := range threadFeed.upserts {
+		if updated.State != notificationprojector.StateCancelled {
+			t.Fatalf("expected cancelled thread state, got %q", updated.State)
+		}
 	}
 }
 
