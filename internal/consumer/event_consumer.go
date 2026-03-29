@@ -860,7 +860,7 @@ func workflowNotificationState(raw string) string {
 	normalized := strings.ToLower(strings.TrimSpace(raw))
 	normalized = strings.TrimPrefix(normalized, "gig_workflow_state_")
 	switch normalized {
-	case "awaiting_hire", "awaiting_worker_start", "awaiting_start_approval", "in_progress", "completion_requested", "happy_code_issued":
+	case "awaiting_hire", "awaiting_worker_start", "awaiting_start_approval", "in_progress", "completion_requested":
 		return "pending"
 	case "completed":
 		return "completed"

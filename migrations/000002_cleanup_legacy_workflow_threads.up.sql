@@ -11,7 +11,6 @@ BEGIN
             'gig_completed',
             'gig_cancelled',
             'gig_rating',
-            'gig_happy_code',
             'smart_gig'
         );
     END IF;

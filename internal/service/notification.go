@@ -699,12 +699,7 @@ func sanitizeActionMetadataID(actionID string) string {
 		"HIRE",
 		"OPEN_RATING_DETAIL",
 		"OPEN_RATING_SHEET",
-		"OPEN_COMPLETE_GIG_WITH_CODE_SHEET",
-		"ACKNOWLEDGE_HIRE",
-		"ISSUE_HAPPY_CODE",
-		"FETCH_HAPPY_CODE_FOR_POSTER",
-		"REGENERATE_HAPPY_CODE",
-		"RESEND_HAPPY_CODE_PUSH":
+		"ACKNOWLEDGE_HIRE":
 		return actionID
 	default:
 		return ""
