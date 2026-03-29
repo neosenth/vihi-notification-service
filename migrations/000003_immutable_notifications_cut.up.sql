@@ -3,12 +3,13 @@ ALTER TABLE notifications
 
 UPDATE notifications
 SET source_event_id = COALESCE(NULLIF(data->>'event_id', ''), id::text)
-WHERE source_event_id IS NULL;
+WHERE source_event_id IS NULL
+   OR source_event_id = '';
 
 ALTER TABLE notifications
     ALTER COLUMN source_event_id SET NOT NULL;
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_notifications_user_type_source_event
+CREATE INDEX IF NOT EXISTS idx_notifications_user_type_source_event
     ON notifications (user_id, type, source_event_id);
 
 DELETE FROM notifications

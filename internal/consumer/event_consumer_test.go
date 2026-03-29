@@ -135,6 +135,47 @@ func TestHandleChatMessageEventSkipsWorkflowSmartNotifications(t *testing.T) {
 	}
 }
 
+func TestHandleInteractionCloudEventFallsBackToCloudEventID(t *testing.T) {
+	t.Parallel()
+
+	ownerID := uuid.New()
+	actorID := uuid.New()
+	contentID := uuid.New()
+	notifier := &fakeNotificationService{}
+	consumer := &EventConsumer{
+		notifService: notifier,
+	}
+
+	payload, err := json.Marshal(cloudEventEnvelope{
+		SpecVersion: "1.0",
+		Type:        interactionEventTypeLikeCreated,
+		Source:      "test",
+		ID:          "ce-like-1",
+		Time:        time.Now().UTC().Format(time.RFC3339),
+		Data: mustJSONMarshal(t, interactionLikeData{
+			UserID:      actorID.String(),
+			ContentID:   contentID.String(),
+			IsLiked:     true,
+			OwnerID:     ownerID.String(),
+			DisplayName: "Actor",
+		}),
+	})
+	if err != nil {
+		t.Fatalf("marshal cloud event: %v", err)
+	}
+
+	if err := consumer.handleInteractionCloudEvent(context.Background(), payload); err != nil {
+		t.Fatalf("handleInteractionCloudEvent returned error: %v", err)
+	}
+
+	if len(notifier.calls) != 1 {
+		t.Fatalf("expected one notification call, got %d", len(notifier.calls))
+	}
+	if notifier.calls[0].data["event_id"] != "ce-like-1" {
+		t.Fatalf("expected event_id fallback to cloud event id, got %q", notifier.calls[0].data["event_id"])
+	}
+}
+
 type fakeNotificationService struct {
 	allowed map[uuid.UUID]bool
 	calls   []notificationCall

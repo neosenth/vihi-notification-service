@@ -301,30 +301,35 @@ func (c *EventConsumer) handleInteractionCloudEvent(ctx context.Context, payload
 		if err := json.Unmarshal(ce.Data, &data); err != nil {
 			return err
 		}
+		data.EventID = firstNonEmpty(data.EventID, ce.ID)
 		return c.handleInteractionLike(ctx, data)
 	case interactionEventTypeCommentCreated:
 		var data interactionCommentData
 		if err := json.Unmarshal(ce.Data, &data); err != nil {
 			return err
 		}
+		data.EventID = firstNonEmpty(data.EventID, ce.ID)
 		return c.handleInteractionComment(ctx, data)
 	case interactionEventTypeMentionCreated:
 		var data interactionCommentData
 		if err := json.Unmarshal(ce.Data, &data); err != nil {
 			return err
 		}
+		data.EventID = firstNonEmpty(data.EventID, ce.ID)
 		return c.handleInteractionMention(ctx, data)
 	case interactionEventTypeReplyCreated:
 		var data interactionCommentData
 		if err := json.Unmarshal(ce.Data, &data); err != nil {
 			return err
 		}
+		data.EventID = firstNonEmpty(data.EventID, ce.ID)
 		return c.handleInteractionReply(ctx, data)
 	case interactionEventTypeShareCreated:
 		var data interactionShareData
 		if err := json.Unmarshal(ce.Data, &data); err != nil {
 			return err
 		}
+		data.EventID = firstNonEmpty(data.EventID, ce.ID)
 		return c.handleInteractionShare(ctx, data)
 	default:
 		return nil

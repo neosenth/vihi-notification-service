@@ -68,7 +68,7 @@ func main() {
 	checks := []checkResult{
 		runCheck(ctx, "database", db.PingContext),
 		runCheck(ctx, "database-extensions", func(context.Context) error {
-			return requireExtensions(ctx, db, []string{"pgcrypto", "timescaledb"})
+			return requireExtensions(ctx, db, []string{"pgcrypto"})
 		}),
 		runCheck(ctx, "migrations", func(context.Context) error {
 			return checkMigrationVersion(ctx, db, migrationsDir())
