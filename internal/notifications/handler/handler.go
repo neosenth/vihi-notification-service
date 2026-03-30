@@ -212,12 +212,10 @@ func (h *NotificationHandler) ListNotifications(
 	}), nil
 }
 
-func (h *NotificationHandler) StreamNotifications(
+func (h *NotificationHandler) NotificationStream(
 	ctx context.Context,
 	stream *connect.BidiStream[notificationv1.NotificationStreamCommand, notificationv1.StreamNotificationsResponse],
 ) error {
-	const pongInterval = 20 * time.Second
-
 	userID := middleware.MustGetUserID(ctx)
 	if userID == uuid.Nil {
 		return errutil.ToConnectError(errutil.ErrUnauthorized)
@@ -393,9 +391,6 @@ func (h *NotificationHandler) StreamNotifications(
 		}
 	}()
 
-	if err := enqueue(notificationPongEvent(time.Now(), 0), "pong", 0); err != nil {
-		return err
-	}
 	for _, item := range initial {
 		if err := enqueue(&notificationv1.NotificationStreamEvent{
 			EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_UPSERT_THREAD,
@@ -406,9 +401,6 @@ func (h *NotificationHandler) StreamNotifications(
 			return err
 		}
 	}
-
-	pongTicker := time.NewTicker(pongInterval)
-	defer pongTicker.Stop()
 
 	for {
 		select {
@@ -423,11 +415,6 @@ func (h *NotificationHandler) StreamNotifications(
 			return err
 		case clientTimeMs := <-pingCh:
 			if err := enqueue(notificationPongEvent(time.Now(), clientTimeMs), "pong", clientTimeMs); err != nil {
-				streamErr = err
-				return err
-			}
-		case <-pongTicker.C:
-			if err := enqueue(notificationPongEvent(time.Now(), 0), "pong", 0); err != nil {
 				streamErr = err
 				return err
 			}
