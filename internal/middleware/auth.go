@@ -14,12 +14,16 @@ import (
 // Context key for user ID
 type contextKey string
 
-const userIDKey contextKey = "user_id"
+const (
+	userIDKey        contextKey = "user_id"
+	streamSessionKey contextKey = "stream_session_id"
+)
 
 // Headers set by the gateway after JWT validation
 const (
 	HeaderUserID        = "X-User-ID"
 	HeaderAuthenticated = "X-Authenticated"
+	HeaderStreamSession = "X-Stream-Session-ID"
 )
 
 // Headers for service-to-service communication
@@ -108,7 +112,11 @@ func (i *authInterceptor) authenticate(ctx context.Context, procedure string, he
 			errors.New("invalid user id"),
 		)
 	}
-	return context.WithValue(ctx, userIDKey, uid), nil
+	ctx = context.WithValue(ctx, userIDKey, uid)
+	if streamSessionID := header.Get(HeaderStreamSession); streamSessionID != "" {
+		ctx = context.WithValue(ctx, streamSessionKey, streamSessionID)
+	}
+	return ctx, nil
 }
 
 // GetUserID extracts user ID from context
@@ -124,4 +132,10 @@ func MustGetUserID(ctx context.Context) uuid.UUID {
 		return uuid.Nil
 	}
 	return userID
+}
+
+// GetStreamSessionID extracts the gateway-stamped stream session id from context.
+func GetStreamSessionID(ctx context.Context) string {
+	streamSessionID, _ := ctx.Value(streamSessionKey).(string)
+	return streamSessionID
 }

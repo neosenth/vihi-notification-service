@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"log"
 	"strings"
 	"time"
@@ -11,15 +12,46 @@ import (
 	"connectrpc.com/connect"
 	notificationv1 "git.xsenth.com/neosenth/vihi-gen-go/notification/v1"
 	"git.xsenth.com/neosenth/vihi-gen-go/notification/v1/notificationv1connect"
-	basemodels "git.xsenth.com/neosenth/vihi-notification-service/internal/models"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/middleware"
+	basemodels "git.xsenth.com/neosenth/vihi-notification-service/internal/models"
 	deliveryservice "git.xsenth.com/neosenth/vihi-notification-service/internal/service"
 	"git.xsenth.com/neosenth/vihi-notification-service/pkg/errutil"
 	"github.com/google/uuid"
 )
 
+type notificationService interface {
+	RegisterDevice(
+		ctx context.Context,
+		userID uuid.UUID,
+		fcmToken string,
+		deviceType string,
+		deviceName string,
+		appVersion string,
+	) (*basemodels.Device, error)
+	UnregisterDevice(ctx context.Context, deviceID uuid.UUID, userID uuid.UUID) error
+	ListDevices(ctx context.Context, userID uuid.UUID) ([]basemodels.Device, error)
+	GetPreferences(ctx context.Context, userID uuid.UUID) (*basemodels.NotificationPreferences, error)
+	UpdatePreferences(ctx context.Context, userID uuid.UUID, prefs *basemodels.NotificationPreferences) error
+	ListNotifications(
+		ctx context.Context,
+		userID uuid.UUID,
+		pageSize int,
+		cursor string,
+		unreadOnly bool,
+		typeFilter string,
+	) ([]basemodels.Notification, string, int, error)
+	SubscribeStreamEvents(
+		ctx context.Context,
+		userID uuid.UUID,
+	) (<-chan deliveryservice.StreamEvent, func() error, error)
+	GetUnreadCount(ctx context.Context, userID uuid.UUID) (int, error)
+	GetNotificationByID(ctx context.Context, userID uuid.UUID, notificationID uuid.UUID) (*basemodels.Notification, error)
+	MarkAsRead(ctx context.Context, notificationID uuid.UUID, userID uuid.UUID) error
+	MarkAllAsRead(ctx context.Context, userID uuid.UUID) (int64, error)
+}
+
 type NotificationHandler struct {
-	deliveryService *deliveryservice.NotificationService
+	deliveryService notificationService
 }
 
 func NewNotificationHandler(deliveryService *deliveryservice.NotificationService) *NotificationHandler {
@@ -182,18 +214,32 @@ func (h *NotificationHandler) ListNotifications(
 
 func (h *NotificationHandler) StreamNotifications(
 	ctx context.Context,
-	req *connect.Request[notificationv1.StreamNotificationsRequest],
-	stream *connect.ServerStream[notificationv1.StreamNotificationsResponse],
+	stream *connect.BidiStream[notificationv1.NotificationStreamCommand, notificationv1.StreamNotificationsResponse],
 ) error {
-	const keepaliveInterval = 25 * time.Second
+	const pongInterval = 20 * time.Second
 
 	userID := middleware.MustGetUserID(ctx)
 	if userID == uuid.Nil {
 		return errutil.ToConnectError(errutil.ErrUnauthorized)
 	}
+	streamSessionID := strings.TrimSpace(middleware.GetStreamSessionID(ctx))
+	start := time.Now()
+	var streamErr error
 
-	log.Printf("[notifications-stream] subscribe user=%s", userID)
-	defer log.Printf("[notifications-stream] unsubscribe user=%s", userID)
+	log.Printf(
+		"[notifications-stream] subscribe user=%s stream_session=%s",
+		userID,
+		streamSessionID,
+	)
+	defer func() {
+		log.Printf(
+			"[notifications-stream] close user=%s stream_session=%s duration=%s reason=%s",
+			userID,
+			streamSessionID,
+			time.Since(start).Round(time.Millisecond),
+			notificationStreamCloseReason(streamErr, ctx.Err()),
+		)
+	}()
 
 	events, closeFn, err := h.deliveryService.SubscribeStreamEvents(ctx, userID)
 	if err != nil {
@@ -213,19 +259,98 @@ func (h *NotificationHandler) StreamNotifications(
 		}
 	}
 
-	lastSentAt := time.Now()
-	send := func(event *notificationv1.NotificationStreamEvent) error {
+	type outboundMessage struct {
+		response   *notificationv1.StreamNotificationsResponse
+		kind       string
+		eventType  string
+		clientTime int64
+	}
+
+	outbound := make(chan outboundMessage, 64)
+	sendErrCh := make(chan error, 1)
+	senderDone := make(chan struct{})
+	go func() {
+		defer close(senderDone)
+		firstFrameSent := false
+		for msg := range outbound {
+			if msg.response == nil {
+				continue
+			}
+			if !firstFrameSent {
+				firstFrameSent = true
+				log.Printf(
+					"[notifications-stream] first outbound frame user=%s stream_session=%s kind=%s event_type=%s unread_count=%d",
+					userID,
+					streamSessionID,
+					msg.kind,
+					msg.eventType,
+					msg.response.GetUnreadCount(),
+				)
+			}
+			if err := stream.Send(msg.response); err != nil {
+				log.Printf(
+					"[notifications-stream] send failure user=%s stream_session=%s kind=%s event_type=%s err=%v",
+					userID,
+					streamSessionID,
+					msg.kind,
+					msg.eventType,
+					err,
+				)
+				select {
+				case sendErrCh <- err:
+				default:
+				}
+				return
+			}
+			switch msg.kind {
+			case "pong":
+				log.Printf(
+					"[notifications-stream] pong sent user=%s stream_session=%s event_type=%s client_time_ms=%d unread_count=%d",
+					userID,
+					streamSessionID,
+					msg.eventType,
+					msg.clientTime,
+					msg.response.GetUnreadCount(),
+				)
+			default:
+				log.Printf(
+					"[notifications-stream] event sent user=%s stream_session=%s event_type=%s unread_count=%d",
+					userID,
+					streamSessionID,
+					msg.eventType,
+					msg.response.GetUnreadCount(),
+				)
+			}
+		}
+	}()
+	defer func() {
+		close(outbound)
+		<-senderDone
+	}()
+
+	enqueue := func(
+		event *notificationv1.NotificationStreamEvent,
+		kind string,
+		clientTime int64,
+	) error {
 		if event == nil {
 			return nil
 		}
-		if err := stream.Send(&notificationv1.StreamNotificationsResponse{
-			Event:       event,
-			UnreadCount: currentUnreadCount,
-		}); err != nil {
-			return err
+		msg := outboundMessage{
+			response: &notificationv1.StreamNotificationsResponse{
+				Event:       event,
+				UnreadCount: currentUnreadCount,
+			},
+			kind:       kind,
+			eventType:  notificationStreamEventLabel(event),
+			clientTime: clientTime,
 		}
-		lastSentAt = time.Now()
-		return nil
+		select {
+		case outbound <- msg:
+			return nil
+		case <-ctx.Done():
+			return nil
+		}
 	}
 	refreshUnreadCount := func() {
 		unreadCount, unreadErr := h.deliveryService.GetUnreadCount(ctx, userID)
@@ -235,32 +360,75 @@ func (h *NotificationHandler) StreamNotifications(
 		currentUnreadCount = int32(unreadCount)
 	}
 
-	if err := send(notificationKeepaliveEvent(time.Now())); err != nil {
+	pingCh := make(chan int64, 16)
+	recvErrCh := make(chan error, 1)
+	go func() {
+		for {
+			command, err := stream.Receive()
+			if err != nil {
+				log.Printf(
+					"[notifications-stream] receive loop exiting user=%s stream_session=%s reason=%s err=%v",
+					userID,
+					streamSessionID,
+					notificationStreamCloseReason(err, ctx.Err()),
+					err,
+				)
+				select {
+				case recvErrCh <- err:
+				default:
+				}
+				return
+			}
+			switch payload := command.Command.(type) {
+			case *notificationv1.NotificationStreamCommand_Ping:
+				clientTimeMs := payload.Ping.GetClientTimeMs()
+				select {
+				case pingCh <- clientTimeMs:
+				case <-ctx.Done():
+					return
+				}
+			default:
+				continue
+			}
+		}
+	}()
+
+	if err := enqueue(notificationPongEvent(time.Now(), 0), "pong", 0); err != nil {
 		return err
 	}
 	for _, item := range initial {
-		if err := send(&notificationv1.NotificationStreamEvent{
+		if err := enqueue(&notificationv1.NotificationStreamEvent{
 			EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_UPSERT_THREAD,
 			Payload: &notificationv1.NotificationStreamEvent_Thread{
 				Thread: notificationToProto(item),
 			},
-		}); err != nil {
+		}, "event", 0); err != nil {
 			return err
 		}
 	}
 
-	keepaliveTicker := time.NewTicker(keepaliveInterval)
-	defer keepaliveTicker.Stop()
+	pongTicker := time.NewTicker(pongInterval)
+	defer pongTicker.Stop()
 
 	for {
 		select {
 		case <-ctx.Done():
+			streamErr = ctx.Err()
 			return nil
-		case <-keepaliveTicker.C:
-			if time.Since(lastSentAt) < keepaliveInterval {
-				continue
+		case err := <-sendErrCh:
+			streamErr = err
+			return err
+		case err := <-recvErrCh:
+			streamErr = err
+			return err
+		case clientTimeMs := <-pingCh:
+			if err := enqueue(notificationPongEvent(time.Now(), clientTimeMs), "pong", clientTimeMs); err != nil {
+				streamErr = err
+				return err
 			}
-			if err := send(notificationKeepaliveEvent(time.Now())); err != nil {
+		case <-pongTicker.C:
+			if err := enqueue(notificationPongEvent(time.Now(), 0), "pong", 0); err != nil {
+				streamErr = err
 				return err
 			}
 		case evt, ok := <-events:
@@ -270,24 +438,26 @@ func (h *NotificationHandler) StreamNotifications(
 			switch evt.EventType {
 			case "mark_all_read":
 				currentUnreadCount = 0
-				if err := send(&notificationv1.NotificationStreamEvent{
+				if err := enqueue(&notificationv1.NotificationStreamEvent{
 					EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_MARK_ALL_READ,
 					Payload: &notificationv1.NotificationStreamEvent_MarkAllRead{
 						MarkAllRead: &notificationv1.MarkAllNotificationsReadEvent{},
 					},
-				}); err != nil {
+				}, "event", 0); err != nil {
+					streamErr = err
 					return err
 				}
 			case "deleted":
 				refreshUnreadCount()
-				if err := send(&notificationv1.NotificationStreamEvent{
+				if err := enqueue(&notificationv1.NotificationStreamEvent{
 					EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_DELETE_THREAD,
 					Payload: &notificationv1.NotificationStreamEvent_DeleteThread{
 						DeleteThread: &notificationv1.DeleteNotificationThreadEvent{
 							NotificationId: evt.NotificationID,
 						},
 					},
-				}); err != nil {
+				}, "event", 0); err != nil {
+					streamErr = err
 					return err
 				}
 			default:
@@ -300,12 +470,13 @@ func (h *NotificationHandler) StreamNotifications(
 					continue
 				}
 				refreshUnreadCount()
-				if err := send(&notificationv1.NotificationStreamEvent{
+				if err := enqueue(&notificationv1.NotificationStreamEvent{
 					EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_UPSERT_THREAD,
 					Payload: &notificationv1.NotificationStreamEvent_Thread{
 						Thread: notificationToProto(*item),
 					},
-				}); err != nil {
+				}, "event", 0); err != nil {
+					streamErr = err
 					return err
 				}
 			}
@@ -313,14 +484,50 @@ func (h *NotificationHandler) StreamNotifications(
 	}
 }
 
-func notificationKeepaliveEvent(now time.Time) *notificationv1.NotificationStreamEvent {
+func notificationPongEvent(now time.Time, clientTimeMs int64) *notificationv1.NotificationStreamEvent {
+	pong := &notificationv1.Pong{
+		ServerTimeMs: now.UnixMilli(),
+	}
+	if clientTimeMs != 0 {
+		echo := clientTimeMs
+		pong.ClientTimeMs = &echo
+	}
 	return &notificationv1.NotificationStreamEvent{
 		EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_KEEPALIVE,
-		Payload: &notificationv1.NotificationStreamEvent_Keepalive{
-			Keepalive: &notificationv1.NotificationKeepaliveEvent{
-				ServerTimeMs: now.UnixMilli(),
-			},
+		Payload: &notificationv1.NotificationStreamEvent_Pong{
+			Pong: pong,
 		},
+	}
+}
+
+func notificationStreamEventLabel(event *notificationv1.NotificationStreamEvent) string {
+	if event == nil {
+		return "unknown"
+	}
+	switch event.Payload.(type) {
+	case *notificationv1.NotificationStreamEvent_Pong:
+		return "pong"
+	case *notificationv1.NotificationStreamEvent_Thread:
+		return "upsert_thread"
+	case *notificationv1.NotificationStreamEvent_DeleteThread:
+		return "delete_thread"
+	case *notificationv1.NotificationStreamEvent_MarkAllRead:
+		return "mark_all_read"
+	default:
+		return event.GetEventType().String()
+	}
+}
+
+func notificationStreamCloseReason(streamErr, ctxErr error) string {
+	switch {
+	case errors.Is(streamErr, context.Canceled), errors.Is(ctxErr, context.Canceled):
+		return "context_canceled"
+	case errors.Is(streamErr, context.DeadlineExceeded), errors.Is(ctxErr, context.DeadlineExceeded):
+		return "context_deadline_exceeded"
+	case streamErr != nil:
+		return "stream_error"
+	default:
+		return "completed"
 	}
 }
 
