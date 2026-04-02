@@ -406,10 +406,7 @@ func (c *EventConsumer) handleInteractionComment(ctx context.Context, data inter
 	if ownerUUID == userUUID {
 		return nil
 	}
-	body := data.Content
-	if len(body) > 100 {
-		body = body[:100] + "..."
-	}
+	body := strings.TrimSpace(data.Content)
 	actorName := actorNameFromFields(data.DisplayName, data.Username)
 	dataMap := map[string]string{
 		"content_id":         data.ContentID,
@@ -449,10 +446,7 @@ func (c *EventConsumer) handleInteractionMention(ctx context.Context, data inter
 	if err != nil {
 		return err
 	}
-	body := data.Content
-	if len(body) > 100 {
-		body = body[:100] + "..."
-	}
+	body := strings.TrimSpace(data.Content)
 	for _, mentionedUserID := range data.MentionedUserIDs {
 		mentionedUUID, parseErr := uuid.Parse(mentionedUserID)
 		if parseErr != nil || mentionedUUID == actorID {
@@ -504,10 +498,7 @@ func (c *EventConsumer) handleInteractionReply(ctx context.Context, data interac
 	if err != nil {
 		return err
 	}
-	body := data.Content
-	if len(body) > 100 {
-		body = body[:100] + "..."
-	}
+	body := strings.TrimSpace(data.Content)
 	payload := map[string]string{
 		"content_id":         data.ContentID,
 		"comment_id":         data.CommentID,
@@ -795,9 +786,6 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 	if body == "" {
 		body = strings.TrimSpace(event.Content)
 	}
-	if len(body) > 100 {
-		body = body[:100] + "..."
-	}
 	data["message_preview"] = body
 	if notifType == models.NotificationTypeSmartMessage {
 		data["action_id"] = "OPEN_CHAT"
@@ -1041,8 +1029,8 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 			ctx,
 			posterID,
 			models.NotificationTypeNewQuote,
-			"New quote",
-			withActorOrFallback(actorName, "%s placed a quote on your gig", "A quote was placed on your gig"),
+			"Quote alert",
+			withActorOrFallback(actorName, "%s sent a quote.", "Someone sent a quote."),
 			data,
 			quoterID,
 			gigUUID,
@@ -1147,7 +1135,7 @@ func (c *EventConsumer) fanOutNewGigPostingPush(
 	actorName := actorNameFromFields(payload.ActorUsername, payload.ActorUsername)
 	if summary, err := c.userClient.GetUserSummary(ctx, posterID); err == nil && summary != nil {
 		if actorName == "" {
-			actorName = strings.TrimSpace(summary.DisplayName)
+			actorName = actorNameFromFields(summary.DisplayName, summary.Username)
 		}
 		if strings.TrimSpace(summary.Username) != "" {
 			data["actor_username"] = summary.Username
@@ -1240,13 +1228,25 @@ func streamForSubject(subject string) (string, error) {
 }
 
 func actorNameFromFields(displayName, username string) string {
-	if v := strings.TrimSpace(displayName); v != "" {
+	if v := notificationDisplayName(displayName); v != "" {
 		return v
 	}
 	if v := strings.TrimSpace(username); v != "" {
 		return v
 	}
 	return ""
+}
+
+func notificationDisplayName(displayName string) string {
+	trimmed := strings.TrimSpace(displayName)
+	if trimmed == "" {
+		return ""
+	}
+	fields := strings.Fields(trimmed)
+	if len(fields) == 0 {
+		return ""
+	}
+	return fields[0]
 }
 
 func withActorOrFallback(actorName, withNameFmt, fallback string) string {

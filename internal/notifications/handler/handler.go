@@ -658,7 +658,10 @@ func actorPreviewsToProto(raw json.RawMessage) []*notificationv1.NotificationAct
 	for _, preview := range previews {
 		userID := strings.TrimSpace(preview.UserID)
 		username := strings.TrimSpace(preview.Username)
-		displayName := firstNonEmpty(preview.DisplayName, username)
+		displayName := firstNonEmpty(
+			notificationDisplayName(preview.DisplayName),
+			username,
+		)
 		avatarURL := strings.TrimSpace(preview.AvatarURL)
 		if userID == "" && username == "" && displayName == "" && avatarURL == "" {
 			continue
@@ -679,12 +682,56 @@ func actorToProto(
 	actorPreviews []*notificationv1.NotificationActor,
 ) *notificationv1.NotificationActor {
 	if len(actorPreviews) > 0 {
-		return actorPreviews[0]
+		first := actorPreviews[0]
+		return &notificationv1.NotificationActor{
+			UserId: firstNonEmpty(
+				strings.TrimSpace(first.GetUserId()),
+				metadata["actor_user_id"],
+				metadata["sender_id"],
+				metadata["follower_id"],
+			),
+			Username: firstNonEmpty(
+				strings.TrimSpace(first.GetUsername()),
+				metadata["actor_username"],
+				metadata["sender_username"],
+				metadata["follower_username"],
+			),
+			DisplayName: firstNonEmpty(
+				notificationDisplayName(first.GetDisplayName()),
+				notificationDisplayName(metadata["actor_display_name"]),
+				notificationDisplayName(metadata["sender_display_name"]),
+				notificationDisplayName(metadata["follower_display_name"]),
+				strings.TrimSpace(first.GetUsername()),
+			),
+			AvatarUrl: firstNonEmpty(
+				strings.TrimSpace(first.GetAvatarUrl()),
+				metadata["actor_avatar_url"],
+				metadata["sender_avatar_url"],
+				metadata["follower_avatar_url"],
+			),
+		}
 	}
-	userID := strings.TrimSpace(metadata["actor_user_id"])
-	username := firstNonEmpty(metadata["actor_username"])
-	displayName := firstNonEmpty(metadata["actor_display_name"], username)
-	avatarURL := firstNonEmpty(metadata["actor_avatar_url"])
+	userID := firstNonEmpty(
+		metadata["actor_user_id"],
+		metadata["sender_id"],
+		metadata["follower_id"],
+	)
+	username := firstNonEmpty(
+		metadata["actor_username"],
+		metadata["sender_username"],
+		metadata["follower_username"],
+	)
+	displayName := firstNonEmpty(
+		notificationDisplayName(metadata["actor_display_name"]),
+		notificationDisplayName(metadata["sender_display_name"]),
+		notificationDisplayName(metadata["follower_display_name"]),
+		username,
+	)
+	avatarURL := firstNonEmpty(
+		metadata["actor_avatar_url"],
+		metadata["sender_avatar_url"],
+		metadata["follower_avatar_url"],
+	)
 	if userID == "" && username == "" && displayName == "" && avatarURL == "" {
 		return nil
 	}
@@ -746,10 +793,16 @@ func legacyBodyForFeedItem(
 	actorOne := ""
 	actorTwo := ""
 	if len(actorPreviews) > 0 {
-		actorOne = firstNonEmpty(actorPreviews[0].DisplayName, actorPreviews[0].Username)
+		actorOne = firstNonEmpty(
+			notificationDisplayName(actorPreviews[0].DisplayName),
+			actorPreviews[0].Username,
+		)
 	}
 	if len(actorPreviews) > 1 {
-		actorTwo = firstNonEmpty(actorPreviews[1].DisplayName, actorPreviews[1].Username)
+		actorTwo = firstNonEmpty(
+			notificationDisplayName(actorPreviews[1].DisplayName),
+			actorPreviews[1].Username,
+		)
 	}
 	additionalActors := item.DistinctActorCount - len(actorPreviews)
 	if additionalActors < 0 {
@@ -788,9 +841,9 @@ func legacyBodyForFeedItem(
 		return "Replied to your comment."
 	case "quote_received":
 		if actorOne != "" {
-			return actorOne + " has made a quote."
+			return actorOne + " sent a quote."
 		}
-		return "There is a new quote on your gig."
+		return "Someone sent a quote."
 	case "quote_outcome":
 		if strings.TrimSpace(metadata["quote_status"]) == "accepted" {
 			return "Your quote was accepted."
@@ -854,6 +907,18 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func notificationDisplayName(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return ""
+	}
+	parts := strings.Fields(trimmed)
+	if len(parts) == 0 {
+		return ""
+	}
+	return parts[0]
 }
 
 func kindFilterToNotificationType(kind *notificationv1.NotificationKind) string {

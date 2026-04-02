@@ -57,10 +57,22 @@ func t(lz *i18n.Localizer, msgID string, tplData any, fallback string) string {
 func actorFromData(data map[string]string) string {
 	for _, k := range []string{"actor_display_name", "actor_username", "sender_display_name", "sender_username"} {
 		if v := data[k]; v != "" {
-			return v
+			return notificationDisplayName(v)
 		}
 	}
 	return ""
+}
+
+func notificationDisplayName(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return ""
+	}
+	parts := strings.Fields(trimmed)
+	if len(parts) == 0 {
+		return ""
+	}
+	return parts[0]
 }
 
 // TranslatePushNotification returns a localized (title, body) pair for FCM.
@@ -116,7 +128,7 @@ func TranslatePushNotification(locale, notifType, fallbackTitle, fallbackBody st
 	case "smart_message":
 		return t(lz, "smart_message.title", nil, fallbackTitle), fallbackBody
 	case "new_quote":
-		return t(lz, "new_quote.title", nil, fallbackTitle), resolveBody("new_quote.body")
+		return t(lz, "new_quote.title", nil, fallbackTitle), fallbackBody
 	case "quote_accepted":
 		return t(lz, "quote_accepted.title", nil, fallbackTitle), t(lz, "quote_accepted.body", nil, fallbackBody)
 	case "quote_rejected":

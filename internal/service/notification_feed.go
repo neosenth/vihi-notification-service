@@ -130,11 +130,7 @@ func sanitizeFeedSnippet(body string) string {
 	if snippet == "" {
 		return ""
 	}
-	snippet = strings.Join(strings.Fields(snippet), " ")
-	if len(snippet) > 140 {
-		return snippet[:137] + "..."
-	}
-	return snippet
+	return strings.Join(strings.Fields(snippet), " ")
 }
 
 func actorPreviewFromNotification(
@@ -144,13 +140,30 @@ func actorPreviewFromNotification(
 	if notif == nil {
 		return nil
 	}
-	userID := ""
+	userID := firstNonEmpty(
+		metadata["actor_user_id"],
+		metadata["sender_id"],
+		metadata["follower_id"],
+	)
 	if notif.ActorID.Valid {
 		userID = notif.ActorID.UUID.String()
 	}
-	username := strings.TrimSpace(metadata["actor_username"])
-	displayName := firstNonEmpty(metadata["actor_display_name"], username)
-	avatarURL := strings.TrimSpace(metadata["actor_avatar_url"])
+	username := firstNonEmpty(
+		metadata["actor_username"],
+		metadata["sender_username"],
+		metadata["follower_username"],
+	)
+	displayName := notificationDisplayName(firstNonEmpty(
+		metadata["actor_display_name"],
+		metadata["sender_display_name"],
+		metadata["follower_display_name"],
+		username,
+	))
+	avatarURL := firstNonEmpty(
+		metadata["actor_avatar_url"],
+		metadata["sender_avatar_url"],
+		metadata["follower_avatar_url"],
+	)
 	if userID == "" && username == "" && displayName == "" && avatarURL == "" {
 		return nil
 	}
@@ -234,10 +247,16 @@ func legacyBodyForFeedItem(item *models.NotificationFeedItem) string {
 	previewActors := parsePreviewActors(item.PreviewActors)
 	var actorOne, actorTwo string
 	if len(previewActors) > 0 {
-		actorOne = firstNonEmpty(previewActors[0].DisplayName, previewActors[0].Username)
+		actorOne = firstNonEmpty(
+			notificationDisplayName(previewActors[0].DisplayName),
+			previewActors[0].Username,
+		)
 	}
 	if len(previewActors) > 1 {
-		actorTwo = firstNonEmpty(previewActors[1].DisplayName, previewActors[1].Username)
+		actorTwo = firstNonEmpty(
+			notificationDisplayName(previewActors[1].DisplayName),
+			previewActors[1].Username,
+		)
 	}
 	additionalActors := item.DistinctActorCount - len(previewActors)
 	if additionalActors < 0 {
@@ -276,9 +295,9 @@ func legacyBodyForFeedItem(item *models.NotificationFeedItem) string {
 		return "Replied to your comment."
 	case messageKeyQuote:
 		if actorOne != "" {
-			return actorOne + " has made a quote."
+			return actorOne + " sent a quote."
 		}
-		return "There is a new quote on your gig."
+		return "Someone sent a quote."
 	case messageKeyQuoteOutcome:
 		if strings.TrimSpace(metadata["quote_status"]) == "accepted" {
 			return "Your quote was accepted."

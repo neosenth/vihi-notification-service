@@ -1,8 +1,10 @@
 package service
 
 import (
+	"strings"
 	"testing"
 
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
 	"github.com/google/uuid"
 )
 
@@ -15,7 +17,7 @@ func TestNormalizeNotificationData_CanonicalKeys(t *testing.T) {
 		"content":             "hello there",
 	}
 	out := normalizeNotificationData(in, "message", "message", uuid.Nil)
-	if out["actor_display_name"] != "Alice Doe" {
+	if out["actor_display_name"] != "Alice" {
 		t.Fatalf("unexpected actor_display_name: %q", out["actor_display_name"])
 	}
 	if out["actor_username"] != "alice" {
@@ -39,5 +41,54 @@ func TestNormalizeNotificationData_BackfillsConversationIDFromChatDeepLink(t *te
 	out := normalizeNotificationData(in, "message", "message", uuid.Nil)
 	if out["conversation_id"] != "conv-123" {
 		t.Fatalf("unexpected conversation_id: %q", out["conversation_id"])
+	}
+}
+
+func TestActorPreviewFromNotification_UsesSenderFallbacks(t *testing.T) {
+	notif := &models.Notification{
+		ID:     uuid.New(),
+		UserID: uuid.New(),
+	}
+	preview := actorPreviewFromNotification(notif, map[string]string{
+		"sender_id":           "sender-1",
+		"sender_username":     "anuj.upadhyay",
+		"sender_display_name": "Anuj Upadhyay",
+		"sender_avatar_url":   "https://cdn.example.com/avatar.png",
+	})
+	if preview == nil {
+		t.Fatal("expected actor preview")
+	}
+	if preview.UserID != "sender-1" {
+		t.Fatalf("unexpected user id: %q", preview.UserID)
+	}
+	if preview.DisplayName != "Anuj" {
+		t.Fatalf("unexpected display name: %q", preview.DisplayName)
+	}
+	if preview.AvatarURL != "https://cdn.example.com/avatar.png" {
+		t.Fatalf("unexpected avatar url: %q", preview.AvatarURL)
+	}
+}
+
+func TestSanitizeFeedSnippet_DoesNotInjectEllipses(t *testing.T) {
+	body := strings.Repeat("great notification copy ", 15)
+	snippet := sanitizeFeedSnippet(body)
+	if snippet == "" {
+		t.Fatal("expected sanitized snippet")
+	}
+	if strings.Contains(snippet, "...") {
+		t.Fatalf("expected full snippet without ellipses, got %q", snippet)
+	}
+}
+
+func TestLegacyBodyForFeedItem_QuoteUsesSentCopyAndFirstName(t *testing.T) {
+	item := &models.NotificationFeedItem{
+		MessageKey:         "quote_received",
+		PreviewActors:      []byte(`[{"display_name":"Moreca Sharma","username":"moreca"}]`),
+		DistinctActorCount: 1,
+		GroupedCount:       1,
+	}
+	got := legacyBodyForFeedItem(item)
+	if got != "Moreca sent a quote." {
+		t.Fatalf("unexpected quote body: %q", got)
 	}
 }

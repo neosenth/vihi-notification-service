@@ -612,6 +612,7 @@ func normalizeNotificationData(
 		out["follower_display_name"],
 		out["follower_username"],
 	)
+	actorDisplayName = notificationDisplayName(actorDisplayName)
 	if actorDisplayName != "" {
 		out["actor_display_name"] = actorDisplayName
 	}
@@ -704,6 +705,18 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func notificationDisplayName(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return ""
+	}
+	parts := strings.Fields(trimmed)
+	if len(parts) == 0 {
+		return ""
+	}
+	return parts[0]
 }
 
 func conversationIDFromChatDeepLink(raw string) string {

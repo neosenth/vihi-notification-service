@@ -12,7 +12,7 @@ import (
 )
 
 func TestActorNameFromFields(t *testing.T) {
-	if got := actorNameFromFields("Display Name", "username"); got != "Display Name" {
+	if got := actorNameFromFields("Display Name", "username"); got != "Display" {
 		t.Fatalf("expected display name, got %q", got)
 	}
 	if got := actorNameFromFields("", "username"); got != "username" {
@@ -93,7 +93,7 @@ func TestFanOutNewGigPostingPushHonorsEligibleFollowers(t *testing.T) {
 	if notifier.calls[0].notifType != models.NotificationTypeNewGigPosting {
 		t.Fatalf("expected notif type %q, got %q", models.NotificationTypeNewGigPosting, notifier.calls[0].notifType)
 	}
-	if notifier.calls[0].data["actor_display_name"] != "Poster Person" {
+	if notifier.calls[0].data["actor_display_name"] != "Poster" {
 		t.Fatalf("expected actor display name to be populated, got %q", notifier.calls[0].data["actor_display_name"])
 	}
 }
