@@ -249,12 +249,9 @@ func (h *NotificationHandler) NotificationStream(
 		}
 	}()
 
-	initial, _, initialUnreadCount, err := h.deliveryService.ListNotifications(ctx, userID, 20, "", false, "")
-	currentUnreadCount := int32(initialUnreadCount)
-	if err != nil {
-		if unreadCount, unreadErr := h.deliveryService.GetUnreadCount(ctx, userID); unreadErr == nil {
-			currentUnreadCount = int32(unreadCount)
-		}
+	currentUnreadCount := int32(0)
+	if unreadCount, unreadErr := h.deliveryService.GetUnreadCount(ctx, userID); unreadErr == nil {
+		currentUnreadCount = int32(unreadCount)
 	}
 
 	type outboundMessage struct {
@@ -391,15 +388,17 @@ func (h *NotificationHandler) NotificationStream(
 		}
 	}()
 
-	for _, item := range initial {
-		if err := enqueue(&notificationv1.NotificationStreamEvent{
-			EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_UPSERT_THREAD,
-			Payload: &notificationv1.NotificationStreamEvent_Thread{
-				Thread: notificationToProto(item),
-			},
-		}, "event", 0); err != nil {
-			return err
-		}
+	select {
+	case outbound <- outboundMessage{
+		response: &notificationv1.StreamNotificationsResponse{
+			UnreadCount: currentUnreadCount,
+		},
+		kind:      "sync",
+		eventType: "initial_sync",
+	}:
+	case <-ctx.Done():
+		streamErr = ctx.Err()
+		return nil
 	}
 
 	for {
