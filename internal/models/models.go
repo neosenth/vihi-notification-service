@@ -12,19 +12,49 @@ import (
 
 // Notification represents a notification
 type Notification struct {
-	ID         uuid.UUID       `db:"id"`
-	UserID     uuid.UUID       `db:"user_id"`
-	SourceEventID string       `db:"source_event_id"`
-	Type       string          `db:"type"`
-	Title      string          `db:"title"`
-	Body       NullString      `db:"body"`
-	Data       json.RawMessage `db:"data"`
-	ActorID    NullUUID        `db:"actor_id"`
-	TargetType NullString      `db:"target_type"`
-	TargetID   NullUUID        `db:"target_id"`
-	Priority   string          `db:"priority"`
-	IsRead     bool            `db:"is_read"`
-	CreatedAt  time.Time       `db:"created_at"`
+	ID            uuid.UUID       `db:"id"`
+	UserID        uuid.UUID       `db:"user_id"`
+	SourceEventID string          `db:"source_event_id"`
+	Type          string          `db:"type"`
+	Title         string          `db:"title"`
+	Body          NullString      `db:"body"`
+	Data          json.RawMessage `db:"data"`
+	ActorID       NullUUID        `db:"actor_id"`
+	TargetType    NullString      `db:"target_type"`
+	TargetID      NullUUID        `db:"target_id"`
+	FeedItemID    NullUUID        `db:"feed_item_id"`
+	Priority      string          `db:"priority"`
+	IsRead        bool            `db:"is_read"`
+	CreatedAt     time.Time       `db:"created_at"`
+}
+
+type NotificationActorPreview struct {
+	UserID      string `json:"user_id"`
+	Username    string `json:"username,omitempty"`
+	DisplayName string `json:"display_name,omitempty"`
+	AvatarURL   string `json:"avatar_url,omitempty"`
+}
+
+type NotificationFeedItem struct {
+	ID                   uuid.UUID       `db:"id"`
+	UserID               uuid.UUID       `db:"user_id"`
+	Type                 string          `db:"type"`
+	GroupKey             string          `db:"group_key"`
+	LatestNotificationID uuid.UUID       `db:"latest_notification_id"`
+	MessageKey           string          `db:"message_key"`
+	Headline             string          `db:"headline"`
+	Snippet              NullString      `db:"snippet"`
+	Metadata             json.RawMessage `db:"metadata"`
+	PreviewActors        json.RawMessage `db:"preview_actors"`
+	GroupedCount         int             `db:"grouped_count"`
+	DistinctActorCount   int             `db:"distinct_actor_count"`
+	UnreadMemberCount    int             `db:"unread_member_count"`
+	IsRead               bool            `db:"is_read"`
+	TargetType           NullString      `db:"target_type"`
+	TargetID             NullUUID        `db:"target_id"`
+	LastActivityAt       time.Time       `db:"last_activity_at"`
+	CreatedAt            time.Time       `db:"created_at"`
+	UpdatedAt            time.Time       `db:"updated_at"`
 }
 
 // Device represents a user device
@@ -44,23 +74,23 @@ type Device struct {
 
 // NotificationPreferences represents user notification preferences
 type NotificationPreferences struct {
-	UserID           uuid.UUID  `db:"user_id"`
-	Likes            bool       `db:"likes"`
-	Comments         bool       `db:"comments"`
-	Follows          bool       `db:"follows"`
-	Mentions         bool       `db:"mentions"`
-	Replies          bool       `db:"replies"`
-	Messages         bool       `db:"messages"`
-	VideoUpdates     bool       `db:"video_updates"`
-	Marketing        bool       `db:"marketing"`
-	QuietHoursStart  NullString `db:"quiet_hours_start"`
-	QuietHoursEnd    NullString `db:"quiet_hours_end"`
-	Locale           string     `db:"locale"`
-	PauseAll         bool       `db:"pause_all"`
-	NewGigPostings   bool       `db:"new_gig_postings"`
+	UserID             uuid.UUID  `db:"user_id"`
+	Likes              bool       `db:"likes"`
+	Comments           bool       `db:"comments"`
+	Follows            bool       `db:"follows"`
+	Mentions           bool       `db:"mentions"`
+	Replies            bool       `db:"replies"`
+	Messages           bool       `db:"messages"`
+	VideoUpdates       bool       `db:"video_updates"`
+	Marketing          bool       `db:"marketing"`
+	QuietHoursStart    NullString `db:"quiet_hours_start"`
+	QuietHoursEnd      NullString `db:"quiet_hours_end"`
+	Locale             string     `db:"locale"`
+	PauseAll           bool       `db:"pause_all"`
+	NewGigPostings     bool       `db:"new_gig_postings"`
 	QuoteStatusUpdates bool       `db:"quote_status_updates"`
-	Newsletter       bool       `db:"newsletter"`
-	UpdatedAt        time.Time  `db:"updated_at"`
+	Newsletter         bool       `db:"newsletter"`
+	UpdatedAt          time.Time  `db:"updated_at"`
 }
 
 // NullString is a helper type for nullable strings
@@ -131,14 +161,19 @@ const (
 	NotificationTypeMarketing     = "marketing"
 	NotificationTypeNewGigPosting = "new_gig_posting"
 	// Gig / gig economy
-	NotificationTypeNewQuote        = "new_quote"
-	NotificationTypeQuoteAccepted   = "quote_accepted"
-	NotificationTypeQuoteRejected   = "quote_rejected"
+	NotificationTypeNewQuote      = "new_quote"
+	NotificationTypeQuoteAccepted = "quote_accepted"
+	NotificationTypeQuoteRejected = "quote_rejected"
 	NotificationTypeHired         = "hired"
 	NotificationTypeGigCompleted  = "gig_completed"
 	NotificationTypeGigCancelled  = "gig_cancelled"
 	NotificationTypeSmartMessage  = "smart_message"
 	NotificationTypeQuotaRefunded = "quota_refunded"
+)
+
+const (
+	NotificationFeedFilterComments = "__comments__"
+	NotificationFeedFilterQuotes   = "__quotes__"
 )
 
 // Priority constants

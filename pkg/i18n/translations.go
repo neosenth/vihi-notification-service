@@ -94,23 +94,23 @@ func TranslatePushNotification(locale, notifType, fallbackTitle, fallbackBody st
 
 	switch notifType {
 	case "like":
-		return resolveTitle("like.title"), resolveBody("like.body")
+		return fallbackTitle, resolveBody("like.body")
 	case "comment":
-		return resolveTitle("comment.title"), fallbackBody
+		return fallbackTitle, fallbackBody
 	case "follow":
-		return t(lz, "follow.title", nil, fallbackTitle), resolveBody("follow.body")
+		return fallbackTitle, resolveBody("follow.body")
 	case "mention":
-		return t(lz, "mention.title", nil, fallbackTitle), fallbackBody
+		return fallbackTitle, fallbackBody
 	case "reply":
-		return resolveTitle("reply.title"), fallbackBody
+		return fallbackTitle, fallbackBody
 	case "video_ready":
-		return t(lz, "video_ready.title", nil, fallbackTitle), t(lz, "video_ready.body", nil, fallbackBody)
+		return fallbackTitle, t(lz, "video_ready.body", nil, fallbackBody)
 	case "milestone":
 		milestoneVal := data["milestone_value"]
-		return t(lz, "milestone.title", nil, fallbackTitle),
+		return fallbackTitle,
 			t(lz, "milestone.body", map[string]any{"Value": milestoneVal}, fallbackBody)
 	case "trending":
-		return t(lz, "trending.title", nil, fallbackTitle), resolveBody("trending.body")
+		return fallbackTitle, resolveBody("trending.body")
 	case "message":
 		return resolveTitle("message.title"), fallbackBody
 	case "smart_message":
@@ -122,11 +122,11 @@ func TranslatePushNotification(locale, notifType, fallbackTitle, fallbackBody st
 	case "quote_rejected":
 		return t(lz, "quote_rejected.title", nil, fallbackTitle), t(lz, "quote_rejected.body", nil, fallbackBody)
 	case "hired":
-		return t(lz, "hired.title", nil, fallbackTitle), resolveBody("hired.body")
+		return fallbackTitle, resolveBody("hired.body")
 	case "gig_completed":
-		return t(lz, "gig_completed.title", nil, fallbackTitle), t(lz, "gig_completed.body", nil, fallbackBody)
+		return fallbackTitle, t(lz, "gig_completed.body", nil, fallbackBody)
 	case "gig_cancelled":
-		return t(lz, "gig_cancelled.title", nil, fallbackTitle), t(lz, "gig_cancelled.body", nil, fallbackBody)
+		return fallbackTitle, t(lz, "gig_cancelled.body", nil, fallbackBody)
 	case "quota_refunded":
 		return t(lz, "quota_refunded.title", nil, fallbackTitle), t(lz, "quota_refunded.body", nil, fallbackBody)
 	}

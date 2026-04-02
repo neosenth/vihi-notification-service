@@ -74,12 +74,14 @@ func main() {
 
 	// Initialize repositories
 	notifRepo := repository.NewNotificationRepository(db)
+	feedRepo := repository.NewNotificationFeedRepository(db)
 	deviceRepo := repository.NewDeviceRepository(db)
 	prefsRepo := repository.NewPreferencesRepository(db)
 
 	// Initialize service
 	notifService := service.NewNotificationService(
 		notifRepo,
+		feedRepo,
 		deviceRepo,
 		prefsRepo,
 		fcmClient,

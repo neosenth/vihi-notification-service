@@ -20,6 +20,7 @@ import (
 	"git.xsenth.com/neosenth/vihi-notification-service/pkg/fcm"
 	"git.xsenth.com/neosenth/vihi-notification-service/pkg/i18n"
 	"github.com/google/uuid"
+	"github.com/jmoiron/sqlx"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -45,6 +46,7 @@ type pushGig struct {
 // NotificationService handles notification business logic
 type NotificationService struct {
 	notifRepo  *repository.NotificationRepository
+	feedRepo   *repository.NotificationFeedRepository
 	deviceRepo *repository.DeviceRepository
 	prefsRepo  *repository.PreferencesRepository
 	fcmClient  *fcm.Client
@@ -61,6 +63,7 @@ type NotificationService struct {
 // Call Shutdown() before process exit to drain the queue and stop workers.
 func NewNotificationService(
 	notifRepo *repository.NotificationRepository,
+	feedRepo *repository.NotificationFeedRepository,
 	deviceRepo *repository.DeviceRepository,
 	prefsRepo *repository.PreferencesRepository,
 	fcmClient *fcm.Client,
@@ -77,6 +80,7 @@ func NewNotificationService(
 	}
 	s := &NotificationService{
 		notifRepo:  notifRepo,
+		feedRepo:   feedRepo,
 		deviceRepo: deviceRepo,
 		prefsRepo:  prefsRepo,
 		fcmClient:  fcmClient,
@@ -143,13 +147,17 @@ func (s *NotificationService) CreateNotification(
 		log.Printf("[notif] skipping: user %s has disabled %s notifications", userID, notifType)
 		return nil // Not an error, just skip
 	}
+	dedupeKey := ""
+	dedupeReserved := false
 	if s.redis != nil {
-		dedupeKey := "notifications:dedupe:" + userID.String() + ":" + notifType + ":" + sourceEventID
+		dedupeKey = "notifications:dedupe:" + userID.String() + ":" + notifType + ":" + sourceEventID
 		ok, err := s.redis.SetNX(ctx, dedupeKey, "1", 24*time.Hour).Result()
 		if err != nil {
 			log.Printf("[notif] dedupe check failed user=%s type=%s event_id=%s: %v", userID, notifType, sourceEventID, err)
 		} else if !ok {
 			return nil
+		} else {
+			dedupeReserved = true
 		}
 	}
 
@@ -175,18 +183,35 @@ func (s *NotificationService) CreateNotification(
 	if targetID != uuid.Nil {
 		notif.TargetID = models.NullUUID{UUID: targetID, Valid: true}
 	}
-	created, err := s.notifRepo.CreateNotification(ctx, notif)
+	var feedItem *models.NotificationFeedItem
+	err = s.notifRepo.WithTx(ctx, func(tx *sqlx.Tx) error {
+		created, createErr := s.notifRepo.CreateNotificationTx(ctx, tx, notif)
+		if createErr != nil {
+			return createErr
+		}
+		if !created {
+			return nil
+		}
+		var upsertErr error
+		feedItem, upsertErr = s.upsertFeedItemTx(ctx, tx, notif)
+		return upsertErr
+	})
 	if err != nil {
+		if dedupeReserved && s.redis != nil {
+			if releaseErr := s.redis.Del(context.Background(), dedupeKey).Err(); releaseErr != nil {
+				log.Printf("[notif] failed to release dedupe key user=%s type=%s source_event_id=%s: %v", userID, notifType, sourceEventID, releaseErr)
+			}
+		}
 		log.Printf("[notif] persist failed user=%s type=%s source_event_id=%s: %v", userID, notifType, sourceEventID, err)
 		return errutil.WrapError(err, "failed to persist notification")
 	}
-	if !created {
+	if feedItem == nil {
 		return nil
 	}
 	s.publishStreamEvent(ctx, StreamEvent{
 		EventType:      "created",
 		UserID:         userID.String(),
-		NotificationID: notif.ID.String(),
+		NotificationID: feedItem.ID.String(),
 		OccurredAt:     time.Now().Unix(),
 	})
 
@@ -204,14 +229,26 @@ func (s *NotificationService) CreateNotification(
 	for k, v := range data {
 		dataCopy[k] = v
 	}
-	gig := pushGig{userID: userID, notifType: notifType, title: title, body: body, data: dataCopy, priority: priority}
+	pushTitle := feedItem.Headline
+	if strings.TrimSpace(pushTitle) == "" {
+		pushTitle = "ViHi"
+	}
+	pushBody := legacyBodyForFeedItem(feedItem)
+	gig := pushGig{
+		userID:    userID,
+		notifType: notifType,
+		title:     pushTitle,
+		body:      pushBody,
+		data:      dataCopy,
+		priority:  priority,
+	}
 	select {
 	case s.pushGigs <- gig:
 		// enqueued
 	default:
 		// Queue full; send synchronously so we don't drop
 		log.Printf("[notif] push queue full; sending synchronously user=%s type=%s", userID, notifType)
-		s.sendPushNotification(context.Background(), userID, notifType, title, body, dataCopy, priority)
+		s.sendPushNotification(context.Background(), userID, notifType, pushTitle, pushBody, dataCopy, priority)
 	}
 	return nil
 }
@@ -330,7 +367,7 @@ func (s *NotificationService) ListNotifications(
 	cursor string,
 	unreadOnly bool,
 	typeFilter string,
-) ([]models.Notification, string, int, error) {
+) ([]models.NotificationFeedItem, string, int, error) {
 	if pageSize <= 0 {
 		pageSize = 20
 	}
@@ -346,7 +383,12 @@ func (s *NotificationService) ListNotifications(
 		offset = parsed
 	}
 
-	notifications, hasNext, err := s.notifRepo.GetNotifications(ctx, userID, pageSize, offset, unreadOnly, typeFilter)
+	if err := s.ensureFeedProjection(ctx, userID); err != nil {
+		log.Printf("[notif] ensure feed projection failed user=%s: %v", userID, err)
+		return nil, "", 0, errutil.WrapError(err, "failed to sync notification feed")
+	}
+
+	notifications, hasNext, err := s.feedRepo.GetFeedItems(ctx, userID, pageSize, offset, unreadOnly, typeFilter)
 	if err != nil {
 		log.Printf(
 			"[notif] ListNotifications failed user=%s offset=%d page_size=%d unread_only=%t type_filter=%q: %v",
@@ -355,7 +397,7 @@ func (s *NotificationService) ListNotifications(
 		return nil, "", 0, errutil.WrapError(err, "failed to get notifications")
 	}
 
-	unreadCount, err := s.notifRepo.GetUnreadCount(ctx, userID)
+	unreadCount, err := s.feedRepo.CountUnreadFeedItems(ctx, userID)
 	if err != nil {
 		log.Printf(
 			"[notif] ListNotifications unread count failed user=%s offset=%d page_size=%d unread_only=%t type_filter=%q: %v",
@@ -374,7 +416,12 @@ func (s *NotificationService) ListNotifications(
 
 // MarkAsRead marks a notification as read
 func (s *NotificationService) MarkAsRead(ctx context.Context, notificationID uuid.UUID, userID uuid.UUID) error {
-	if err := s.notifRepo.MarkAsRead(ctx, notificationID, userID); err != nil {
+	if err := s.notifRepo.WithTx(ctx, func(tx *sqlx.Tx) error {
+		if _, err := s.notifRepo.MarkFeedItemMembersReadTx(ctx, tx, notificationID, userID); err != nil {
+			return err
+		}
+		return s.feedRepo.MarkFeedItemReadTx(ctx, tx, notificationID, userID)
+	}); err != nil {
 		return err
 	}
 	s.publishStreamEvent(ctx, StreamEvent{
@@ -431,7 +478,16 @@ func immutableNotificationData(
 
 // MarkAllAsRead marks all notifications as read
 func (s *NotificationService) MarkAllAsRead(ctx context.Context, userID uuid.UUID) (int64, error) {
-	count, err := s.notifRepo.MarkAllAsRead(ctx, userID)
+	var count int64
+	err := s.notifRepo.WithTx(ctx, func(tx *sqlx.Tx) error {
+		_, markErr := s.notifRepo.MarkAllFeedMembersReadTx(ctx, tx, userID)
+		if markErr != nil {
+			return markErr
+		}
+		markedFeedItems, feedErr := s.feedRepo.MarkAllFeedItemsReadTx(ctx, tx, userID)
+		count = markedFeedItems
+		return feedErr
+	})
 	if err != nil {
 		return 0, err
 	}
@@ -445,7 +501,10 @@ func (s *NotificationService) MarkAllAsRead(ctx context.Context, userID uuid.UUI
 
 // GetUnreadCount returns unread count
 func (s *NotificationService) GetUnreadCount(ctx context.Context, userID uuid.UUID) (int, error) {
-	return s.notifRepo.GetUnreadCount(ctx, userID)
+	if err := s.ensureFeedProjection(ctx, userID); err != nil {
+		return 0, err
+	}
+	return s.feedRepo.CountUnreadFeedItems(ctx, userID)
 }
 
 // DeleteNotification deletes a notification
@@ -466,8 +525,11 @@ func (s *NotificationService) GetNotificationByID(
 	ctx context.Context,
 	userID uuid.UUID,
 	notificationID uuid.UUID,
-) (*models.Notification, error) {
-	return s.notifRepo.GetNotificationByID(ctx, userID, notificationID)
+) (*models.NotificationFeedItem, error) {
+	if err := s.ensureFeedProjection(ctx, userID); err != nil {
+		return nil, err
+	}
+	return s.feedRepo.GetFeedItemByID(ctx, userID, notificationID)
 }
 
 func (s *NotificationService) streamChannel(userID uuid.UUID) string {

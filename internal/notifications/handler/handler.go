@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"strings"
 	"time"
@@ -39,13 +40,13 @@ type notificationService interface {
 		cursor string,
 		unreadOnly bool,
 		typeFilter string,
-	) ([]basemodels.Notification, string, int, error)
+	) ([]basemodels.NotificationFeedItem, string, int, error)
 	SubscribeStreamEvents(
 		ctx context.Context,
 		userID uuid.UUID,
 	) (<-chan deliveryservice.StreamEvent, func() error, error)
 	GetUnreadCount(ctx context.Context, userID uuid.UUID) (int, error)
-	GetNotificationByID(ctx context.Context, userID uuid.UUID, notificationID uuid.UUID) (*basemodels.Notification, error)
+	GetNotificationByID(ctx context.Context, userID uuid.UUID, notificationID uuid.UUID) (*basemodels.NotificationFeedItem, error)
 	MarkAsRead(ctx context.Context, notificationID uuid.UUID, userID uuid.UUID) error
 	MarkAllAsRead(ctx context.Context, userID uuid.UUID) (int64, error)
 }
@@ -576,21 +577,23 @@ func (h *NotificationHandler) GetUnreadNotificationCount(
 	return connect.NewResponse(&notificationv1.GetUnreadNotificationCountResponse{Count: int32(count)}), nil
 }
 
-func notificationToProto(item basemodels.Notification) *notificationv1.NotificationThread {
-	metadata := notificationMetadata(item.Data)
+func notificationToProto(item basemodels.NotificationFeedItem) *notificationv1.NotificationThread {
+	metadata := notificationMetadata(item.Metadata)
+	actorPreviews := actorPreviewsToProto(item.PreviewActors)
+	presentation := notificationPresentationToProto(item, actorPreviews)
 	out := &notificationv1.NotificationThread{
-		Id:            item.ID.String(),
-		SourceEventId: item.SourceEventID,
-		Kind:          typeToProtoKind(item.Type),
-		State:         metadataStateToProto(item.Type, metadata),
-		Title:         item.Title,
-		Body:          item.Body.String,
-		Metadata:      metadata,
-		IsRead:        item.IsRead,
-		CreatedAt:     item.CreatedAt.Unix(),
-		UpdatedAt:     item.CreatedAt.Unix(),
+		Id:           item.ID.String(),
+		Kind:         typeToProtoKind(item.Type),
+		State:        metadataStateToProto(item.Type, metadata),
+		Title:        item.Headline,
+		Body:         legacyBodyForFeedItem(item, metadata, actorPreviews),
+		Metadata:     metadata,
+		IsRead:       item.IsRead,
+		CreatedAt:    item.CreatedAt.Unix(),
+		UpdatedAt:    item.LastActivityAt.Unix(),
+		Presentation: presentation,
 	}
-	if actor := actorToProto(item, metadata); actor != nil {
+	if actor := actorToProto(item, metadata, actorPreviews); actor != nil {
 		out.Actor = actor
 	}
 	if target := targetToProto(item, metadata); target != nil {
@@ -622,11 +625,63 @@ func notificationMetadata(raw json.RawMessage) map[string]string {
 	return meta
 }
 
-func actorToProto(item basemodels.Notification, metadata map[string]string) *notificationv1.NotificationActor {
-	userID := ""
-	if item.ActorID.Valid {
-		userID = item.ActorID.UUID.String()
+func notificationPresentationToProto(
+	item basemodels.NotificationFeedItem,
+	actorPreviews []*notificationv1.NotificationActor,
+) *notificationv1.NotificationPresentation {
+	presentation := &notificationv1.NotificationPresentation{
+		Headline:             strings.TrimSpace(item.Headline),
+		MessageKey:           strings.TrimSpace(item.MessageKey),
+		ActorPreviews:        actorPreviews,
+		AdditionalActorCount: int32(max(item.DistinctActorCount-len(actorPreviews), 0)),
+		GroupedCount:         int32(item.GroupedCount),
+		LastActivityAt:       item.LastActivityAt.Unix(),
 	}
+	if item.Snippet.Valid {
+		snippet := strings.TrimSpace(item.Snippet.String)
+		if snippet != "" {
+			presentation.Snippet = &snippet
+		}
+	}
+	return presentation
+}
+
+func actorPreviewsToProto(raw json.RawMessage) []*notificationv1.NotificationActor {
+	if len(raw) == 0 {
+		return nil
+	}
+	var previews []basemodels.NotificationActorPreview
+	if err := json.Unmarshal(raw, &previews); err != nil {
+		return nil
+	}
+	out := make([]*notificationv1.NotificationActor, 0, len(previews))
+	for _, preview := range previews {
+		userID := strings.TrimSpace(preview.UserID)
+		username := strings.TrimSpace(preview.Username)
+		displayName := firstNonEmpty(preview.DisplayName, username)
+		avatarURL := strings.TrimSpace(preview.AvatarURL)
+		if userID == "" && username == "" && displayName == "" && avatarURL == "" {
+			continue
+		}
+		out = append(out, &notificationv1.NotificationActor{
+			UserId:      userID,
+			Username:    username,
+			DisplayName: displayName,
+			AvatarUrl:   avatarURL,
+		})
+	}
+	return out
+}
+
+func actorToProto(
+	item basemodels.NotificationFeedItem,
+	metadata map[string]string,
+	actorPreviews []*notificationv1.NotificationActor,
+) *notificationv1.NotificationActor {
+	if len(actorPreviews) > 0 {
+		return actorPreviews[0]
+	}
+	userID := strings.TrimSpace(metadata["actor_user_id"])
 	username := firstNonEmpty(metadata["actor_username"])
 	displayName := firstNonEmpty(metadata["actor_display_name"], username)
 	avatarURL := firstNonEmpty(metadata["actor_avatar_url"])
@@ -641,7 +696,7 @@ func actorToProto(item basemodels.Notification, metadata map[string]string) *not
 	}
 }
 
-func targetToProto(item basemodels.Notification, metadata map[string]string) *notificationv1.NotificationTarget {
+func targetToProto(item basemodels.NotificationFeedItem, metadata map[string]string) *notificationv1.NotificationTarget {
 	targetType := strings.TrimSpace(item.TargetType.String)
 	targetID := targetIDForProto(item, metadata, targetType)
 	parentID := firstNonEmpty(metadata["target_parent_id"], metadata["parent_comment_id"])
@@ -655,7 +710,7 @@ func targetToProto(item basemodels.Notification, metadata map[string]string) *no
 	}
 }
 
-func targetIDForProto(item basemodels.Notification, metadata map[string]string, targetType string) string {
+func targetIDForProto(item basemodels.NotificationFeedItem, metadata map[string]string, targetType string) string {
 	if item.TargetID.Valid {
 		return item.TargetID.UUID.String()
 	}
@@ -683,6 +738,115 @@ func targetIDForProto(item basemodels.Notification, metadata map[string]string, 
 	}
 }
 
+func legacyBodyForFeedItem(
+	item basemodels.NotificationFeedItem,
+	metadata map[string]string,
+	actorPreviews []*notificationv1.NotificationActor,
+) string {
+	actorOne := ""
+	actorTwo := ""
+	if len(actorPreviews) > 0 {
+		actorOne = firstNonEmpty(actorPreviews[0].DisplayName, actorPreviews[0].Username)
+	}
+	if len(actorPreviews) > 1 {
+		actorTwo = firstNonEmpty(actorPreviews[1].DisplayName, actorPreviews[1].Username)
+	}
+	additionalActors := item.DistinctActorCount - len(actorPreviews)
+	if additionalActors < 0 {
+		additionalActors = 0
+	}
+	isGrouped := item.GroupedCount > 1
+
+	switch strings.TrimSpace(item.MessageKey) {
+	case "social_like":
+		return renderGroupedSentence(actorOne, actorTwo, additionalActors, "liked your video", "liked your video", isGrouped)
+	case "follow_received":
+		return renderGroupedSentence(actorOne, actorTwo, additionalActors, "started following you", "started following you", isGrouped)
+	case "social_comment":
+		if isGrouped {
+			return renderGroupedSentence(actorOne, actorTwo, additionalActors, "commented on your video", "commented on your video", true)
+		}
+		if actorOne != "" {
+			return actorOne + " commented:"
+		}
+		return "Commented on your video"
+	case "social_mention":
+		if isGrouped {
+			return renderGroupedSentence(actorOne, actorTwo, additionalActors, "mentioned you in comments", "mentioned you in comments", true)
+		}
+		if actorOne != "" {
+			return actorOne + " mentioned you:"
+		}
+		return "Mentioned you in comments"
+	case "social_reply":
+		if isGrouped {
+			return renderGroupedSentence(actorOne, actorTwo, additionalActors, "replied to your comment", "replied to your comment", true)
+		}
+		if actorOne != "" {
+			return actorOne + " replied to your comment."
+		}
+		return "Replied to your comment."
+	case "quote_received":
+		if actorOne != "" {
+			return actorOne + " has made a quote."
+		}
+		return "There is a new quote on your gig."
+	case "quote_outcome":
+		if strings.TrimSpace(metadata["quote_status"]) == "accepted" {
+			return "Your quote was accepted."
+		}
+		return firstNonEmpty(metadata["quote_outcome_body"], "Your quote was not selected.")
+	case "quote_quota_refunded":
+		return "Your quote quota has been refunded."
+	case "video_ready":
+		return "Your video is ready to watch."
+	case "milestone":
+		if value := strings.TrimSpace(metadata["milestone_value"]); value != "" {
+			return "You reached " + value + " followers."
+		}
+		return "You reached a new milestone."
+	case "social_trending":
+		return renderGroupedSentence(actorOne, actorTwo, additionalActors, "shared your video", "shared your video", isGrouped)
+	default:
+		return firstNonEmpty(strings.TrimSpace(metadata["message_preview"]), strings.TrimSpace(metadata["body_fallback"]))
+	}
+}
+
+func renderGroupedSentence(
+	actorOne string,
+	actorTwo string,
+	additionalActors int,
+	singularTail string,
+	groupedTail string,
+	isGrouped bool,
+) string {
+	if !isGrouped {
+		if actorOne != "" {
+			return actorOne + " " + singularTail
+		}
+		return titleCase(singularTail)
+	}
+	switch {
+	case actorOne != "" && actorTwo != "" && additionalActors > 0:
+		return actorOne + ", " + actorTwo + " and " + fmt.Sprintf("%d", additionalActors) + " others " + groupedTail
+	case actorOne != "" && actorTwo != "":
+		return actorOne + " and " + actorTwo + " " + groupedTail
+	case actorOne != "" && additionalActors > 0:
+		return actorOne + " and " + fmt.Sprintf("%d", additionalActors) + " others " + groupedTail
+	case actorOne != "":
+		return actorOne + " " + groupedTail
+	default:
+		return titleCase(groupedTail)
+	}
+}
+
+func titleCase(value string) string {
+	if value == "" {
+		return ""
+	}
+	return strings.ToUpper(value[:1]) + value[1:]
+}
+
 func firstNonEmpty(values ...string) string {
 	for _, value := range values {
 		if trimmed := strings.TrimSpace(value); trimmed != "" {
@@ -699,8 +863,16 @@ func kindFilterToNotificationType(kind *notificationv1.NotificationKind) string 
 	switch *kind {
 	case notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_LIKE:
 		return basemodels.NotificationTypeLike
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_COMMENT,
+		notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_MENTION,
+		notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_REPLY:
+		return basemodels.NotificationFeedFilterComments
 	case notificationv1.NotificationKind_NOTIFICATION_KIND_FOLLOW_RECEIVED:
 		return basemodels.NotificationTypeFollow
+	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTE_RECEIVED,
+		notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTE_OUTCOME,
+		notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTA_REFUNDED:
+		return basemodels.NotificationFeedFilterQuotes
 	default:
 		return ""
 	}
