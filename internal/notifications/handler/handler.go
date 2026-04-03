@@ -458,6 +458,10 @@ func (h *NotificationHandler) NotificationStream(
 				if err != nil || item == nil {
 					continue
 				}
+				if !basemodels.IsVisibleAlertFeedType(item.Type) {
+					refreshUnreadCount()
+					continue
+				}
 				refreshUnreadCount()
 				if err := enqueue(&notificationv1.NotificationStreamEvent{
 					EventType: notificationv1.NotificationStreamEventType_NOTIFICATION_STREAM_EVENT_TYPE_UPSERT_THREAD,
@@ -779,10 +783,13 @@ func primaryActorUserID(actorPreviews []*notificationv1.NotificationActor) strin
 }
 
 func targetIDForProto(item basemodels.NotificationFeedItem, metadata map[string]string, targetType string) string {
-	if item.TargetID.Valid {
+	normalizedType := strings.TrimSpace(targetType)
+	if item.TargetID.Valid &&
+		item.TargetType.Valid &&
+		strings.TrimSpace(item.TargetType.String) == normalizedType {
 		return item.TargetID.UUID.String()
 	}
-	switch strings.TrimSpace(targetType) {
+	switch normalizedType {
 	case "user":
 		return firstNonEmpty(metadata["actor_user_id"], metadata["follower_id"])
 	case "video":

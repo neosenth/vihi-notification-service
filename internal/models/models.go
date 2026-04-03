@@ -5,6 +5,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -175,6 +176,41 @@ const (
 	NotificationFeedFilterComments = "__comments__"
 	NotificationFeedFilterQuotes   = "__quotes__"
 )
+
+var visibleAlertFeedTypes = []string{
+	NotificationTypeLike,
+	NotificationTypeComment,
+	NotificationTypeMention,
+	NotificationTypeReply,
+	NotificationTypeFollow,
+	NotificationTypeNewQuote,
+	NotificationTypeQuoteAccepted,
+	NotificationTypeQuoteRejected,
+	NotificationTypeQuotaRefunded,
+}
+
+func VisibleAlertFeedTypes() []string {
+	out := make([]string, len(visibleAlertFeedTypes))
+	copy(out, visibleAlertFeedTypes)
+	return out
+}
+
+func IsVisibleAlertFeedType(notificationType string) bool {
+	switch strings.TrimSpace(notificationType) {
+	case NotificationTypeLike,
+		NotificationTypeComment,
+		NotificationTypeMention,
+		NotificationTypeReply,
+		NotificationTypeFollow,
+		NotificationTypeNewQuote,
+		NotificationTypeQuoteAccepted,
+		NotificationTypeQuoteRejected,
+		NotificationTypeQuotaRefunded:
+		return true
+	default:
+		return false
+	}
+}
 
 // Priority constants
 const (

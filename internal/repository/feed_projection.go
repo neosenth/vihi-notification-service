@@ -22,6 +22,17 @@ func NewNotificationFeedRepository(db *sqlx.DB) *NotificationFeedRepository {
 	return &NotificationFeedRepository{db: db}
 }
 
+func visibleAlertTypeClause(startIdx int) (string, []interface{}) {
+	types := models.VisibleAlertFeedTypes()
+	args := make([]interface{}, 0, len(types))
+	placeholders := make([]string, 0, len(types))
+	for idx, notifType := range types {
+		args = append(args, notifType)
+		placeholders = append(placeholders, fmt.Sprintf("$%d", startIdx+idx))
+	}
+	return " type IN (" + strings.Join(placeholders, ", ") + ")", args
+}
+
 func (r *NotificationFeedRepository) AcquireFeedItemGroupLockTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
@@ -215,9 +226,10 @@ func (r *NotificationFeedRepository) GetFeedItems(
 			argIdx++
 		}
 	} else {
-		query += fmt.Sprintf(" AND type <> $%d AND type <> $%d", argIdx, argIdx+1)
-		args = append(args, models.NotificationTypeMessage, models.NotificationTypeSmartMessage)
-		argIdx += 2
+		clause, visibleArgs := visibleAlertTypeClause(argIdx)
+		query += " AND" + clause
+		args = append(args, visibleArgs...)
+		argIdx += len(visibleArgs)
 	}
 
 	query += " ORDER BY last_activity_at DESC, updated_at DESC, id DESC LIMIT $" + fmt.Sprintf("%d", argIdx) + " OFFSET $" + fmt.Sprintf("%d", argIdx+1)
@@ -239,15 +251,15 @@ func (r *NotificationFeedRepository) CountUnreadFeedItems(
 	userID uuid.UUID,
 ) (int, error) {
 	var count int
-	const query = `
+	clause, args := visibleAlertTypeClause(2)
+	query := `
 		SELECT COUNT(*)::INT
 		FROM notification_feed_items
 		WHERE user_id = $1
 		  AND is_read = FALSE
-		  AND type <> $2
-		  AND type <> $3
-	`
-	err := r.db.GetContext(ctx, &count, query, userID, models.NotificationTypeMessage, models.NotificationTypeSmartMessage)
+		  AND` + clause
+	allArgs := append([]interface{}{userID}, args...)
+	err := r.db.GetContext(ctx, &count, query, allArgs...)
 	return count, err
 }
 
@@ -278,17 +290,18 @@ func (r *NotificationFeedRepository) HasFeedItems(
 	ctx context.Context,
 	userID uuid.UUID,
 ) (bool, error) {
-	const query = `
+	clause, args := visibleAlertTypeClause(2)
+	query := `
 		SELECT EXISTS(
 			SELECT 1
 			FROM notification_feed_items
 			WHERE user_id = $1
-			  AND type <> $2
-			  AND type <> $3
+			  AND` + clause + `
 		)
 	`
 	var exists bool
-	err := r.db.GetContext(ctx, &exists, query, userID, models.NotificationTypeMessage, models.NotificationTypeSmartMessage)
+	allArgs := append([]interface{}{userID}, args...)
+	err := r.db.GetContext(ctx, &exists, query, allArgs...)
 	return exists, err
 }
 
@@ -337,16 +350,16 @@ func (r *NotificationFeedRepository) MarkAllFeedItemsReadTx(
 	tx *sqlx.Tx,
 	userID uuid.UUID,
 ) (int64, error) {
-	const query = `
+	clause, args := visibleAlertTypeClause(2)
+	query := `
 		UPDATE notification_feed_items
 		SET unread_member_count = 0,
 		    is_read = TRUE
 		WHERE user_id = $1
 		  AND is_read = FALSE
-		  AND type <> $2
-		  AND type <> $3
-	`
-	result, err := tx.ExecContext(ctx, query, userID, models.NotificationTypeMessage, models.NotificationTypeSmartMessage)
+		  AND` + clause
+	allArgs := append([]interface{}{userID}, args...)
+	result, err := tx.ExecContext(ctx, query, allArgs...)
 	if err != nil {
 		return 0, err
 	}
