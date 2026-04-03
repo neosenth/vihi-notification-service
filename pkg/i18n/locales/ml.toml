@@ -108,3 +108,102 @@ other = "ക്വാട്ട തിരികെ ലഭിച്ചു"
 
 [quota_refunded.body]
 other = "ജോലി റദ്ദാക്കിയതിനാൽ നിങ്ങളുടെ ക്വാട്ട തിരികെ ലഭിച്ചു."
+
+[notification.title.quote_alert]
+other = "ക്വോട്ട് അലർട്ട്"
+
+[notification.actors.two]
+other = "{{.First}} കൂടാതെ {{.Second}}"
+
+[notification.actors.one_with_others]
+other = "{{.First}} കൂടാതെ {{.Count}} പേർ"
+
+[notification.actors.two_with_others]
+other = "{{.First}}, {{.Second}} കൂടാതെ {{.Count}} പേർ"
+
+[notification.body.like]
+other = "{{.ActorPhrase}} നിങ്ങളുടെ വീഡിയോ ലൈക്ക് ചെയ്തു"
+
+[notification.body.like_generic]
+other = "നിങ്ങളുടെ വീഡിയോ ലൈക്ക് ചെയ്യപ്പെട്ടു"
+
+[notification.body.follow]
+other = "{{.ActorPhrase}} നിങ്ങളെ പിന്തുടരാൻ തുടങ്ങി"
+
+[notification.body.follow_generic]
+other = "നിങ്ങൾക്ക് പുതിയ ഫോളോവർ ഉണ്ട്"
+
+[notification.body.comment]
+other = "{{.ActorPhrase}} കമന്റ് ചെയ്തു:"
+
+[notification.body.comment_with_snippet]
+other = "{{.ActorPhrase}} കമന്റ് ചെയ്തു: “{{.Snippet}}”"
+
+[notification.body.comment_grouped]
+other = "{{.ActorPhrase}} നിങ്ങളുടെ വീഡിയോയിൽ കമന്റ് ചെയ്തു"
+
+[notification.body.comment_generic]
+other = "നിങ്ങളുടെ വീഡിയോയിൽ പുതിയ കമന്റ് വന്നു"
+
+[notification.body.comment_generic_with_snippet]
+other = "പുതിയ കമന്റ്: “{{.Snippet}}”"
+
+[notification.body.mention]
+other = "{{.ActorPhrase}} നിങ്ങളെ പരാമർശിച്ചു:"
+
+[notification.body.mention_with_snippet]
+other = "{{.ActorPhrase}} നിങ്ങളെ പരാമർശിച്ചു: “{{.Snippet}}”"
+
+[notification.body.mention_grouped]
+other = "{{.ActorPhrase}} കമന്റുകളിൽ നിങ്ങളെ പരാമർശിച്ചു"
+
+[notification.body.mention_generic]
+other = "കമന്റുകളിൽ നിങ്ങളെ പരാമർശിച്ചു"
+
+[notification.body.mention_generic_with_snippet]
+other = "നിങ്ങളെ പരാമർശിച്ചു: “{{.Snippet}}”"
+
+[notification.body.reply]
+other = "{{.ActorPhrase}} നിങ്ങളുടെ കമന്റിന് മറുപടി നൽകി."
+
+[notification.body.reply_with_snippet]
+other = "{{.ActorPhrase}} നിങ്ങളുടെ കമന്റിന് മറുപടി നൽകി: “{{.Snippet}}”"
+
+[notification.body.reply_grouped]
+other = "{{.ActorPhrase}} നിങ്ങളുടെ കമന്റിന് മറുപടി നൽകി"
+
+[notification.body.reply_generic]
+other = "നിങ്ങളുടെ കമന്റിന് പുതിയ മറുപടി ലഭിച്ചു"
+
+[notification.body.reply_generic_with_snippet]
+other = "പുതിയ മറുപടി: “{{.Snippet}}”"
+
+[notification.body.quote_received]
+other = "{{.ActorPhrase}} ഒരു ക്വോട്ട് അയച്ചു."
+
+[notification.body.quote_received_generic]
+other = "നിങ്ങൾക്ക് ഒരു ക്വോട്ട് ലഭിച്ചു."
+
+[notification.body.quote_outcome_accepted]
+other = "നിങ്ങളുടെ ക്വോട്ട് സ്വീകരിച്ചു."
+
+[notification.body.quote_outcome_rejected]
+other = "നിങ്ങളുടെ ക്വോട്ട് തിരഞ്ഞെടുക്കപ്പെട്ടില്ല."
+
+[notification.body.quote_quota_refunded]
+other = "നിങ്ങളുടെ ക്വോട്ടാ തിരികെ ലഭിച്ചു."
+
+[notification.body.video_ready]
+other = "നിങ്ങളുടെ വീഡിയോ കാണാൻ തയ്യാറാണ്."
+
+[notification.body.milestone]
+other = "നിങ്ങൾ {{.Value}} ഫോളോവേഴ്സിലെത്തി."
+
+[notification.body.milestone_default]
+other = "നിങ്ങൾ ഒരു പുതിയ നാഴികക്കല്ലിലെത്തി."
+
+[notification.body.trending]
+other = "{{.ActorPhrase}} നിങ്ങളുടെ വീഡിയോ ഷെയർ ചെയ്തു"
+
+[notification.body.trending_generic]
+other = "നിങ്ങളുടെ വീഡിയോ ഷെയർ ചെയ്യപ്പെട്ടു"

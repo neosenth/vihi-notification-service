@@ -37,8 +37,7 @@ type StreamEvent struct {
 type pushGig struct {
 	userID    uuid.UUID
 	notifType string
-	title     string
-	body      string
+	copyInput i18n.PushCopyInput
 	data      map[string]string
 	priority  string
 }
@@ -100,7 +99,14 @@ func NewNotificationService(
 func (s *NotificationService) pushWorker(id int) {
 	defer s.pushWg.Done()
 	for gig := range s.pushGigs {
-		s.sendPushNotification(context.Background(), gig.userID, gig.notifType, gig.title, gig.body, gig.data, gig.priority)
+		s.sendPushNotification(
+			context.Background(),
+			gig.userID,
+			gig.notifType,
+			gig.copyInput,
+			gig.data,
+			gig.priority,
+		)
 	}
 	log.Printf("[push] worker %d stopped", id)
 }
@@ -229,16 +235,11 @@ func (s *NotificationService) CreateNotification(
 	for k, v := range data {
 		dataCopy[k] = v
 	}
-	pushTitle := feedItem.Headline
-	if strings.TrimSpace(pushTitle) == "" {
-		pushTitle = "ViHi"
-	}
-	pushBody := legacyBodyForFeedItem(feedItem)
+	copyInput := pushCopyInputFromFeedItem(feedItem)
 	gig := pushGig{
 		userID:    userID,
 		notifType: notifType,
-		title:     pushTitle,
-		body:      pushBody,
+		copyInput: copyInput,
 		data:      dataCopy,
 		priority:  priority,
 	}
@@ -248,9 +249,63 @@ func (s *NotificationService) CreateNotification(
 	default:
 		// Queue full; send synchronously so we don't drop
 		log.Printf("[notif] push queue full; sending synchronously user=%s type=%s", userID, notifType)
-		s.sendPushNotification(context.Background(), userID, notifType, pushTitle, pushBody, dataCopy, priority)
+		s.sendPushNotification(
+			context.Background(),
+			userID,
+			notifType,
+			copyInput,
+			dataCopy,
+			priority,
+		)
 	}
 	return nil
+}
+
+func pushCopyInputFromFeedItem(item *models.NotificationFeedItem) i18n.PushCopyInput {
+	if item == nil {
+		return i18n.PushCopyInput{
+			FallbackTitle: "ViHi",
+		}
+	}
+	previewActors := parsePreviewActors(item.PreviewActors)
+	actorOne := ""
+	actorTwo := ""
+	if len(previewActors) > 0 {
+		actorOne = firstNonEmpty(
+			notificationDisplayName(previewActors[0].DisplayName),
+			previewActors[0].Username,
+		)
+	}
+	if len(previewActors) > 1 {
+		actorTwo = firstNonEmpty(
+			notificationDisplayName(previewActors[1].DisplayName),
+			previewActors[1].Username,
+		)
+	}
+	additionalActorCount := item.DistinctActorCount - len(previewActors)
+	if additionalActorCount < 0 {
+		additionalActorCount = 0
+	}
+	fallbackTitle := strings.TrimSpace(item.Headline)
+	if fallbackTitle == "" {
+		fallbackTitle = "ViHi"
+	}
+	snippet := ""
+	if item.Snippet.Valid {
+		snippet = strings.TrimSpace(item.Snippet.String)
+	}
+	return i18n.PushCopyInput{
+		FallbackTitle:        fallbackTitle,
+		FallbackBody:         legacyBodyForFeedItem(item),
+		MessageKey:           strings.TrimSpace(item.MessageKey),
+		Headline:             strings.TrimSpace(item.Headline),
+		ActorOne:             actorOne,
+		ActorTwo:             actorTwo,
+		AdditionalActorCount: additionalActorCount,
+		GroupedCount:         item.GroupedCount,
+		Snippet:              snippet,
+		Metadata:             feedMetadata(item.Metadata),
+	}
 }
 
 // inQuietHours returns true if current time (UTC) falls within user's quiet hours
@@ -291,7 +346,7 @@ func (s *NotificationService) sendPushNotification(
 	ctx context.Context,
 	userID uuid.UUID,
 	notifType string,
-	title, body string,
+	copyInput i18n.PushCopyInput,
 	data map[string]string,
 	priority string,
 ) {
@@ -321,7 +376,12 @@ func (s *NotificationService) sendPushNotification(
 	var msg *fcm.Message
 	imageURL := sanitizeNetworkURL(strings.TrimSpace(data["thumbnail_url"]))
 
-	locTitle, locBody := i18n.TranslatePushNotification(prefs.Locale, notifType, title, body, data)
+	locTitle, locBody := i18n.TranslatePushNotification(
+		prefs.Locale,
+		notifType,
+		copyInput,
+		data,
+	)
 
 	if notifType == models.NotificationTypeMessage {
 		senderID := data["userId"]

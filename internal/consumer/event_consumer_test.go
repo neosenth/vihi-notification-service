@@ -176,6 +176,60 @@ func TestHandleInteractionCloudEventFallsBackToCloudEventID(t *testing.T) {
 	}
 }
 
+func TestResolveActorIdentityEnrichesMissingFieldsFromUserSummary(t *testing.T) {
+	actorID := uuid.New()
+	users := &fakeUserLookupClient{
+		summary: &userclient.UserSummary{
+			ID:          actorID,
+			Username:    "anuj_upadhyay",
+			DisplayName: "Anuj Upadhyay",
+			AvatarURL:   "https://cdn.example.com/anuj.png",
+		},
+	}
+	consumer := &EventConsumer{userClient: users}
+
+	displayName, username, avatarURL := consumer.resolveActorIdentity(
+		context.Background(),
+		actorID,
+		"",
+		"",
+		"",
+	)
+
+	if displayName != "Anuj" {
+		t.Fatalf("expected first-name display name, got %q", displayName)
+	}
+	if username != "anuj_upadhyay" {
+		t.Fatalf("expected username from summary, got %q", username)
+	}
+	if avatarURL != "https://cdn.example.com/anuj.png" {
+		t.Fatalf("expected avatar url from summary, got %q", avatarURL)
+	}
+	if users.getUserSummaryCalls != 1 {
+		t.Fatalf("expected one summary lookup, got %d", users.getUserSummaryCalls)
+	}
+}
+
+func TestResolveActorIdentityCachesUserSummaryLookups(t *testing.T) {
+	actorID := uuid.New()
+	users := &fakeUserLookupClient{
+		summary: &userclient.UserSummary{
+			ID:          actorID,
+			Username:    "anuj_upadhyay",
+			DisplayName: "Anuj Upadhyay",
+			AvatarURL:   "https://cdn.example.com/anuj.png",
+		},
+	}
+	consumer := &EventConsumer{userClient: users}
+
+	consumer.resolveActorIdentity(context.Background(), actorID, "", "", "")
+	consumer.resolveActorIdentity(context.Background(), actorID, "", "", "")
+
+	if users.getUserSummaryCalls != 1 {
+		t.Fatalf("expected cached lookup after first summary fetch, got %d calls", users.getUserSummaryCalls)
+	}
+}
+
 type fakeNotificationService struct {
 	allowed map[uuid.UUID]bool
 	calls   []notificationCall
@@ -213,9 +267,10 @@ func (f *fakeNotificationService) CreateNotification(
 }
 
 type fakeUserLookupClient struct {
-	followersByOffset map[int][]uuid.UUID
-	getFollowersCalls int
-	summary           *userclient.UserSummary
+	followersByOffset   map[int][]uuid.UUID
+	getFollowersCalls   int
+	getUserSummaryCalls int
+	summary             *userclient.UserSummary
 }
 
 func (f *fakeUserLookupClient) GetFollowers(
@@ -233,6 +288,7 @@ func (f *fakeUserLookupClient) GetUserSummary(
 	_ context.Context,
 	_ uuid.UUID,
 ) (*userclient.UserSummary, error) {
+	f.getUserSummaryCalls++
 	return f.summary, nil
 }
 

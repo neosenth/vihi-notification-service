@@ -108,3 +108,102 @@ other = "ಕೋಟಾ ಮರುಪಾವತಿಸಲಾಗಿದೆ"
 
 [quota_refunded.body]
 other = "ಕೆಲಸ ರದ್ದಾದ ಕಾರಣ ನಿಮ್ಮ ಕೋಟಾವನ್ನು ಮರುಪಾವತಿಸಲಾಗಿದೆ."
+
+[notification.title.quote_alert]
+other = "ಕೋಟ್ ಎಚ್ಚರಿಕೆ"
+
+[notification.actors.two]
+other = "{{.First}} ಮತ್ತು {{.Second}}"
+
+[notification.actors.one_with_others]
+other = "{{.First}} ಮತ್ತು ಇನ್ನೂ {{.Count}} ಜನ"
+
+[notification.actors.two_with_others]
+other = "{{.First}}, {{.Second}} ಮತ್ತು ಇನ್ನೂ {{.Count}} ಜನ"
+
+[notification.body.like]
+other = "{{.ActorPhrase}} ನಿಮ್ಮ ವಿಡಿಯೋವನ್ನು ಇಷ್ಟಪಟ್ಟಿದ್ದಾರೆ"
+
+[notification.body.like_generic]
+other = "ನಿಮ್ಮ ವಿಡಿಯೋವನ್ನು ಇಷ್ಟಪಡಲಾಗಿದೆ"
+
+[notification.body.follow]
+other = "{{.ActorPhrase}} ನಿಮ್ಮನ್ನು ಅನುಸರಿಸಲು ಪ್ರಾರಂಭಿಸಿದ್ದಾರೆ"
+
+[notification.body.follow_generic]
+other = "ನಿಮಗೆ ಹೊಸ ಅನುಯಾಯಿ ಇದ್ದಾರೆ"
+
+[notification.body.comment]
+other = "{{.ActorPhrase}} ಕಾಮೆಂಟ್ ಮಾಡಿದ್ದಾರೆ:"
+
+[notification.body.comment_with_snippet]
+other = "{{.ActorPhrase}} ಕಾಮೆಂಟ್ ಮಾಡಿದ್ದಾರೆ: “{{.Snippet}}”"
+
+[notification.body.comment_grouped]
+other = "{{.ActorPhrase}} ನಿಮ್ಮ ವಿಡಿಯೋಗೆ ಕಾಮೆಂಟ್ ಮಾಡಿದ್ದಾರೆ"
+
+[notification.body.comment_generic]
+other = "ನಿಮ್ಮ ವಿಡಿಯೋಗೆ ಹೊಸ ಕಾಮೆಂಟ್ ಬಂದಿದೆ"
+
+[notification.body.comment_generic_with_snippet]
+other = "ಹೊಸ ಕಾಮೆಂಟ್: “{{.Snippet}}”"
+
+[notification.body.mention]
+other = "{{.ActorPhrase}} ನಿಮ್ಮನ್ನು ಉಲ್ಲೇಖಿಸಿದ್ದಾರೆ:"
+
+[notification.body.mention_with_snippet]
+other = "{{.ActorPhrase}} ನಿಮ್ಮನ್ನು ಉಲ್ಲೇಖಿಸಿದ್ದಾರೆ: “{{.Snippet}}”"
+
+[notification.body.mention_grouped]
+other = "{{.ActorPhrase}} ಕಾಮೆಂಟ್‌ಗಳಲ್ಲಿ ನಿಮ್ಮನ್ನು ಉಲ್ಲೇಖಿಸಿದ್ದಾರೆ"
+
+[notification.body.mention_generic]
+other = "ಕಾಮೆಂಟ್‌ಗಳಲ್ಲಿ ನಿಮ್ಮನ್ನು ಉಲ್ಲೇಖಿಸಲಾಗಿದೆ"
+
+[notification.body.mention_generic_with_snippet]
+other = "ನಿಮ್ಮನ್ನು ಉಲ್ಲೇಖಿಸಲಾಗಿದೆ: “{{.Snippet}}”"
+
+[notification.body.reply]
+other = "{{.ActorPhrase}} ನಿಮ್ಮ ಕಾಮೆಂಟ್‌ಗೆ ಉತ್ತರಿಸಿದ್ದಾರೆ."
+
+[notification.body.reply_with_snippet]
+other = "{{.ActorPhrase}} ನಿಮ್ಮ ಕಾಮೆಂಟ್‌ಗೆ ಉತ್ತರಿಸಿದ್ದಾರೆ: “{{.Snippet}}”"
+
+[notification.body.reply_grouped]
+other = "{{.ActorPhrase}} ನಿಮ್ಮ ಕಾಮೆಂಟ್‌ಗೆ ಉತ್ತರಿಸಿದ್ದಾರೆ"
+
+[notification.body.reply_generic]
+other = "ನಿಮ್ಮ ಕಾಮೆಂಟ್‌ಗೆ ಹೊಸ ಉತ್ತರ ಬಂದಿದೆ"
+
+[notification.body.reply_generic_with_snippet]
+other = "ಹೊಸ ಉತ್ತರ: “{{.Snippet}}”"
+
+[notification.body.quote_received]
+other = "{{.ActorPhrase}} ಕೋಟ್ ಕಳುಹಿಸಿದ್ದಾರೆ."
+
+[notification.body.quote_received_generic]
+other = "ನಿಮಗೆ ಒಂದು ಕೋಟ್ ಬಂದಿದೆ."
+
+[notification.body.quote_outcome_accepted]
+other = "ನಿಮ್ಮ ಕೋಟ್ ಅಂಗೀಕರಿಸಲಾಗಿದೆ."
+
+[notification.body.quote_outcome_rejected]
+other = "ನಿಮ್ಮ ಕೋಟ್ ಆಯ್ಕೆಯಾಗಲಿಲ್ಲ."
+
+[notification.body.quote_quota_refunded]
+other = "ನಿಮ್ಮ ಕೋಟಾವನ್ನು ಮರುಪಾವತಿಸಲಾಗಿದೆ."
+
+[notification.body.video_ready]
+other = "ನಿಮ್ಮ ವಿಡಿಯೋ ನೋಡಲು ಸಿದ್ಧವಾಗಿದೆ."
+
+[notification.body.milestone]
+other = "ನೀವು {{.Value}} ಅನುಯಾಯಿಗಳನ್ನು ತಲುಪಿದ್ದೀರಿ."
+
+[notification.body.milestone_default]
+other = "ನೀವು ಹೊಸ ಮೈಲಿಗಲ್ಲನ್ನು ತಲುಪಿದ್ದೀರಿ."
+
+[notification.body.trending]
+other = "{{.ActorPhrase}} ನಿಮ್ಮ ವಿಡಿಯೋವನ್ನು ಹಂಚಿಕೊಂಡಿದ್ದಾರೆ"
+
+[notification.body.trending_generic]
+other = "ನಿಮ್ಮ ವಿಡಿಯೋವನ್ನು ಹಂಚಿಕೊಳ್ಳಲಾಗಿದೆ"

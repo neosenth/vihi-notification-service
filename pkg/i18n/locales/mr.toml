@@ -108,3 +108,102 @@ other = "कोटा परत केला"
 
 [quota_refunded.body]
 other = "नोकरी रद्द झाल्यामुळे तुमचा कोटा परत केला आहे."
+
+[notification.title.quote_alert]
+other = "कोट अलर्ट"
+
+[notification.actors.two]
+other = "{{.First}} आणि {{.Second}}"
+
+[notification.actors.one_with_others]
+other = "{{.First}} आणि {{.Count}} इतर"
+
+[notification.actors.two_with_others]
+other = "{{.First}}, {{.Second}} आणि {{.Count}} इतर"
+
+[notification.body.like]
+other = "{{.ActorPhrase}} ने तुमचा व्हिडिओ लाईक केला"
+
+[notification.body.like_generic]
+other = "तुमचा व्हिडिओ लाईक केला गेला"
+
+[notification.body.follow]
+other = "{{.ActorPhrase}} ने तुम्हाला फॉलो करायला सुरुवात केली"
+
+[notification.body.follow_generic]
+other = "तुमचा नवीन फॉलोअर आहे"
+
+[notification.body.comment]
+other = "{{.ActorPhrase}} ने टिप्पणी केली:"
+
+[notification.body.comment_with_snippet]
+other = "{{.ActorPhrase}} ने टिप्पणी केली: “{{.Snippet}}”"
+
+[notification.body.comment_grouped]
+other = "{{.ActorPhrase}} ने तुमच्या व्हिडिओवर टिप्पणी केली"
+
+[notification.body.comment_generic]
+other = "तुमच्या व्हिडिओवर नवीन टिप्पणी आली आहे"
+
+[notification.body.comment_generic_with_snippet]
+other = "नवीन टिप्पणी: “{{.Snippet}}”"
+
+[notification.body.mention]
+other = "{{.ActorPhrase}} ने तुमचा उल्लेख केला:"
+
+[notification.body.mention_with_snippet]
+other = "{{.ActorPhrase}} ने तुमचा उल्लेख केला: “{{.Snippet}}”"
+
+[notification.body.mention_grouped]
+other = "{{.ActorPhrase}} ने टिप्पण्यांमध्ये तुमचा उल्लेख केला"
+
+[notification.body.mention_generic]
+other = "टिप्पण्यांमध्ये तुमचा उल्लेख झाला"
+
+[notification.body.mention_generic_with_snippet]
+other = "तुमचा उल्लेख झाला: “{{.Snippet}}”"
+
+[notification.body.reply]
+other = "{{.ActorPhrase}} ने तुमच्या टिप्पणीला उत्तर दिले."
+
+[notification.body.reply_with_snippet]
+other = "{{.ActorPhrase}} ने तुमच्या टिप्पणीला उत्तर दिले: “{{.Snippet}}”"
+
+[notification.body.reply_grouped]
+other = "{{.ActorPhrase}} ने तुमच्या टिप्पणीला उत्तर दिले"
+
+[notification.body.reply_generic]
+other = "तुमच्या टिप्पणीवर नवीन उत्तर आले आहे"
+
+[notification.body.reply_generic_with_snippet]
+other = "नवीन उत्तर: “{{.Snippet}}”"
+
+[notification.body.quote_received]
+other = "{{.ActorPhrase}} ने एक कोट पाठवला."
+
+[notification.body.quote_received_generic]
+other = "तुम्हाला एक कोट मिळाला आहे."
+
+[notification.body.quote_outcome_accepted]
+other = "तुमचा कोट स्वीकारला गेला."
+
+[notification.body.quote_outcome_rejected]
+other = "तुमचा कोट निवडला गेला नाही."
+
+[notification.body.quote_quota_refunded]
+other = "तुमचा कोटा परत करण्यात आला आहे."
+
+[notification.body.video_ready]
+other = "तुमचा व्हिडिओ पाहण्यासाठी तयार आहे."
+
+[notification.body.milestone]
+other = "तुम्ही {{.Value}} फॉलोअर्सपर्यंत पोहोचलात."
+
+[notification.body.milestone_default]
+other = "तुम्ही नवीन टप्पा गाठला आहे."
+
+[notification.body.trending]
+other = "{{.ActorPhrase}} ने तुमचा व्हिडिओ शेअर केला"
+
+[notification.body.trending_generic]
+other = "तुमचा व्हिडिओ शेअर केला गेला"

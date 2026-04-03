@@ -108,3 +108,102 @@ other = "కోటా తిరిగి ఇవ్వబడింది"
 
 [quota_refunded.body]
 other = "ఉద్యోగం రద్దయినందున మీ కోటా తిరిగి ఇవ్వబడింది."
+
+[notification.title.quote_alert]
+other = "కోట్ అలర్ట్"
+
+[notification.actors.two]
+other = "{{.First}} మరియు {{.Second}}"
+
+[notification.actors.one_with_others]
+other = "{{.First}} మరియు ఇంకా {{.Count}} మంది"
+
+[notification.actors.two_with_others]
+other = "{{.First}}, {{.Second}} మరియు ఇంకా {{.Count}} మంది"
+
+[notification.body.like]
+other = "{{.ActorPhrase}} మీ వీడియోను ఇష్టపడ్డారు"
+
+[notification.body.like_generic]
+other = "మీ వీడియోను ఇష్టపడ్డారు"
+
+[notification.body.follow]
+other = "{{.ActorPhrase}} మిమ్మల్ని అనుసరించడం ప్రారంభించారు"
+
+[notification.body.follow_generic]
+other = "మీకు కొత్త అనుచరుడు ఉన్నారు"
+
+[notification.body.comment]
+other = "{{.ActorPhrase}} వ్యాఖ్యానించారు:"
+
+[notification.body.comment_with_snippet]
+other = "{{.ActorPhrase}} వ్యాఖ్యానించారు: “{{.Snippet}}”"
+
+[notification.body.comment_grouped]
+other = "{{.ActorPhrase}} మీ వీడియోపై వ్యాఖ్యానించారు"
+
+[notification.body.comment_generic]
+other = "మీ వీడియోపై కొత్త వ్యాఖ్య వచ్చింది"
+
+[notification.body.comment_generic_with_snippet]
+other = "కొత్త వ్యాఖ్య: “{{.Snippet}}”"
+
+[notification.body.mention]
+other = "{{.ActorPhrase}} మిమ్మల్ని ప్రస్తావించారు:"
+
+[notification.body.mention_with_snippet]
+other = "{{.ActorPhrase}} మిమ్మల్ని ప్రస్తావించారు: “{{.Snippet}}”"
+
+[notification.body.mention_grouped]
+other = "{{.ActorPhrase}} వ్యాఖ్యల్లో మిమ్మల్ని ప్రస్తావించారు"
+
+[notification.body.mention_generic]
+other = "వ్యాఖ్యల్లో మిమ్మల్ని ప్రస్తావించారు"
+
+[notification.body.mention_generic_with_snippet]
+other = "మిమ్మల్ని ప్రస్తావించారు: “{{.Snippet}}”"
+
+[notification.body.reply]
+other = "{{.ActorPhrase}} మీ వ్యాఖ్యకు సమాధానం ఇచ్చారు."
+
+[notification.body.reply_with_snippet]
+other = "{{.ActorPhrase}} మీ వ్యాఖ్యకు సమాధానం ఇచ్చారు: “{{.Snippet}}”"
+
+[notification.body.reply_grouped]
+other = "{{.ActorPhrase}} మీ వ్యాఖ్యకు సమాధానం ఇచ్చారు"
+
+[notification.body.reply_generic]
+other = "మీ వ్యాఖ్యకు కొత్త సమాధానం వచ్చింది"
+
+[notification.body.reply_generic_with_snippet]
+other = "కొత్త సమాధానం: “{{.Snippet}}”"
+
+[notification.body.quote_received]
+other = "{{.ActorPhrase}} ఒక కోట్ పంపారు."
+
+[notification.body.quote_received_generic]
+other = "మీకు ఒక కోట్ వచ్చింది."
+
+[notification.body.quote_outcome_accepted]
+other = "మీ కోట్ ఆమోదించబడింది."
+
+[notification.body.quote_outcome_rejected]
+other = "మీ కోట్ ఎంపిక కాలేదు."
+
+[notification.body.quote_quota_refunded]
+other = "మీ కోటా తిరిగి ఇవ్వబడింది."
+
+[notification.body.video_ready]
+other = "మీ వీడియో చూడడానికి సిద్ధంగా ఉంది."
+
+[notification.body.milestone]
+other = "మీరు {{.Value}} మంది అనుచరులను చేరుకున్నారు."
+
+[notification.body.milestone_default]
+other = "మీరు కొత్త మైలురాయిని చేరుకున్నారు."
+
+[notification.body.trending]
+other = "{{.ActorPhrase}} మీ వీడియోను పంచుకున్నారు"
+
+[notification.body.trending_generic]
+other = "మీ వీడియోను పంచుకున్నారు"

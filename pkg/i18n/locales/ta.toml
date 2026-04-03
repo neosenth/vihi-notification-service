@@ -108,3 +108,102 @@ other = "ஒதுக்கீடு திரும்பப் பெறப்
 
 [quota_refunded.body]
 other = "வேலை ரத்து செய்யப்பட்டதால் உங்கள் ஒதுக்கீடு திரும்பப் பெறப்பட்டது."
+
+[notification.title.quote_alert]
+other = "கோட் அலர்ட்"
+
+[notification.actors.two]
+other = "{{.First}} மற்றும் {{.Second}}"
+
+[notification.actors.one_with_others]
+other = "{{.First}} மற்றும் மேலும் {{.Count}} பேர்"
+
+[notification.actors.two_with_others]
+other = "{{.First}}, {{.Second}} மற்றும் மேலும் {{.Count}} பேர்"
+
+[notification.body.like]
+other = "{{.ActorPhrase}} உங்கள் வீடியோவை விரும்பினார்"
+
+[notification.body.like_generic]
+other = "உங்கள் வீடியோ விரும்பப்பட்டது"
+
+[notification.body.follow]
+other = "{{.ActorPhrase}} உங்களைப் பின்தொடரத் தொடங்கினார்"
+
+[notification.body.follow_generic]
+other = "உங்களுக்கு புதிய பின்தொடர்பவர் உள்ளார்"
+
+[notification.body.comment]
+other = "{{.ActorPhrase}} கருத்திட்டார்:"
+
+[notification.body.comment_with_snippet]
+other = "{{.ActorPhrase}} கருத்திட்டார்: “{{.Snippet}}”"
+
+[notification.body.comment_grouped]
+other = "{{.ActorPhrase}} உங்கள் வீடியோவில் கருத்திட்டார்"
+
+[notification.body.comment_generic]
+other = "உங்கள் வீடியோவில் புதிய கருத்து வந்துள்ளது"
+
+[notification.body.comment_generic_with_snippet]
+other = "புதிய கருத்து: “{{.Snippet}}”"
+
+[notification.body.mention]
+other = "{{.ActorPhrase}} உங்களை குறிப்பிட்டார்:"
+
+[notification.body.mention_with_snippet]
+other = "{{.ActorPhrase}} உங்களை குறிப்பிட்டார்: “{{.Snippet}}”"
+
+[notification.body.mention_grouped]
+other = "{{.ActorPhrase}} கருத்துகளில் உங்களை குறிப்பிட்டார்"
+
+[notification.body.mention_generic]
+other = "கருத்துகளில் உங்களை குறிப்பிட்டுள்ளனர்"
+
+[notification.body.mention_generic_with_snippet]
+other = "உங்களை குறிப்பிட்டுள்ளனர்: “{{.Snippet}}”"
+
+[notification.body.reply]
+other = "{{.ActorPhrase}} உங்கள் கருத்துக்கு பதிலளித்தார்."
+
+[notification.body.reply_with_snippet]
+other = "{{.ActorPhrase}} உங்கள் கருத்துக்கு பதிலளித்தார்: “{{.Snippet}}”"
+
+[notification.body.reply_grouped]
+other = "{{.ActorPhrase}} உங்கள் கருத்துக்கு பதிலளித்தார்"
+
+[notification.body.reply_generic]
+other = "உங்கள் கருத்துக்கு புதிய பதில் வந்துள்ளது"
+
+[notification.body.reply_generic_with_snippet]
+other = "புதிய பதில்: “{{.Snippet}}”"
+
+[notification.body.quote_received]
+other = "{{.ActorPhrase}} ஒரு கோட் அனுப்பியுள்ளார்."
+
+[notification.body.quote_received_generic]
+other = "உங்களுக்கு ஒரு கோட் வந்துள்ளது."
+
+[notification.body.quote_outcome_accepted]
+other = "உங்கள் கோட் ஏற்கப்பட்டது."
+
+[notification.body.quote_outcome_rejected]
+other = "உங்கள் கோட் தேர்வு செய்யப்படவில்லை."
+
+[notification.body.quote_quota_refunded]
+other = "உங்கள் கோட்டா திருப்பி வழங்கப்பட்டது."
+
+[notification.body.video_ready]
+other = "உங்கள் வீடியோ பார்க்க தயாராக உள்ளது."
+
+[notification.body.milestone]
+other = "நீங்கள் {{.Value}} பின்தொடர்பவர்களை எட்டியுள்ளீர்கள்."
+
+[notification.body.milestone_default]
+other = "நீங்கள் ஒரு புதிய மைல்கல்லை எட்டியுள்ளீர்கள்."
+
+[notification.body.trending]
+other = "{{.ActorPhrase}} உங்கள் வீடியோவைப் பகிர்ந்தார்"
+
+[notification.body.trending_generic]
+other = "உங்கள் வீடியோ பகிரப்பட்டது"

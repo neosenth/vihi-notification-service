@@ -3,6 +3,7 @@ package i18n
 import (
 	"embed"
 	"log"
+	"strconv"
 	"strings"
 
 	"github.com/nicksnyder/go-i18n/v2/i18n"
@@ -15,6 +16,84 @@ import (
 var localeFS embed.FS
 
 var bundle *i18n.Bundle
+
+var supportedNotificationLocales = []string{
+	"en",
+	"bn",
+	"gu",
+	"hi",
+	"kn",
+	"ml",
+	"mr",
+	"ta",
+	"te",
+}
+
+var requiredNotificationMessageIDs = []string{
+	"like.body",
+	"follow.body",
+	"video_ready.body",
+	"milestone.body",
+	"trending.body",
+	"message.title",
+	"smart_message.title",
+	"new_quote.title",
+	"quote_accepted.title",
+	"quote_accepted.body",
+	"quote_rejected.title",
+	"quote_rejected.body",
+	"hired.body",
+	"gig_completed.body",
+	"gig_cancelled.body",
+	"quota_refunded.title",
+	"quota_refunded.body",
+	"notification.title.quote_alert",
+	"notification.actors.two",
+	"notification.actors.one_with_others",
+	"notification.actors.two_with_others",
+	"notification.body.like",
+	"notification.body.like_generic",
+	"notification.body.follow",
+	"notification.body.follow_generic",
+	"notification.body.comment",
+	"notification.body.comment_with_snippet",
+	"notification.body.comment_grouped",
+	"notification.body.comment_generic",
+	"notification.body.comment_generic_with_snippet",
+	"notification.body.mention",
+	"notification.body.mention_with_snippet",
+	"notification.body.mention_grouped",
+	"notification.body.mention_generic",
+	"notification.body.mention_generic_with_snippet",
+	"notification.body.reply",
+	"notification.body.reply_with_snippet",
+	"notification.body.reply_grouped",
+	"notification.body.reply_generic",
+	"notification.body.reply_generic_with_snippet",
+	"notification.body.quote_received",
+	"notification.body.quote_received_generic",
+	"notification.body.quote_outcome_accepted",
+	"notification.body.quote_outcome_rejected",
+	"notification.body.quote_quota_refunded",
+	"notification.body.video_ready",
+	"notification.body.milestone",
+	"notification.body.milestone_default",
+	"notification.body.trending",
+	"notification.body.trending_generic",
+}
+
+type PushCopyInput struct {
+	FallbackTitle        string
+	FallbackBody         string
+	MessageKey           string
+	Headline             string
+	ActorOne             string
+	ActorTwo             string
+	AdditionalActorCount int
+	GroupedCount         int
+	Snippet              string
+	Metadata             map[string]string
+}
 
 func init() {
 	bundle = i18n.NewBundle(language.English)
@@ -29,15 +108,13 @@ func init() {
 			log.Printf("[i18n] failed to load %s: %v", e.Name(), err)
 		}
 	}
+	validateRequiredNotificationTranslations()
 }
 
-// localizer returns a go-i18n Localizer for the given locale tag, falling back to English.
+// localizer returns a go-i18n Localizer for the given locale tag.
+// Supported locales are normalized to their language code and validated at startup.
 func localizer(locale string) *i18n.Localizer {
-	loc := strings.TrimSpace(locale)
-	if loc == "" {
-		loc = "en"
-	}
-	return i18n.NewLocalizer(bundle, loc, "en")
+	return i18n.NewLocalizer(bundle, normalizeNotificationLocale(locale))
 }
 
 // t looks up a message and returns the translated string, falling back to the fallback value.
@@ -51,6 +128,65 @@ func t(lz *i18n.Localizer, msgID string, tplData any, fallback string) string {
 		return fallback
 	}
 	return s
+}
+
+func strictT(lz *i18n.Localizer, msgID string, tplData any) string {
+	cfg := &i18n.LocalizeConfig{MessageID: msgID}
+	if tplData != nil {
+		cfg.TemplateData = tplData
+	}
+	s, err := lz.Localize(cfg)
+	if err != nil || strings.TrimSpace(s) == "" {
+		log.Panicf("[i18n] missing required translation for %s", msgID)
+	}
+	return s
+}
+
+func normalizeNotificationLocale(locale string) string {
+	loc := strings.TrimSpace(strings.ToLower(locale))
+	if loc == "" {
+		return "en"
+	}
+	loc = strings.ReplaceAll(loc, "_", "-")
+	if idx := strings.Index(loc, "-"); idx > 0 {
+		loc = loc[:idx]
+	}
+	for _, supported := range supportedNotificationLocales {
+		if loc == supported {
+			return loc
+		}
+	}
+	return "en"
+}
+
+func validateRequiredNotificationTranslations() {
+	templateData := map[string]any{
+		"Actor":       "Ava",
+		"ActorPhrase": "Ava",
+		"Snippet":     "snippet",
+		"Value":       "10",
+		"First":       "Ava",
+		"Second":      "Maya",
+		"Count":       "5",
+	}
+	for _, locale := range supportedNotificationLocales {
+		lz := localizer(locale)
+		for _, msgID := range requiredNotificationMessageIDs {
+			cfg := &i18n.LocalizeConfig{
+				MessageID:    msgID,
+				TemplateData: templateData,
+			}
+			value, err := lz.Localize(cfg)
+			if err != nil || strings.TrimSpace(value) == "" {
+				log.Fatalf(
+					"[i18n] missing required notification translation locale=%s message_id=%s err=%v",
+					locale,
+					msgID,
+					err,
+				)
+			}
+		}
+	}
 }
 
 // actorFromData extracts the best available actor display string from FCM data.
@@ -76,11 +212,170 @@ func notificationDisplayName(value string) string {
 }
 
 // TranslatePushNotification returns a localized (title, body) pair for FCM.
-// It uses the go-i18n bundle loaded from the TOML files in pkg/i18n/locales/.
-// Falls back to the provided fallback strings if no translation is found.
-func TranslatePushNotification(locale, notifType, fallbackTitle, fallbackBody string, data map[string]string) (string, string) {
+// It uses semantic message keys for known notification types and panics if a
+// required translation is missing at runtime after startup validation.
+// Unknown types still fall back to the provided title/body unchanged.
+func TranslatePushNotification(locale, notifType string, input PushCopyInput, data map[string]string) (string, string) {
 	lz := localizer(locale)
 	actor := actorFromData(data)
+	neutralTitle := strings.TrimSpace(input.FallbackTitle)
+	if neutralTitle == "" {
+		neutralTitle = "ViHi"
+	}
+	fallbackBody := strings.TrimSpace(input.FallbackBody)
+
+	actorOne := strings.TrimSpace(input.ActorOne)
+	if actorOne == "" {
+		actorOne = actor
+	}
+	actorPhrase := localizedActorPhrase(
+		lz,
+		actorOne,
+		strings.TrimSpace(input.ActorTwo),
+		input.AdditionalActorCount,
+		input.GroupedCount,
+	)
+
+	switch strings.TrimSpace(input.MessageKey) {
+	case "social_like":
+		if strings.TrimSpace(actorPhrase) == "" {
+			return neutralTitle, strictT(lz, "notification.body.like_generic", nil)
+		}
+		return neutralTitle, strictT(lz, "notification.body.like", map[string]any{"ActorPhrase": actorPhrase})
+	case "follow_received":
+		if strings.TrimSpace(actorPhrase) == "" {
+			return neutralTitle, strictT(lz, "notification.body.follow_generic", nil)
+		}
+		return neutralTitle, strictT(lz, "notification.body.follow", map[string]any{"ActorPhrase": actorPhrase})
+	case "social_comment":
+		if input.GroupedCount > 1 {
+			if strings.TrimSpace(actorPhrase) == "" {
+				return neutralTitle, strictT(lz, "notification.body.comment_generic", nil)
+			}
+			return neutralTitle, strictT(lz, "notification.body.comment_grouped", map[string]any{"ActorPhrase": actorPhrase})
+		}
+		if snippet := strings.TrimSpace(input.Snippet); snippet != "" {
+			if strings.TrimSpace(actorPhrase) == "" {
+				return neutralTitle, strictT(
+					lz,
+					"notification.body.comment_generic_with_snippet",
+					map[string]any{"Snippet": snippet},
+				)
+			}
+			return neutralTitle, strictT(
+				lz,
+				"notification.body.comment_with_snippet",
+				map[string]any{"ActorPhrase": actorPhrase, "Snippet": snippet},
+			)
+		}
+		if strings.TrimSpace(actorPhrase) == "" {
+			return neutralTitle, strictT(lz, "notification.body.comment_generic", nil)
+		}
+		return neutralTitle, strictT(lz, "notification.body.comment", map[string]any{"ActorPhrase": actorPhrase})
+	case "social_mention":
+		if input.GroupedCount > 1 {
+			if strings.TrimSpace(actorPhrase) == "" {
+				return neutralTitle, strictT(lz, "notification.body.mention_generic", nil)
+			}
+			return neutralTitle, strictT(lz, "notification.body.mention_grouped", map[string]any{"ActorPhrase": actorPhrase})
+		}
+		if snippet := strings.TrimSpace(input.Snippet); snippet != "" {
+			if strings.TrimSpace(actorPhrase) == "" {
+				return neutralTitle, strictT(
+					lz,
+					"notification.body.mention_generic_with_snippet",
+					map[string]any{"Snippet": snippet},
+				)
+			}
+			return neutralTitle, strictT(
+				lz,
+				"notification.body.mention_with_snippet",
+				map[string]any{"ActorPhrase": actorPhrase, "Snippet": snippet},
+			)
+		}
+		if strings.TrimSpace(actorPhrase) == "" {
+			return neutralTitle, strictT(lz, "notification.body.mention_generic", nil)
+		}
+		return neutralTitle, strictT(lz, "notification.body.mention", map[string]any{"ActorPhrase": actorPhrase})
+	case "social_reply":
+		if input.GroupedCount > 1 {
+			if strings.TrimSpace(actorPhrase) == "" {
+				return neutralTitle, strictT(lz, "notification.body.reply_generic", nil)
+			}
+			return neutralTitle, strictT(lz, "notification.body.reply_grouped", map[string]any{"ActorPhrase": actorPhrase})
+		}
+		if snippet := strings.TrimSpace(input.Snippet); snippet != "" {
+			if strings.TrimSpace(actorPhrase) == "" {
+				return neutralTitle, strictT(
+					lz,
+					"notification.body.reply_generic_with_snippet",
+					map[string]any{"Snippet": snippet},
+				)
+			}
+			return neutralTitle, strictT(
+				lz,
+				"notification.body.reply_with_snippet",
+				map[string]any{"ActorPhrase": actorPhrase, "Snippet": snippet},
+			)
+		}
+		if strings.TrimSpace(actorPhrase) == "" {
+			return neutralTitle, strictT(lz, "notification.body.reply_generic", nil)
+		}
+		return neutralTitle, strictT(lz, "notification.body.reply", map[string]any{"ActorPhrase": actorPhrase})
+	case "quote_received":
+		if strings.TrimSpace(actorPhrase) == "" {
+			return strictT(lz, "notification.title.quote_alert", nil), strictT(
+				lz,
+				"notification.body.quote_received_generic",
+				nil,
+			)
+		}
+		return strictT(lz, "notification.title.quote_alert", nil), strictT(
+			lz,
+			"notification.body.quote_received",
+			map[string]any{"ActorPhrase": actorPhrase},
+		)
+	case "quote_outcome":
+		title := strictT(lz, "notification.title.quote_alert", nil)
+		if strings.TrimSpace(input.Metadata["quote_status"]) == "accepted" {
+			return title, strictT(
+				lz,
+				"notification.body.quote_outcome_accepted",
+				nil,
+			)
+		}
+		return title, strictT(
+			lz,
+			"notification.body.quote_outcome_rejected",
+			nil,
+		)
+	case "quote_quota_refunded":
+		return strictT(lz, "notification.title.quote_alert", nil), strictT(
+			lz,
+			"notification.body.quote_quota_refunded",
+			nil,
+		)
+	case "video_ready":
+		return neutralTitle, strictT(lz, "notification.body.video_ready", nil)
+	case "milestone":
+		if value := strings.TrimSpace(input.Metadata["milestone_value"]); value != "" {
+			return neutralTitle, strictT(
+				lz,
+				"notification.body.milestone",
+				map[string]any{"Value": value},
+			)
+		}
+		return neutralTitle, strictT(
+			lz,
+			"notification.body.milestone_default",
+			nil,
+		)
+	case "social_trending":
+		if strings.TrimSpace(actorPhrase) == "" {
+			return neutralTitle, strictT(lz, "notification.body.trending_generic", nil)
+		}
+		return neutralTitle, strictT(lz, "notification.body.trending", map[string]any{"ActorPhrase": actorPhrase})
+	}
 
 	// Helper to resolve a title message, optionally using an _actor variant.
 	resolveTitle := func(base string) string {
@@ -90,7 +385,7 @@ func TranslatePushNotification(locale, notifType, fallbackTitle, fallbackBody st
 				return s
 			}
 		}
-		return t(lz, base, nil, fallbackTitle)
+		return t(lz, base, nil, neutralTitle)
 	}
 
 	// Helper to resolve a body message, optionally using an _actor variant.
@@ -106,43 +401,156 @@ func TranslatePushNotification(locale, notifType, fallbackTitle, fallbackBody st
 
 	switch notifType {
 	case "like":
-		return fallbackTitle, resolveBody("like.body")
+		if actor != "" {
+			return neutralTitle, strictT(
+				lz,
+				"notification.body.like",
+				map[string]any{"ActorPhrase": actor},
+			)
+		}
+		return neutralTitle, strictT(lz, "notification.body.like_generic", nil)
 	case "comment":
-		return fallbackTitle, fallbackBody
+		if actor != "" {
+			return neutralTitle, strictT(
+				lz,
+				"notification.body.comment",
+				map[string]any{"ActorPhrase": actor},
+			)
+		}
+		return neutralTitle, strictT(lz, "notification.body.comment_generic", nil)
 	case "follow":
-		return fallbackTitle, resolveBody("follow.body")
+		if actor != "" {
+			return neutralTitle, strictT(
+				lz,
+				"notification.body.follow",
+				map[string]any{"ActorPhrase": actor},
+			)
+		}
+		return neutralTitle, strictT(lz, "notification.body.follow_generic", nil)
 	case "mention":
-		return fallbackTitle, fallbackBody
+		if actor != "" {
+			return neutralTitle, strictT(
+				lz,
+				"notification.body.mention",
+				map[string]any{"ActorPhrase": actor},
+			)
+		}
+		return neutralTitle, strictT(lz, "notification.body.mention_generic", nil)
 	case "reply":
-		return fallbackTitle, fallbackBody
+		if actor != "" {
+			return neutralTitle, strictT(
+				lz,
+				"notification.body.reply",
+				map[string]any{"ActorPhrase": actor},
+			)
+		}
+		return neutralTitle, strictT(lz, "notification.body.reply_generic", nil)
 	case "video_ready":
-		return fallbackTitle, t(lz, "video_ready.body", nil, fallbackBody)
+		return neutralTitle, strictT(lz, "notification.body.video_ready", nil)
 	case "milestone":
-		milestoneVal := data["milestone_value"]
-		return fallbackTitle,
-			t(lz, "milestone.body", map[string]any{"Value": milestoneVal}, fallbackBody)
+		if milestoneVal := strings.TrimSpace(data["milestone_value"]); milestoneVal != "" {
+			return neutralTitle, strictT(
+				lz,
+				"notification.body.milestone",
+				map[string]any{"Value": milestoneVal},
+			)
+		}
+		return neutralTitle, strictT(lz, "notification.body.milestone_default", nil)
 	case "trending":
-		return fallbackTitle, resolveBody("trending.body")
+		if actor != "" {
+			return neutralTitle, strictT(
+				lz,
+				"notification.body.trending",
+				map[string]any{"ActorPhrase": actor},
+			)
+		}
+		return neutralTitle, strictT(lz, "notification.body.trending_generic", nil)
 	case "message":
 		return resolveTitle("message.title"), fallbackBody
 	case "smart_message":
-		return t(lz, "smart_message.title", nil, fallbackTitle), fallbackBody
+		return t(lz, "smart_message.title", nil, neutralTitle), fallbackBody
 	case "new_quote":
-		return t(lz, "new_quote.title", nil, fallbackTitle), fallbackBody
+		if actor != "" {
+			return strictT(lz, "notification.title.quote_alert", nil), strictT(
+				lz,
+				"notification.body.quote_received",
+				map[string]any{"ActorPhrase": actor},
+			)
+		}
+		return strictT(lz, "notification.title.quote_alert", nil), strictT(
+			lz,
+			"notification.body.quote_received_generic",
+			nil,
+		)
 	case "quote_accepted":
-		return t(lz, "quote_accepted.title", nil, fallbackTitle), t(lz, "quote_accepted.body", nil, fallbackBody)
+		return strictT(lz, "notification.title.quote_alert", nil), strictT(
+			lz,
+			"notification.body.quote_outcome_accepted",
+			nil,
+		)
 	case "quote_rejected":
-		return t(lz, "quote_rejected.title", nil, fallbackTitle), t(lz, "quote_rejected.body", nil, fallbackBody)
+		return strictT(lz, "notification.title.quote_alert", nil), strictT(
+			lz,
+			"notification.body.quote_outcome_rejected",
+			nil,
+		)
 	case "hired":
-		return fallbackTitle, resolveBody("hired.body")
+		return neutralTitle, resolveBody("hired.body")
 	case "gig_completed":
-		return fallbackTitle, t(lz, "gig_completed.body", nil, fallbackBody)
+		return neutralTitle, t(lz, "gig_completed.body", nil, fallbackBody)
 	case "gig_cancelled":
-		return fallbackTitle, t(lz, "gig_cancelled.body", nil, fallbackBody)
+		return neutralTitle, t(lz, "gig_cancelled.body", nil, fallbackBody)
 	case "quota_refunded":
-		return t(lz, "quota_refunded.title", nil, fallbackTitle), t(lz, "quota_refunded.body", nil, fallbackBody)
+		return strictT(lz, "notification.title.quote_alert", nil), strictT(
+			lz,
+			"notification.body.quote_quota_refunded",
+			nil,
+		)
 	}
 
 	// Unknown type: return fallbacks unchanged.
-	return fallbackTitle, fallbackBody
+	return neutralTitle, fallbackBody
+}
+
+func localizedActorPhrase(
+	lz *i18n.Localizer,
+	actorOne string,
+	actorTwo string,
+	additionalActorCount int,
+	groupedCount int,
+) string {
+	actorOne = strings.TrimSpace(actorOne)
+	actorTwo = strings.TrimSpace(actorTwo)
+	if actorOne == "" {
+		return ""
+	}
+	if groupedCount <= 1 && actorTwo == "" && additionalActorCount <= 0 {
+		return actorOne
+	}
+	switch {
+	case actorTwo != "" && additionalActorCount > 0:
+		return strictT(
+			lz,
+			"notification.actors.two_with_others",
+			map[string]any{
+				"First":  actorOne,
+				"Second": actorTwo,
+				"Count":  strconv.Itoa(additionalActorCount),
+			},
+		)
+	case actorTwo != "":
+		return strictT(
+			lz,
+			"notification.actors.two",
+			map[string]any{"First": actorOne, "Second": actorTwo},
+		)
+	case additionalActorCount > 0:
+		return strictT(
+			lz,
+			"notification.actors.one_with_others",
+			map[string]any{"First": actorOne, "Count": strconv.Itoa(additionalActorCount)},
+		)
+	default:
+		return actorOne
+	}
 }

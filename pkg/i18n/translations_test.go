@@ -1,0 +1,71 @@
+package i18n
+
+import "testing"
+
+func TestTranslatePushNotification_UsesSemanticSocialCopy(t *testing.T) {
+	title, body := TranslatePushNotification(
+		"en",
+		"like",
+		PushCopyInput{
+			FallbackTitle:        "ViHi",
+			FallbackBody:         "Liked your video",
+			MessageKey:           "social_like",
+			ActorOne:             "Anuj",
+			ActorTwo:             "Harsh",
+			GroupedCount:         3,
+			AdditionalActorCount: 5,
+		},
+		map[string]string{},
+	)
+
+	if title != "ViHi" {
+		t.Fatalf("expected neutral title, got %q", title)
+	}
+	if body != "Anuj, Harsh and 5 others liked your video" {
+		t.Fatalf("unexpected body: %q", body)
+	}
+}
+
+func TestTranslatePushNotification_LocalizesQuoteAlertInHindi(t *testing.T) {
+	title, body := TranslatePushNotification(
+		"hi",
+		"new_quote",
+		PushCopyInput{
+			FallbackTitle: "Quote alert",
+			FallbackBody:  "Moreca sent a quote.",
+			MessageKey:    "quote_received",
+			ActorOne:      "Moreca",
+		},
+		map[string]string{},
+	)
+
+	if title == "" {
+		t.Fatal("expected non-empty title")
+	}
+	if title != "कोट अलर्ट" {
+		t.Fatalf("unexpected title: %q", title)
+	}
+	if body != "Moreca ने एक कोट भेजा।" {
+		t.Fatalf("expected localized semantic body, got %q", body)
+	}
+}
+
+func TestTranslatePushNotification_UsesLocalizedGenericBodyWhenActorMissing(t *testing.T) {
+	title, body := TranslatePushNotification(
+		"hi",
+		"comment",
+		PushCopyInput{
+			FallbackTitle: "ViHi",
+			FallbackBody:  "Commented on your video",
+			MessageKey:    "social_comment",
+		},
+		map[string]string{},
+	)
+
+	if title != "ViHi" {
+		t.Fatalf("unexpected title: %q", title)
+	}
+	if body != "आपके वीडियो पर नई टिप्पणी आई है" {
+		t.Fatalf("expected localized generic body, got %q", body)
+	}
+}

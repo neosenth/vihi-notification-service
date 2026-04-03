@@ -108,3 +108,102 @@ other = "Quota Refunded"
 
 [quota_refunded.body]
 other = "Your quota has been refunded due to gig cancellation."
+
+[notification.title.quote_alert]
+other = "Quote alert"
+
+[notification.actors.two]
+other = "{{.First}} and {{.Second}}"
+
+[notification.actors.one_with_others]
+other = "{{.First}} and {{.Count}} others"
+
+[notification.actors.two_with_others]
+other = "{{.First}}, {{.Second}} and {{.Count}} others"
+
+[notification.body.like]
+other = "{{.ActorPhrase}} liked your video"
+
+[notification.body.like_generic]
+other = "Your video was liked"
+
+[notification.body.follow]
+other = "{{.ActorPhrase}} started following you"
+
+[notification.body.follow_generic]
+other = "You have a new follower"
+
+[notification.body.comment]
+other = "{{.ActorPhrase}} commented:"
+
+[notification.body.comment_with_snippet]
+other = "{{.ActorPhrase}} commented: “{{.Snippet}}”"
+
+[notification.body.comment_grouped]
+other = "{{.ActorPhrase}} commented on your video"
+
+[notification.body.comment_generic]
+other = "New comment on your video"
+
+[notification.body.comment_generic_with_snippet]
+other = "New comment: “{{.Snippet}}”"
+
+[notification.body.mention]
+other = "{{.ActorPhrase}} mentioned you:"
+
+[notification.body.mention_with_snippet]
+other = "{{.ActorPhrase}} mentioned you: “{{.Snippet}}”"
+
+[notification.body.mention_grouped]
+other = "{{.ActorPhrase}} mentioned you in comments"
+
+[notification.body.mention_generic]
+other = "You were mentioned in comments"
+
+[notification.body.mention_generic_with_snippet]
+other = "You were mentioned: “{{.Snippet}}”"
+
+[notification.body.reply]
+other = "{{.ActorPhrase}} replied to your comment."
+
+[notification.body.reply_with_snippet]
+other = "{{.ActorPhrase}} replied to your comment: “{{.Snippet}}”"
+
+[notification.body.reply_grouped]
+other = "{{.ActorPhrase}} replied to your comment"
+
+[notification.body.reply_generic]
+other = "You have a new reply to your comment"
+
+[notification.body.reply_generic_with_snippet]
+other = "New reply: “{{.Snippet}}”"
+
+[notification.body.quote_received]
+other = "{{.ActorPhrase}} sent a quote."
+
+[notification.body.quote_received_generic]
+other = "You received a quote."
+
+[notification.body.quote_outcome_accepted]
+other = "Your quote was accepted."
+
+[notification.body.quote_outcome_rejected]
+other = "Your quote was not selected."
+
+[notification.body.quote_quota_refunded]
+other = "Your quote quota has been refunded."
+
+[notification.body.video_ready]
+other = "Your video is ready to watch."
+
+[notification.body.milestone]
+other = "You reached {{.Value}} followers."
+
+[notification.body.milestone_default]
+other = "You reached a new milestone."
+
+[notification.body.trending]
+other = "{{.ActorPhrase}} shared your video"
+
+[notification.body.trending_generic]
+other = "Your video was shared"

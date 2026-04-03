@@ -108,3 +108,102 @@ other = "ક્વોટા પરત કરવામાં આવ્યો"
 
 [quota_refunded.body]
 other = "નોકરી રદ થવાને કારણે તમારો ક્વોટા પરત કરવામાં આવ્યો છે."
+
+[notification.title.quote_alert]
+other = "ક્વોટ એલર્ટ"
+
+[notification.actors.two]
+other = "{{.First}} અને {{.Second}}"
+
+[notification.actors.one_with_others]
+other = "{{.First}} અને વધુ {{.Count}} લોકો"
+
+[notification.actors.two_with_others]
+other = "{{.First}}, {{.Second}} અને વધુ {{.Count}} લોકો"
+
+[notification.body.like]
+other = "{{.ActorPhrase}} એ તમારો વિડિઓ પસંદ કર્યો"
+
+[notification.body.like_generic]
+other = "તમારો વિડિઓ પસંદ કરવામાં આવ્યો"
+
+[notification.body.follow]
+other = "{{.ActorPhrase}} તમને ફોલો કરવાનું શરૂ કર્યું"
+
+[notification.body.follow_generic]
+other = "તમારો નવો ફોલોઅર છે"
+
+[notification.body.comment]
+other = "{{.ActorPhrase}} એ ટિપ્પણી કરી:"
+
+[notification.body.comment_with_snippet]
+other = "{{.ActorPhrase}} એ ટિપ્પણી કરી: “{{.Snippet}}”"
+
+[notification.body.comment_grouped]
+other = "{{.ActorPhrase}} એ તમારા વિડિઓ પર ટિપ્પણી કરી"
+
+[notification.body.comment_generic]
+other = "તમારા વિડિઓ પર નવી ટિપ્પણી આવી છે"
+
+[notification.body.comment_generic_with_snippet]
+other = "નવી ટિપ્પણી: “{{.Snippet}}”"
+
+[notification.body.mention]
+other = "{{.ActorPhrase}} એ તમારો ઉલ્લેખ કર્યો:"
+
+[notification.body.mention_with_snippet]
+other = "{{.ActorPhrase}} એ તમારો ઉલ્લેખ કર્યો: “{{.Snippet}}”"
+
+[notification.body.mention_grouped]
+other = "{{.ActorPhrase}} એ ટિપ્પણીઓમાં તમારો ઉલ્લેખ કર્યો"
+
+[notification.body.mention_generic]
+other = "ટિપ્પણીઓમાં તમારો ઉલ્લેખ થયો છે"
+
+[notification.body.mention_generic_with_snippet]
+other = "તમારો ઉલ્લેખ થયો છે: “{{.Snippet}}”"
+
+[notification.body.reply]
+other = "{{.ActorPhrase}} એ તમારી ટિપ્પણીનો જવાબ આપ્યો."
+
+[notification.body.reply_with_snippet]
+other = "{{.ActorPhrase}} એ તમારી ટિપ્પણીનો જવાબ આપ્યો: “{{.Snippet}}”"
+
+[notification.body.reply_grouped]
+other = "{{.ActorPhrase}} એ તમારી ટિપ્પણીનો જવાબ આપ્યો"
+
+[notification.body.reply_generic]
+other = "તમારી ટિપ્પણી પર નવો જવાબ આવ્યો છે"
+
+[notification.body.reply_generic_with_snippet]
+other = "નવો જવાબ: “{{.Snippet}}”"
+
+[notification.body.quote_received]
+other = "{{.ActorPhrase}} એ ક્વોટ મોકલ્યો."
+
+[notification.body.quote_received_generic]
+other = "તમને એક ક્વોટ મળ્યો છે."
+
+[notification.body.quote_outcome_accepted]
+other = "તમારો ક્વોટ સ્વીકારાયો."
+
+[notification.body.quote_outcome_rejected]
+other = "તમારો ક્વોટ પસંદ થયો નથી."
+
+[notification.body.quote_quota_refunded]
+other = "તમારો ક્વોટા પરત કરવામાં આવ્યો છે."
+
+[notification.body.video_ready]
+other = "તમારો વિડિઓ જોવા માટે તૈયાર છે."
+
+[notification.body.milestone]
+other = "તમે {{.Value}} ફોલોઅર્સ સુધી પહોંચ્યા."
+
+[notification.body.milestone_default]
+other = "તમે એક નવું માઇલસ્ટોન હાંસલ કર્યું."
+
+[notification.body.trending]
+other = "{{.ActorPhrase}} એ તમારો વિડિઓ શેર કર્યો"
+
+[notification.body.trending_generic]
+other = "તમારો વિડિઓ શેર કરવામાં આવ્યો"

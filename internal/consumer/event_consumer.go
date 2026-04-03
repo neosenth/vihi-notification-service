@@ -7,6 +7,7 @@ import (
 	"log"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	gigv1 "git.xsenth.com/neosenth/vihi-gen-go/gig/v1"
@@ -50,6 +51,15 @@ type EventConsumer struct {
 	notifService notificationService
 	userClient   userLookupClient
 	cfg          *config.NATSConfig
+	summaryMu    sync.Mutex
+	summaryCache map[uuid.UUID]cachedUserSummary
+}
+
+const actorSummaryCacheTTL = 10 * time.Minute
+
+type cachedUserSummary struct {
+	summary   *userclient.UserSummary
+	expiresAt time.Time
 }
 
 // NewEventConsumer creates a new event consumer
@@ -359,19 +369,19 @@ func (c *EventConsumer) handleInteractionLike(ctx context.Context, data interact
 	if ownerUUID == userUUID {
 		return nil
 	}
-	actorDisplayName := actorNameFromFields(data.DisplayName, data.Username)
 	dataMap := map[string]string{
-		"content_id":         data.ContentID,
-		"type":               "like",
-		"event_id":           data.EventID,
-		"actor_display_name": actorDisplayName,
+		"content_id": data.ContentID,
+		"type":       "like",
+		"event_id":   data.EventID,
 	}
-	if data.Username != "" {
-		dataMap["actor_username"] = data.Username
-	}
-	if data.AvatarURL != "" {
-		dataMap["actor_avatar_url"] = data.AvatarURL
-	}
+	actorDisplayName := c.applyActorIdentity(
+		ctx,
+		dataMap,
+		userUUID,
+		data.DisplayName,
+		data.Username,
+		data.AvatarURL,
+	)
 	if data.ThumbnailURL != "" {
 		dataMap["thumbnail_url"] = data.ThumbnailURL
 	}
@@ -407,20 +417,20 @@ func (c *EventConsumer) handleInteractionComment(ctx context.Context, data inter
 		return nil
 	}
 	body := strings.TrimSpace(data.Content)
-	actorName := actorNameFromFields(data.DisplayName, data.Username)
 	dataMap := map[string]string{
-		"content_id":         data.ContentID,
-		"comment_id":         data.CommentID,
-		"type":               "comment",
-		"event_id":           data.EventID,
-		"actor_display_name": actorName,
+		"content_id": data.ContentID,
+		"comment_id": data.CommentID,
+		"type":       "comment",
+		"event_id":   data.EventID,
 	}
-	if data.Username != "" {
-		dataMap["actor_username"] = data.Username
-	}
-	if data.AvatarURL != "" {
-		dataMap["actor_avatar_url"] = data.AvatarURL
-	}
+	actorName := c.applyActorIdentity(
+		ctx,
+		dataMap,
+		userUUID,
+		data.DisplayName,
+		data.Username,
+		data.AvatarURL,
+	)
 	if data.ThumbnailURL != "" {
 		dataMap["thumbnail_url"] = data.ThumbnailURL
 	}
@@ -453,18 +463,19 @@ func (c *EventConsumer) handleInteractionMention(ctx context.Context, data inter
 			continue
 		}
 		payload := map[string]string{
-			"content_id":         data.ContentID,
-			"comment_id":         data.CommentID,
-			"type":               "mention",
-			"event_id":           data.EventID,
-			"actor_display_name": actorNameFromFields(data.DisplayName, data.Username),
+			"content_id": data.ContentID,
+			"comment_id": data.CommentID,
+			"type":       "mention",
+			"event_id":   data.EventID,
 		}
-		if data.Username != "" {
-			payload["actor_username"] = data.Username
-		}
-		if data.AvatarURL != "" {
-			payload["actor_avatar_url"] = data.AvatarURL
-		}
+		c.applyActorIdentity(
+			ctx,
+			payload,
+			actorID,
+			data.DisplayName,
+			data.Username,
+			data.AvatarURL,
+		)
 		if data.ThumbnailURL != "" {
 			payload["thumbnail_url"] = data.ThumbnailURL
 		}
@@ -500,23 +511,23 @@ func (c *EventConsumer) handleInteractionReply(ctx context.Context, data interac
 	}
 	body := strings.TrimSpace(data.Content)
 	payload := map[string]string{
-		"content_id":         data.ContentID,
-		"comment_id":         data.CommentID,
-		"parent_comment_id":  data.ParentID,
-		"type":               "reply",
-		"event_id":           data.EventID,
-		"actor_display_name": actorNameFromFields(data.DisplayName, data.Username),
+		"content_id":        data.ContentID,
+		"comment_id":        data.CommentID,
+		"parent_comment_id": data.ParentID,
+		"type":              "reply",
+		"event_id":          data.EventID,
 	}
-	if data.Username != "" {
-		payload["actor_username"] = data.Username
-	}
-	if data.AvatarURL != "" {
-		payload["actor_avatar_url"] = data.AvatarURL
-	}
+	actorName := c.applyActorIdentity(
+		ctx,
+		payload,
+		actorID,
+		data.DisplayName,
+		data.Username,
+		data.AvatarURL,
+	)
 	if data.ThumbnailURL != "" {
 		payload["thumbnail_url"] = data.ThumbnailURL
 	}
-	actorName := actorNameFromFields(data.DisplayName, data.Username)
 	if err := c.notifService.CreateNotification(
 		ctx, parentUUID, models.NotificationTypeReply,
 		withActorOrFallback(actorName, "New reply from %s", "New reply"),
@@ -548,20 +559,20 @@ func (c *EventConsumer) handleInteractionShare(ctx context.Context, data interac
 	if ownerUUID == userUUID {
 		return nil
 	}
-	actorName := actorNameFromFields(data.DisplayName, data.Username)
 	dataMap := map[string]string{
-		"content_id":         data.ContentID,
-		"platform":           data.Platform,
-		"type":               "share",
-		"event_id":           data.EventID,
-		"actor_display_name": actorName,
+		"content_id": data.ContentID,
+		"platform":   data.Platform,
+		"type":       "share",
+		"event_id":   data.EventID,
 	}
-	if data.Username != "" {
-		dataMap["actor_username"] = data.Username
-	}
-	if data.AvatarURL != "" {
-		dataMap["actor_avatar_url"] = data.AvatarURL
-	}
+	actorName := c.applyActorIdentity(
+		ctx,
+		dataMap,
+		userUUID,
+		data.DisplayName,
+		data.Username,
+		data.AvatarURL,
+	)
 	if data.ThumbnailURL != "" {
 		dataMap["thumbnail_url"] = data.ThumbnailURL
 	}
@@ -616,15 +627,19 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) e
 		return nil
 	}
 
-	actorName := actorNameFromFields(data.FollowerDisplayName, data.FollowerUsername)
 	dataMap := map[string]string{
-		"follower_id":        data.FollowerID,
-		"type":               "follow",
-		"event_id":           ce.ID,
-		"actor_display_name": actorName,
-		"actor_username":     data.FollowerUsername,
-		"actor_avatar_url":   data.FollowerAvatarURL,
+		"follower_id": data.FollowerID,
+		"type":        "follow",
+		"event_id":    ce.ID,
 	}
+	actorName := c.applyActorIdentity(
+		ctx,
+		dataMap,
+		followerID,
+		data.FollowerDisplayName,
+		data.FollowerUsername,
+		data.FollowerAvatarURL,
+	)
 	if err := c.notifService.CreateNotification(
 		ctx, followingID, models.NotificationTypeFollow,
 		"New follower", withActorOrFallback(actorName, "%s started following you", "You have a new follower"),
@@ -747,14 +762,14 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 		"sender_id":       event.SenderID,
 		"event_id":        ce.ID,
 	}
-	actorName := actorNameFromFields(event.SenderDisplayName, event.SenderUsername)
-	data["actor_display_name"] = actorName
-	if event.SenderUsername != "" {
-		data["actor_username"] = event.SenderUsername
-	}
-	if event.SenderAvatarURL != "" {
-		data["actor_avatar_url"] = event.SenderAvatarURL
-	}
+	actorName := c.applyActorIdentity(
+		ctx,
+		data,
+		senderID,
+		event.SenderDisplayName,
+		event.SenderUsername,
+		event.SenderAvatarURL,
+	)
 	if event.ThumbnailURL != "" {
 		data["thumbnail_url"] = event.ThumbnailURL
 	}
@@ -988,22 +1003,12 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 	if payload.GigTitle != "" {
 		data["gig_title"] = payload.GigTitle
 	}
-	if payload.ActorUsername != "" {
-		data["actor_username"] = payload.ActorUsername
-	}
-	if payload.ActorUsername != "" {
-		data["actor_display_name"] = actorNameFromFields(payload.ActorUsername, payload.ActorUsername)
-	}
-	if payload.ActorAvatarURL != "" {
-		data["actor_avatar_url"] = payload.ActorAvatarURL
-	}
 	if payload.ThumbnailURL != "" {
 		data["thumbnail_url"] = payload.ThumbnailURL
 	}
 	if payload.ConversationID != "" {
 		data["conversation_id"] = payload.ConversationID
 	}
-	actorName := actorNameFromFields(payload.ActorUsername, payload.ActorUsername)
 
 	switch payload.Event {
 	case gigEventCreated:
@@ -1025,6 +1030,15 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 		if payload.Amount > 0 {
 			data["amount"] = strconv.FormatInt(payload.Amount, 10)
 		}
+		data["quote_status"] = "pending"
+		actorName := c.applyActorIdentity(
+			ctx,
+			data,
+			quoterID,
+			"",
+			payload.ActorUsername,
+			payload.ActorAvatarURL,
+		)
 		if err := c.notifService.CreateNotification(
 			ctx,
 			posterID,
@@ -1047,6 +1061,9 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 			return nil
 		}
 		posterID, _ := uuid.Parse(payload.PosterID)
+		data["quote_status"] = "accepted"
+		data["quote_outcome_body"] = "Your quote was accepted."
+		c.applyActorIdentity(ctx, data, posterID, "", payload.ActorUsername, payload.ActorAvatarURL)
 		if err := c.notifService.CreateNotification(
 			ctx,
 			quoterID,
@@ -1073,6 +1090,9 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 		if payload.QuotaRefunded {
 			body = "Your quote was not selected. Your daily quote quota has been refunded."
 		}
+		data["quote_status"] = "rejected"
+		data["quote_outcome_body"] = body
+		c.applyActorIdentity(ctx, data, posterID, "", payload.ActorUsername, payload.ActorAvatarURL)
 		if err := c.notifService.CreateNotification(
 			ctx,
 			quoterID,
@@ -1098,6 +1118,8 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 			return nil
 		}
 		posterID, _ := uuid.Parse(payload.PosterID)
+		data["quote_status"] = "refunded"
+		c.applyActorIdentity(ctx, data, posterID, "", payload.ActorUsername, payload.ActorAvatarURL)
 		if err := c.notifService.CreateNotification(
 			ctx,
 			quoterID,
@@ -1235,6 +1257,101 @@ func actorNameFromFields(displayName, username string) string {
 		return v
 	}
 	return ""
+}
+
+func (c *EventConsumer) applyActorIdentity(
+	ctx context.Context,
+	data map[string]string,
+	actorID uuid.UUID,
+	displayName,
+	username,
+	avatarURL string,
+) string {
+	resolvedDisplayName, resolvedUsername, resolvedAvatarURL := c.resolveActorIdentity(
+		ctx,
+		actorID,
+		displayName,
+		username,
+		avatarURL,
+	)
+	if resolvedDisplayName != "" {
+		data["actor_display_name"] = resolvedDisplayName
+	}
+	if resolvedUsername != "" {
+		data["actor_username"] = resolvedUsername
+	}
+	if resolvedAvatarURL != "" {
+		data["actor_avatar_url"] = resolvedAvatarURL
+	}
+	return actorNameFromFields(resolvedDisplayName, resolvedUsername)
+}
+
+func (c *EventConsumer) resolveActorIdentity(
+	ctx context.Context,
+	actorID uuid.UUID,
+	displayName,
+	username,
+	avatarURL string,
+) (string, string, string) {
+	resolvedDisplayName := actorNameFromFields(displayName, username)
+	resolvedUsername := strings.TrimSpace(username)
+	resolvedAvatarURL := strings.TrimSpace(avatarURL)
+	if actorID == uuid.Nil || c.userClient == nil {
+		return resolvedDisplayName, resolvedUsername, resolvedAvatarURL
+	}
+	if resolvedDisplayName != "" && resolvedUsername != "" && resolvedAvatarURL != "" {
+		return resolvedDisplayName, resolvedUsername, resolvedAvatarURL
+	}
+	summary := c.cachedUserSummary(ctx, actorID)
+	if summary == nil {
+		return resolvedDisplayName, resolvedUsername, resolvedAvatarURL
+	}
+	if resolvedDisplayName == "" {
+		resolvedDisplayName = actorNameFromFields(summary.DisplayName, summary.Username)
+	}
+	if resolvedUsername == "" {
+		resolvedUsername = strings.TrimSpace(summary.Username)
+	}
+	if resolvedAvatarURL == "" {
+		resolvedAvatarURL = strings.TrimSpace(summary.AvatarURL)
+	}
+	return resolvedDisplayName, resolvedUsername, resolvedAvatarURL
+}
+
+func (c *EventConsumer) cachedUserSummary(
+	ctx context.Context,
+	actorID uuid.UUID,
+) *userclient.UserSummary {
+	if actorID == uuid.Nil || c.userClient == nil {
+		return nil
+	}
+	now := time.Now()
+	c.summaryMu.Lock()
+	if cached, ok := c.summaryCache[actorID]; ok && cached.summary != nil && now.Before(cached.expiresAt) {
+		summary := cached.summary
+		c.summaryMu.Unlock()
+		return summary
+	}
+	c.summaryMu.Unlock()
+
+	summary, err := c.userClient.GetUserSummary(ctx, actorID)
+	if err != nil || summary == nil {
+		if err != nil {
+			log.Printf("[notif] actor summary lookup failed actor=%s: %v", actorID, err)
+		}
+		return nil
+	}
+
+	c.summaryMu.Lock()
+	if c.summaryCache == nil {
+		c.summaryCache = make(map[uuid.UUID]cachedUserSummary)
+	}
+	c.summaryCache[actorID] = cachedUserSummary{
+		summary:   summary,
+		expiresAt: now.Add(actorSummaryCacheTTL),
+	}
+	c.summaryMu.Unlock()
+	return summary
 }
 
 func notificationDisplayName(displayName string) string {

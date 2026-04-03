@@ -108,3 +108,102 @@ other = "কোটা ফেরত দেওয়া হয়েছে"
 
 [quota_refunded.body]
 other = "চাকরি বাতিলের কারণে আপনার কোটা ফেরত দেওয়া হয়েছে।"
+
+[notification.title.quote_alert]
+other = "কোট অ্যালার্ট"
+
+[notification.actors.two]
+other = "{{.First}} এবং {{.Second}}"
+
+[notification.actors.one_with_others]
+other = "{{.First}} এবং আরও {{.Count}} জন"
+
+[notification.actors.two_with_others]
+other = "{{.First}}, {{.Second}} এবং আরও {{.Count}} জন"
+
+[notification.body.like]
+other = "{{.ActorPhrase}} আপনার ভিডিও পছন্দ করেছেন"
+
+[notification.body.like_generic]
+other = "আপনার ভিডিও পছন্দ করা হয়েছে"
+
+[notification.body.follow]
+other = "{{.ActorPhrase}} আপনাকে অনুসরণ করা শুরু করেছেন"
+
+[notification.body.follow_generic]
+other = "আপনার নতুন অনুসারী আছে"
+
+[notification.body.comment]
+other = "{{.ActorPhrase}} মন্তব্য করেছেন:"
+
+[notification.body.comment_with_snippet]
+other = "{{.ActorPhrase}} মন্তব্য করেছেন: “{{.Snippet}}”"
+
+[notification.body.comment_grouped]
+other = "{{.ActorPhrase}} আপনার ভিডিওতে মন্তব্য করেছেন"
+
+[notification.body.comment_generic]
+other = "আপনার ভিডিওতে নতুন মন্তব্য এসেছে"
+
+[notification.body.comment_generic_with_snippet]
+other = "নতুন মন্তব্য: “{{.Snippet}}”"
+
+[notification.body.mention]
+other = "{{.ActorPhrase}} আপনাকে উল্লেখ করেছেন:"
+
+[notification.body.mention_with_snippet]
+other = "{{.ActorPhrase}} আপনাকে উল্লেখ করেছেন: “{{.Snippet}}”"
+
+[notification.body.mention_grouped]
+other = "{{.ActorPhrase}} মন্তব্যে আপনাকে উল্লেখ করেছেন"
+
+[notification.body.mention_generic]
+other = "মন্তব্যে আপনাকে উল্লেখ করা হয়েছে"
+
+[notification.body.mention_generic_with_snippet]
+other = "আপনাকে উল্লেখ করা হয়েছে: “{{.Snippet}}”"
+
+[notification.body.reply]
+other = "{{.ActorPhrase}} আপনার মন্তব্যের জবাব দিয়েছেন।"
+
+[notification.body.reply_with_snippet]
+other = "{{.ActorPhrase}} আপনার মন্তব্যের জবাব দিয়েছেন: “{{.Snippet}}”"
+
+[notification.body.reply_grouped]
+other = "{{.ActorPhrase}} আপনার মন্তব্যের জবাব দিয়েছেন"
+
+[notification.body.reply_generic]
+other = "আপনার মন্তব্যে নতুন জবাব এসেছে"
+
+[notification.body.reply_generic_with_snippet]
+other = "নতুন জবাব: “{{.Snippet}}”"
+
+[notification.body.quote_received]
+other = "{{.ActorPhrase}} একটি কোট পাঠিয়েছেন।"
+
+[notification.body.quote_received_generic]
+other = "আপনি একটি কোট পেয়েছেন।"
+
+[notification.body.quote_outcome_accepted]
+other = "আপনার কোট গৃহীত হয়েছে।"
+
+[notification.body.quote_outcome_rejected]
+other = "আপনার কোট নির্বাচিত হয়নি।"
+
+[notification.body.quote_quota_refunded]
+other = "আপনার কোটার টাকা ফেরত দেওয়া হয়েছে।"
+
+[notification.body.video_ready]
+other = "আপনার ভিডিও দেখার জন্য প্রস্তুত।"
+
+[notification.body.milestone]
+other = "আপনি {{.Value}} জন অনুসারীতে পৌঁছেছেন।"
+
+[notification.body.milestone_default]
+other = "আপনি একটি নতুন মাইলফলকে পৌঁছেছেন।"
+
+[notification.body.trending]
+other = "{{.ActorPhrase}} আপনার ভিডিও শেয়ার করেছেন"
+
+[notification.body.trending_generic]
+other = "আপনার ভিডিও শেয়ার করা হয়েছে"
