@@ -827,6 +827,7 @@ func sanitizeActionMetadataID(actionID string) string {
 		"OPEN_PROFILE",
 		"OPEN_CHAT",
 		"OPEN_GIG",
+		"OPEN_QUOTE_DETAIL",
 		"ACCEPT_QUOTE",
 		"DENY_QUOTE",
 		"REJECT_QUOTE",
@@ -913,6 +914,8 @@ func isValidActionDeepLink(actionID string, rawLink string) bool {
 		return resource == "profile"
 	case "OPEN_GIG":
 		return resource == "gig"
+	case "OPEN_QUOTE_DETAIL":
+		return resource == "quote"
 	case "OPEN_CHAT":
 		return resource == "chat"
 	default:
@@ -929,7 +932,7 @@ func defaultActionID(notifType string) string {
 	case models.NotificationTypeMessage, models.NotificationTypeSmartMessage:
 		return "OPEN_CHAT"
 	case models.NotificationTypeNewQuote, models.NotificationTypeQuoteAccepted, models.NotificationTypeQuoteRejected, models.NotificationTypeHired, models.NotificationTypeGigCompleted, models.NotificationTypeGigCancelled, models.NotificationTypeQuotaRefunded:
-		return "OPEN_GIG"
+		return "OPEN_QUOTE_DETAIL"
 	default:
 		return ""
 	}
@@ -955,6 +958,9 @@ func defaultDeepLink(
 			return "vihi://chat/" + conversationID
 		}
 	case models.NotificationTypeNewQuote, models.NotificationTypeQuoteAccepted, models.NotificationTypeQuoteRejected, models.NotificationTypeHired, models.NotificationTypeGigCompleted, models.NotificationTypeGigCancelled, models.NotificationTypeQuotaRefunded:
+		if quoteID := strings.TrimSpace(data["quote_id"]); quoteID != "" {
+			return "vihi://quote/" + quoteID
+		}
 		if gigID := strings.TrimSpace(data["gig_id"]); gigID != "" {
 			return "vihi://gig/" + gigID
 		}

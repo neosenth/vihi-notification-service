@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strconv"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
+	gigv1 "git.xsenth.com/neosenth/vihi-gen-go/gig/v1"
 	notificationv1 "git.xsenth.com/neosenth/vihi-gen-go/notification/v1"
 	"git.xsenth.com/neosenth/vihi-gen-go/notification/v1/notificationv1connect"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/middleware"
@@ -582,36 +584,26 @@ func notificationToProto(item basemodels.NotificationFeedItem) *notificationv1.N
 	actorPreviews := actorPreviewsToProto(item.PreviewActors)
 	presentation := notificationPresentationToProto(item, actorPreviews)
 	out := &notificationv1.NotificationThread{
-		Id:           item.ID.String(),
-		Kind:         typeToProtoKind(item.Type),
-		State:        metadataStateToProto(item.Type, metadata),
-		Title:        item.Headline,
-		Body:         legacyBodyForFeedItem(item, metadata, actorPreviews),
-		Metadata:     metadata,
-		IsRead:       item.IsRead,
-		CreatedAt:    item.CreatedAt.Unix(),
-		UpdatedAt:    item.LastActivityAt.Unix(),
-		Presentation: presentation,
-	}
-	if actor := actorToProto(item, metadata, actorPreviews); actor != nil {
-		out.Actor = actor
-	}
-	if target := targetToProto(item, metadata); target != nil {
-		out.Target = target
-	}
-	if conversationID := firstNonEmpty(metadata["conversation_id"]); conversationID != "" {
-		out.ConversationId = &conversationID
-	}
-	if gigID := firstNonEmpty(metadata["gig_id"], targetIDForProto(item, metadata, "gig")); gigID != "" {
-		out.GigId = &gigID
-	}
-	if quoteID := firstNonEmpty(metadata["quote_id"], targetIDForProto(item, metadata, "quote")); quoteID != "" {
-		out.QuoteId = &quoteID
-	}
-	if contentID := firstNonEmpty(metadata["content_id"], metadata["video_id"], targetIDForProto(item, metadata, "video")); contentID != "" {
-		out.ContentId = &contentID
+		Id:               item.ID.String(),
+		Kind:             typeToProtoKind(item.Type),
+		State:            metadataStateToProto(item.Type, metadata),
+		IsRead:           item.IsRead,
+		CreatedAt:        item.CreatedAt.Unix(),
+		UpdatedAt:        item.LastActivityAt.Unix(),
+		Presentation:     presentation,
+		Media:            mediaToProto(metadata),
+		NavigationTarget: navigationTargetToProto(item, metadata, actorPreviews),
+		QuoteCard:        quoteCardToProto(item, metadata),
 	}
 	return out
+}
+
+func mediaToProto(metadata map[string]string) *notificationv1.AlertMedia {
+	thumbnailURL := firstNonEmpty(metadata["thumbnail_url"], metadata["media_url"])
+	if thumbnailURL == "" {
+		return nil
+	}
+	return &notificationv1.AlertMedia{ThumbnailUrl: thumbnailURL}
 }
 
 func notificationMetadata(raw json.RawMessage) map[string]string {
@@ -676,85 +668,114 @@ func actorPreviewsToProto(raw json.RawMessage) []*notificationv1.NotificationAct
 	return out
 }
 
-func actorToProto(
+func navigationTargetToProto(
 	item basemodels.NotificationFeedItem,
 	metadata map[string]string,
 	actorPreviews []*notificationv1.NotificationActor,
-) *notificationv1.NotificationActor {
-	if len(actorPreviews) > 0 {
-		first := actorPreviews[0]
-		return &notificationv1.NotificationActor{
-			UserId: firstNonEmpty(
-				strings.TrimSpace(first.GetUserId()),
-				metadata["actor_user_id"],
-				metadata["sender_id"],
-				metadata["follower_id"],
-			),
-			Username: firstNonEmpty(
-				strings.TrimSpace(first.GetUsername()),
-				metadata["actor_username"],
-				metadata["sender_username"],
-				metadata["follower_username"],
-			),
-			DisplayName: firstNonEmpty(
-				notificationDisplayName(first.GetDisplayName()),
-				notificationDisplayName(metadata["actor_display_name"]),
-				notificationDisplayName(metadata["sender_display_name"]),
-				notificationDisplayName(metadata["follower_display_name"]),
-				strings.TrimSpace(first.GetUsername()),
-			),
-			AvatarUrl: firstNonEmpty(
-				strings.TrimSpace(first.GetAvatarUrl()),
-				metadata["actor_avatar_url"],
-				metadata["sender_avatar_url"],
-				metadata["follower_avatar_url"],
-			),
-		}
-	}
+) *notificationv1.AlertNavigationTarget {
 	userID := firstNonEmpty(
+		primaryActorUserID(actorPreviews),
 		metadata["actor_user_id"],
 		metadata["sender_id"],
 		metadata["follower_id"],
 	)
-	username := firstNonEmpty(
-		metadata["actor_username"],
-		metadata["sender_username"],
-		metadata["follower_username"],
+	contentID := firstNonEmpty(
+		metadata["content_id"],
+		metadata["video_id"],
+		targetIDForProto(item, metadata, "video"),
 	)
-	displayName := firstNonEmpty(
-		notificationDisplayName(metadata["actor_display_name"]),
-		notificationDisplayName(metadata["sender_display_name"]),
-		notificationDisplayName(metadata["follower_display_name"]),
-		username,
+	conversationID := firstNonEmpty(
+		metadata["conversation_id"],
+		targetIDForProto(item, metadata, "conversation"),
 	)
-	avatarURL := firstNonEmpty(
-		metadata["actor_avatar_url"],
-		metadata["sender_avatar_url"],
-		metadata["follower_avatar_url"],
-	)
-	if userID == "" && username == "" && displayName == "" && avatarURL == "" {
+	gigID := firstNonEmpty(metadata["gig_id"], targetIDForProto(item, metadata, "gig"))
+	quoteID := firstNonEmpty(metadata["quote_id"], targetIDForProto(item, metadata, "quote"))
+	parentID := firstNonEmpty(metadata["target_parent_id"], metadata["parent_comment_id"])
+
+	target := &notificationv1.AlertNavigationTarget{
+		UserId:         userID,
+		ContentId:      contentID,
+		ConversationId: conversationID,
+		GigId:          gigID,
+		QuoteId:        quoteID,
+		ParentId:       parentID,
+	}
+	switch strings.TrimSpace(item.Type) {
+	case basemodels.NotificationTypeFollow:
+		if userID == "" {
+			return nil
+		}
+		target.RouteType = notificationv1.AlertRouteTargetType_ALERT_ROUTE_TARGET_TYPE_PROFILE
+	case basemodels.NotificationTypeLike,
+		basemodels.NotificationTypeComment,
+		basemodels.NotificationTypeMention,
+		basemodels.NotificationTypeReply,
+		basemodels.NotificationTypeTrending:
+		if contentID == "" {
+			return nil
+		}
+		target.RouteType = notificationv1.AlertRouteTargetType_ALERT_ROUTE_TARGET_TYPE_VIDEO
+	case basemodels.NotificationTypeMessage, basemodels.NotificationTypeSmartMessage:
+		if conversationID == "" {
+			return nil
+		}
+		target.RouteType = notificationv1.AlertRouteTargetType_ALERT_ROUTE_TARGET_TYPE_CHAT
+	case basemodels.NotificationTypeNewQuote,
+		basemodels.NotificationTypeQuoteAccepted,
+		basemodels.NotificationTypeQuoteRejected,
+		basemodels.NotificationTypeQuotaRefunded:
+		if quoteID == "" {
+			return nil
+		}
+		target.RouteType = notificationv1.AlertRouteTargetType_ALERT_ROUTE_TARGET_TYPE_QUOTE_DETAIL
+	default:
 		return nil
 	}
-	return &notificationv1.NotificationActor{
-		UserId:      userID,
-		Username:    username,
-		DisplayName: displayName,
-		AvatarUrl:   avatarURL,
-	}
+	return target
 }
 
-func targetToProto(item basemodels.NotificationFeedItem, metadata map[string]string) *notificationv1.NotificationTarget {
-	targetType := strings.TrimSpace(item.TargetType.String)
-	targetID := targetIDForProto(item, metadata, targetType)
-	parentID := firstNonEmpty(metadata["target_parent_id"], metadata["parent_comment_id"])
-	if targetType == "" && targetID == "" && parentID == "" {
+func quoteCardToProto(
+	item basemodels.NotificationFeedItem,
+	metadata map[string]string,
+) *notificationv1.AlertQuoteCard {
+	switch strings.TrimSpace(item.Type) {
+	case basemodels.NotificationTypeNewQuote,
+		basemodels.NotificationTypeQuoteAccepted,
+		basemodels.NotificationTypeQuoteRejected,
+		basemodels.NotificationTypeQuotaRefunded:
+	default:
 		return nil
 	}
-	return &notificationv1.NotificationTarget{
-		Type:     targetTypeToProto(targetType),
-		Id:       targetID,
-		ParentId: parentID,
+	quoteID := strings.TrimSpace(metadata["quote_id"])
+	gigID := strings.TrimSpace(metadata["gig_id"])
+	if quoteID == "" && gigID == "" {
+		return nil
 	}
+	card := &notificationv1.AlertQuoteCard{
+		QuoteId:            quoteID,
+		GigId:              gigID,
+		Currency:           firstNonEmpty(metadata["currency"], "INR"),
+		CanOpenQuoteDetail: quoteID != "",
+	}
+	if amount := strings.TrimSpace(metadata["amount"]); amount != "" {
+		if parsed, err := strconv.ParseInt(amount, 10, 64); err == nil {
+			card.Price = parsed
+		}
+	}
+	if strings.TrimSpace(metadata["best_match"]) == "true" {
+		card.Badges = append(card.Badges, gigv1.QuoteBadge_QUOTE_BADGE_BEST_MATCH)
+	}
+	if strings.TrimSpace(metadata["highly_rated"]) == "true" {
+		card.Badges = append(card.Badges, gigv1.QuoteBadge_QUOTE_BADGE_HIGHLY_RATED)
+	}
+	return card
+}
+
+func primaryActorUserID(actorPreviews []*notificationv1.NotificationActor) string {
+	if len(actorPreviews) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(actorPreviews[0].GetUserId())
 }
 
 func targetIDForProto(item basemodels.NotificationFeedItem, metadata map[string]string, targetType string) string {
