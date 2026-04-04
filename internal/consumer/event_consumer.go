@@ -728,6 +728,63 @@ type chatMessageEventData struct {
 	Timestamp            int64  `json:"timestamp"`
 }
 
+func isWorkflowSmartMessageType(raw string) bool {
+	switch strings.ToUpper(strings.TrimSpace(raw)) {
+	case "MESSAGE_TYPE_SMART", "SMART", "MESSAGE_TYPE_WORKFLOW_EVENT", "WORKFLOW_EVENT":
+		return true
+	default:
+		return false
+	}
+}
+
+func normalizeWorkflowNotificationState(raw string) string {
+	normalized := strings.ToLower(strings.TrimSpace(raw))
+	return strings.TrimPrefix(normalized, "gig_workflow_state_")
+}
+
+func workflowChatNotificationCopy(
+	actorName string,
+	data map[string]string,
+	fallbackTitle string,
+	fallbackBody string,
+) (string, string) {
+	title := firstNonEmpty(strings.TrimSpace(fallbackTitle), "Gig update")
+	actorName = strings.TrimSpace(actorName)
+	withActor := func(sentence string) string {
+		if actorName == "" {
+			return ""
+		}
+		return fmt.Sprintf("%s %s", actorName, sentence)
+	}
+
+	switch normalizeWorkflowNotificationState(data["workflow_state"]) {
+	case "awaiting_hire":
+		return title, firstNonEmpty(withActor("accepted your quote."), "Your quote was accepted.")
+	case "awaiting_pro_start":
+		return title, firstNonEmpty(withActor("hired you."), "You were hired.")
+	case "awaiting_start_approval":
+		return title, firstNonEmpty(withActor("requested gig start."), "Gig start was requested.")
+	case "in_progress":
+		return title, firstNonEmpty(withActor("approved gig start."), "Gig start was approved.")
+	case "completion_requested":
+		return title, firstNonEmpty(withActor("requested gig completion."), "Gig completion was requested.")
+	case "completed":
+		return title, firstNonEmpty(withActor("approved gig completion."), "Gig completion was approved.")
+	case "cancelled_by_client", "cancelled_by_pro":
+		return title, firstNonEmpty(withActor("cancelled the gig."), "The gig was cancelled.")
+	case "cancellation_requested_by_client", "cancellation_requested_by_pro":
+		return title, firstNonEmpty(withActor("requested gig cancellation."), "Gig cancellation was requested.")
+	case "superseded":
+		return title, firstNonEmpty(withActor("chose another pro for this gig."), "This gig is no longer active.")
+	default:
+		return title, firstNonEmpty(
+			strings.TrimSpace(fallbackBody),
+			strings.TrimSpace(data["message_preview"]),
+			"Gig update",
+		)
+	}
+}
+
 func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []byte) error {
 	var ce cloudEventEnvelope
 	if err := json.Unmarshal(payload, &ce); err != nil {
@@ -784,22 +841,20 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 	}
 	notifType := models.NotificationTypeMessage
 	title := withActorOrFallback(actorName, "New message from %s", "New message")
-	if strings.EqualFold(event.MessageType, "MESSAGE_TYPE_SMART") || strings.EqualFold(event.MessageType, "smart") {
+	if isWorkflowSmartMessageType(event.MessageType) {
 		notifType = models.NotificationTypeSmartMessage
-		title = withActorOrFallback(actorName, "New update from %s", "New update")
 		data["type"] = "smart_message"
 		if event.GigID != "" {
 			data["gig_id"] = event.GigID
 		}
 		applyWorkflowCardNotificationData(data, event.SmartCard)
 	}
-	if isWorkflowChatNotification(data, event) {
-		log.Printf("[chat] skipping workflow notification projection for event_id=%s conversation_id=%s", ce.ID, event.ConversationID)
-		return nil
-	}
 	body := strings.TrimSpace(event.MessagePreview)
 	if body == "" {
 		body = strings.TrimSpace(event.Content)
+	}
+	if notifType == models.NotificationTypeSmartMessage {
+		title, body = workflowChatNotificationCopy(actorName, data, "Gig update", body)
 	}
 	data["message_preview"] = body
 	if notifType == models.NotificationTypeSmartMessage {
@@ -820,7 +875,7 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 }
 
 func isWorkflowChatNotification(data map[string]string, event chatMessageEventData) bool {
-	if !strings.EqualFold(event.MessageType, "MESSAGE_TYPE_SMART") && !strings.EqualFold(event.MessageType, "smart") {
+	if !isWorkflowSmartMessageType(event.MessageType) {
 		return false
 	}
 	if strings.TrimSpace(event.WorkflowInstanceID) != "" {
@@ -863,15 +918,15 @@ func workflowNotificationState(raw string) string {
 	normalized := strings.ToLower(strings.TrimSpace(raw))
 	normalized = strings.TrimPrefix(normalized, "gig_workflow_state_")
 	switch normalized {
-	case "awaiting_hire", "awaiting_worker_start", "awaiting_start_approval", "in_progress", "completion_requested":
+	case "awaiting_hire", "awaiting_pro_start", "awaiting_start_approval", "in_progress", "completion_requested":
 		return "pending"
 	case "completed":
 		return "completed"
-	case "cancelled_by_poster", "cancelled_by_worker":
+	case "cancelled_by_client", "cancelled_by_pro":
 		return "cancelled"
 	case "superseded":
 		return "rejected"
-	case "cancellation_requested_by_poster", "cancellation_requested_by_worker":
+	case "cancellation_requested_by_client", "cancellation_requested_by_pro":
 		return "info"
 	default:
 		return ""
@@ -901,6 +956,15 @@ func applyWorkflowCardNotificationData(data map[string]string, raw string) {
 		if mapped := workflowNotificationState(workflowState); mapped != "" {
 			data["interaction_state"] = mapped
 		}
+	}
+	if viewerRole := strings.TrimSpace(card.GetViewerRole().String()); viewerRole != "" {
+		data["workflow_viewer_role"] = viewerRole
+	}
+	if stateLabel := strings.TrimSpace(card.GetStateLabel()); stateLabel != "" {
+		data["workflow_state_label"] = stateLabel
+	}
+	if gigTitle := strings.TrimSpace(card.GetGigTitle()); gigTitle != "" {
+		data["gig_title"] = gigTitle
 	}
 	if encoded := encodeClientActions(workflowCardClientActions(card)); encoded != "" {
 		data["client_actions"] = encoded
@@ -971,10 +1035,10 @@ type gigEventPayload struct {
 	ActorUsername      string   `json:"actor_username"`
 	ActorAvatarURL     string   `json:"actor_avatar_url"`
 	ThumbnailURL       string   `json:"thumbnail_url"`
-	PosterID           string   `json:"poster_id"`
+	ClientID           string   `json:"client_id"`
 	QuoterID           string   `json:"quoter_id"`
 	HiredUserID        string   `json:"hired_user_id"`
-	WorkerID           string   `json:"worker_id"`
+	ProID              string   `json:"pro_id"`
 	GigTitle           string   `json:"gig_title"`
 	Amount             int64    `json:"amount"`
 	QuotaRefunded      bool     `json:"quota_refunded"`
@@ -1012,14 +1076,14 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 
 	switch payload.Event {
 	case gigEventCreated:
-		posterID, err := uuid.Parse(payload.PosterID)
+		clientID, err := uuid.Parse(payload.ClientID)
 		if err != nil {
 			return nil
 		}
-		return c.fanOutNewGigPostingPush(ctx, posterID, gigUUID, payload, data)
+		return c.fanOutNewGigPostingPush(ctx, clientID, gigUUID, payload, data)
 
 	case gigEventQuotePlaced:
-		posterID, err := uuid.Parse(payload.PosterID)
+		clientID, err := uuid.Parse(payload.ClientID)
 		if err != nil || payload.QuoterID == "" {
 			return nil
 		}
@@ -1041,7 +1105,7 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 		)
 		if err := c.notifService.CreateNotification(
 			ctx,
-			posterID,
+			clientID,
 			models.NotificationTypeNewQuote,
 			"Quote alert",
 			withActorOrFallback(actorName, "%s sent a quote.", "Someone sent a quote."),
@@ -1057,13 +1121,13 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 
 	case gigEventQuoteAccepted:
 		quoterID, err := uuid.Parse(payload.QuoterID)
-		if err != nil || payload.PosterID == "" {
+		if err != nil || payload.ClientID == "" {
 			return nil
 		}
-		posterID, _ := uuid.Parse(payload.PosterID)
+		clientID, _ := uuid.Parse(payload.ClientID)
 		data["quote_status"] = "accepted"
 		data["quote_outcome_body"] = "Your quote was accepted."
-		c.applyActorIdentity(ctx, data, posterID, "", payload.ActorUsername, payload.ActorAvatarURL)
+		c.applyActorIdentity(ctx, data, clientID, "", payload.ActorUsername, payload.ActorAvatarURL)
 		if err := c.notifService.CreateNotification(
 			ctx,
 			quoterID,
@@ -1071,7 +1135,7 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 			"Quote accepted",
 			"Your quote was accepted.",
 			data,
-			posterID,
+			clientID,
 			gigUUID,
 			"gig",
 			models.PriorityHigh,
@@ -1085,14 +1149,14 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 		if err != nil {
 			return nil
 		}
-		posterID, _ := uuid.Parse(payload.PosterID)
+		clientID, _ := uuid.Parse(payload.ClientID)
 		body := "Your quote was not selected."
 		if payload.QuotaRefunded {
 			body = "Your quote was not selected. Your daily quote quota has been refunded."
 		}
 		data["quote_status"] = "rejected"
 		data["quote_outcome_body"] = body
-		c.applyActorIdentity(ctx, data, posterID, "", payload.ActorUsername, payload.ActorAvatarURL)
+		c.applyActorIdentity(ctx, data, clientID, "", payload.ActorUsername, payload.ActorAvatarURL)
 		if err := c.notifService.CreateNotification(
 			ctx,
 			quoterID,
@@ -1100,7 +1164,7 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 			"Quote declined",
 			body,
 			data,
-			posterID,
+			clientID,
 			gigUUID,
 			"gig",
 			models.PriorityNormal,
@@ -1117,9 +1181,9 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 		if err != nil {
 			return nil
 		}
-		posterID, _ := uuid.Parse(payload.PosterID)
+		clientID, _ := uuid.Parse(payload.ClientID)
 		data["quote_status"] = "refunded"
-		c.applyActorIdentity(ctx, data, posterID, "", payload.ActorUsername, payload.ActorAvatarURL)
+		c.applyActorIdentity(ctx, data, clientID, "", payload.ActorUsername, payload.ActorAvatarURL)
 		if err := c.notifService.CreateNotification(
 			ctx,
 			quoterID,
@@ -1127,7 +1191,7 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 			"Quote quota refunded",
 			"Your quote quota has been refunded.",
 			data,
-			posterID,
+			clientID,
 			gigUUID,
 			"gig",
 			models.PriorityNormal,

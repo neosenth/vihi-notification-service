@@ -59,7 +59,7 @@ other = "New Message"
 other = "New message from {{.Actor}}"
 
 [smart_message.title]
-other = "New Smart Message"
+other = "Gig update"
 
 [new_quote.title]
 other = "Quote Alert"

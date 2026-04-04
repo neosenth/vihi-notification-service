@@ -69,3 +69,22 @@ func TestTranslatePushNotification_UsesLocalizedGenericBodyWhenActorMissing(t *t
 		t.Fatalf("expected localized generic body, got %q", body)
 	}
 }
+
+func TestTranslatePushNotification_UsesMeaningfulSmartMessageTitleAndBody(t *testing.T) {
+	title, body := TranslatePushNotification(
+		"en",
+		"smart_message",
+		PushCopyInput{
+			FallbackTitle: "New update from Aman",
+			FallbackBody:  "Aman hired you.",
+		},
+		map[string]string{},
+	)
+
+	if title != "Gig update" {
+		t.Fatalf("expected smart-message title to be localized to gig update, got %q", title)
+	}
+	if body != "Aman hired you." {
+		t.Fatalf("expected smart-message body to preserve meaningful copy, got %q", body)
+	}
+}

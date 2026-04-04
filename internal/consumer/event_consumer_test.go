@@ -6,9 +6,11 @@ import (
 	"testing"
 	"time"
 
+	gigv1 "git.xsenth.com/neosenth/vihi-gen-go/gig/v1"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/userclient"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func TestActorNameFromFields(t *testing.T) {
@@ -36,7 +38,7 @@ func TestUserFollowEventDataParsesViewerFollowState(t *testing.T) {
 }
 
 func TestFanOutNewGigPostingPushHonorsEligibleFollowers(t *testing.T) {
-	posterID := uuid.New()
+	clientID := uuid.New()
 	eligibleFollowerID := uuid.New()
 	disabledFollowerID := uuid.New()
 	gigID := uuid.New()
@@ -49,13 +51,13 @@ func TestFanOutNewGigPostingPushHonorsEligibleFollowers(t *testing.T) {
 	}
 	users := &fakeUserLookupClient{
 		followersByOffset: map[int][]uuid.UUID{
-			0: {posterID, eligibleFollowerID, disabledFollowerID},
+			0: {clientID, eligibleFollowerID, disabledFollowerID},
 		},
 		summary: &userclient.UserSummary{
-			ID:          posterID,
-			Username:    "poster",
-			DisplayName: "Poster Person",
-			AvatarURL:   "https://cdn.example.com/poster.png",
+			ID:          clientID,
+			Username:    "client",
+			DisplayName: "Client Person",
+			AvatarURL:   "https://cdn.example.com/client.png",
 		},
 	}
 	consumer := &EventConsumer{
@@ -65,11 +67,11 @@ func TestFanOutNewGigPostingPushHonorsEligibleFollowers(t *testing.T) {
 
 	err := consumer.fanOutNewGigPostingPush(
 		context.Background(),
-		posterID,
+		clientID,
 		gigID,
 		gigEventPayload{
 			GigID:    gigID.String(),
-			PosterID: posterID.String(),
+			ClientID: clientID.String(),
 			GigTitle: "Fence repair",
 		},
 		map[string]string{
@@ -93,16 +95,83 @@ func TestFanOutNewGigPostingPushHonorsEligibleFollowers(t *testing.T) {
 	if notifier.calls[0].notifType != models.NotificationTypeNewGigPosting {
 		t.Fatalf("expected notif type %q, got %q", models.NotificationTypeNewGigPosting, notifier.calls[0].notifType)
 	}
-	if notifier.calls[0].data["actor_display_name"] != "Poster" {
+	if notifier.calls[0].data["actor_display_name"] != "Client" {
 		t.Fatalf("expected actor display name to be populated, got %q", notifier.calls[0].data["actor_display_name"])
 	}
 }
 
-func TestHandleChatMessageEventSkipsWorkflowSmartNotifications(t *testing.T) {
+func TestHandleGigEventQuotePlacedUsesClientID(t *testing.T) {
+	clientID := uuid.New()
+	quoterID := uuid.New()
+	gigID := uuid.New()
+	consumer := &EventConsumer{
+		notifService: &fakeNotificationService{},
+	}
+
+	payload, err := json.Marshal(gigEventPayload{
+		Event:          gigEventQuotePlaced,
+		EventID:        "gig-quote-placed-1",
+		GigID:          gigID.String(),
+		QuoteID:        uuid.NewString(),
+		ClientID:       clientID.String(),
+		QuoterID:       quoterID.String(),
+		ActorUsername:  "aman",
+		ActorAvatarURL: "https://cdn.example.com/aman.png",
+		GigTitle:       "Fence repair",
+		Amount:         1000,
+	})
+	if err != nil {
+		t.Fatalf("marshal gig payload: %v", err)
+	}
+
+	if err := consumer.handleGigEvent(context.Background(), payload); err != nil {
+		t.Fatalf("handleGigEvent returned error: %v", err)
+	}
+
+	notifier := consumer.notifService.(*fakeNotificationService)
+	if len(notifier.calls) != 1 {
+		t.Fatalf("expected one notification call, got %d", len(notifier.calls))
+	}
+	if notifier.calls[0].userID != clientID {
+		t.Fatalf("expected client notification recipient %s, got %s", clientID, notifier.calls[0].userID)
+	}
+	if notifier.calls[0].notifType != models.NotificationTypeNewQuote {
+		t.Fatalf("expected notif type %q, got %q", models.NotificationTypeNewQuote, notifier.calls[0].notifType)
+	}
+}
+
+func TestWorkflowNotificationStateMapsClientAndProStates(t *testing.T) {
+	tests := map[string]string{
+		"awaiting_pro_start":                               "pending",
+		"GIG_WORKFLOW_STATE_AWAITING_PRO_START":            "pending",
+		"cancelled_by_client":                              "cancelled",
+		"GIG_WORKFLOW_STATE_CANCELLED_BY_PRO":              "cancelled",
+		"cancellation_requested_by_client":                 "info",
+		"GIG_WORKFLOW_STATE_CANCELLATION_REQUESTED_BY_PRO": "info",
+	}
+
+	for input, want := range tests {
+		if got := workflowNotificationState(input); got != want {
+			t.Fatalf("workflowNotificationState(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
+func TestHandleChatMessageEventCreatesWorkflowSmartNotification(t *testing.T) {
 	consumer := &EventConsumer{
 		notifService: &fakeNotificationService{},
 	}
 	recipientID := uuid.New()
+	cardPayload, err := protojson.Marshal(&gigv1.WorkflowCard{
+		WorkflowInstanceId: uuid.NewString(),
+		ProjectionKey:      "workflow:wf-1:viewer:user:active",
+		WorkflowState:      gigv1.GigWorkflowState_GIG_WORKFLOW_STATE_AWAITING_PRO_START,
+		StateLabel:         "Hired",
+		GigTitle:           "Laptop No Display Issue",
+	})
+	if err != nil {
+		t.Fatalf("marshal workflow card: %v", err)
+	}
 	payload, err := json.Marshal(cloudEventEnvelope{
 		SpecVersion: "1.0",
 		Type:        chatEventTypeMessageSent,
@@ -116,9 +185,9 @@ func TestHandleChatMessageEventSkipsWorkflowSmartNotifications(t *testing.T) {
 			SmartProjectionKey: "workflow:wf-1:viewer:user:active",
 			RecipientID:        recipientID.String(),
 			SenderID:           uuid.NewString(),
-			SenderDisplayName:  "Worker",
-			MessageType:        "MESSAGE_TYPE_SMART",
-			SmartCard:          "{}",
+			SenderDisplayName:  "Aman Kapoor",
+			MessageType:        "MESSAGE_TYPE_WORKFLOW_EVENT",
+			SmartCard:          string(cardPayload),
 		}),
 	})
 	if err != nil {
@@ -130,8 +199,20 @@ func TestHandleChatMessageEventSkipsWorkflowSmartNotifications(t *testing.T) {
 	}
 
 	notifier := consumer.notifService.(*fakeNotificationService)
-	if len(notifier.calls) != 0 {
-		t.Fatalf("expected no push notifications, got %d", len(notifier.calls))
+	if len(notifier.calls) != 1 {
+		t.Fatalf("expected one smart-message notification, got %d", len(notifier.calls))
+	}
+	if notifier.calls[0].notifType != models.NotificationTypeSmartMessage {
+		t.Fatalf("expected notif type %q, got %q", models.NotificationTypeSmartMessage, notifier.calls[0].notifType)
+	}
+	if notifier.calls[0].title != "Gig update" {
+		t.Fatalf("expected title %q, got %q", "Gig update", notifier.calls[0].title)
+	}
+	if notifier.calls[0].body != "Aman hired you." {
+		t.Fatalf("expected meaningful workflow body, got %q", notifier.calls[0].body)
+	}
+	if notifier.calls[0].data["workflow_state"] != "GIG_WORKFLOW_STATE_AWAITING_PRO_START" {
+		t.Fatalf("expected workflow state metadata, got %q", notifier.calls[0].data["workflow_state"])
 	}
 }
 
