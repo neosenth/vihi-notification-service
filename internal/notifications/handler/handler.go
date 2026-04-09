@@ -758,7 +758,7 @@ func quoteCardToProto(
 	card := &notificationv1.AlertQuoteCard{
 		QuoteId:            quoteID,
 		GigId:              gigID,
-		Currency:           firstNonEmpty(metadata["currency"], "INR"),
+		Currency:           strings.TrimSpace(metadata["currency"]),
 		CanOpenQuoteDetail: quoteID != "",
 	}
 	if amount := strings.TrimSpace(metadata["amount"]); amount != "" {
@@ -810,86 +810,6 @@ func targetIDForProto(item basemodels.NotificationFeedItem, metadata map[string]
 			metadata["quote_id"],
 			metadata["conversation_id"],
 		)
-	}
-}
-
-func legacyBodyForFeedItem(
-	item basemodels.NotificationFeedItem,
-	metadata map[string]string,
-	actorPreviews []*notificationv1.NotificationActor,
-) string {
-	actorOne := ""
-	actorTwo := ""
-	if len(actorPreviews) > 0 {
-		actorOne = firstNonEmpty(
-			notificationDisplayName(actorPreviews[0].DisplayName),
-			actorPreviews[0].Username,
-		)
-	}
-	if len(actorPreviews) > 1 {
-		actorTwo = firstNonEmpty(
-			notificationDisplayName(actorPreviews[1].DisplayName),
-			actorPreviews[1].Username,
-		)
-	}
-	additionalActors := item.DistinctActorCount - len(actorPreviews)
-	if additionalActors < 0 {
-		additionalActors = 0
-	}
-	isGrouped := item.GroupedCount > 1
-
-	switch strings.TrimSpace(item.MessageKey) {
-	case "social_like":
-		return renderGroupedSentence(actorOne, actorTwo, additionalActors, "liked your video", "liked your video", isGrouped)
-	case "follow_received":
-		return renderGroupedSentence(actorOne, actorTwo, additionalActors, "started following you", "started following you", isGrouped)
-	case "social_comment":
-		if isGrouped {
-			return renderGroupedSentence(actorOne, actorTwo, additionalActors, "commented on your video", "commented on your video", true)
-		}
-		if actorOne != "" {
-			return actorOne + " commented:"
-		}
-		return "Commented on your video"
-	case "social_mention":
-		if isGrouped {
-			return renderGroupedSentence(actorOne, actorTwo, additionalActors, "mentioned you in comments", "mentioned you in comments", true)
-		}
-		if actorOne != "" {
-			return actorOne + " mentioned you:"
-		}
-		return "Mentioned you in comments"
-	case "social_reply":
-		if isGrouped {
-			return renderGroupedSentence(actorOne, actorTwo, additionalActors, "replied to your comment", "replied to your comment", true)
-		}
-		if actorOne != "" {
-			return actorOne + " replied to your comment."
-		}
-		return "Replied to your comment."
-	case "quote_received":
-		if actorOne != "" {
-			return actorOne + " sent a quote."
-		}
-		return "Someone sent a quote."
-	case "quote_outcome":
-		if strings.TrimSpace(metadata["quote_status"]) == "accepted" {
-			return "Your quote was accepted."
-		}
-		return firstNonEmpty(metadata["quote_outcome_body"], "Your quote was not selected.")
-	case "quote_quota_refunded":
-		return "Your quote quota has been refunded."
-	case "video_ready":
-		return "Your video is ready to watch."
-	case "milestone":
-		if value := strings.TrimSpace(metadata["milestone_value"]); value != "" {
-			return "You reached " + value + " followers."
-		}
-		return "You reached a new milestone."
-	case "social_trending":
-		return renderGroupedSentence(actorOne, actorTwo, additionalActors, "shared your video", "shared your video", isGrouped)
-	default:
-		return firstNonEmpty(strings.TrimSpace(metadata["message_preview"]), strings.TrimSpace(metadata["body_fallback"]))
 	}
 }
 

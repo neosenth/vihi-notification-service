@@ -296,7 +296,7 @@ func pushCopyInputFromFeedItem(item *models.NotificationFeedItem) i18n.PushCopyI
 	}
 	return i18n.PushCopyInput{
 		FallbackTitle:        fallbackTitle,
-		FallbackBody:         legacyBodyForFeedItem(item),
+		FallbackBody:         fallbackBodyForFeedItem(item),
 		MessageKey:           strings.TrimSpace(item.MessageKey),
 		Headline:             strings.TrimSpace(item.Headline),
 		ActorOne:             actorOne,

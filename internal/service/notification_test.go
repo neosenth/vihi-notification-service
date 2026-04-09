@@ -87,7 +87,7 @@ func TestLegacyBodyForFeedItem_QuoteUsesSentCopyAndFirstName(t *testing.T) {
 		DistinctActorCount: 1,
 		GroupedCount:       1,
 	}
-	got := legacyBodyForFeedItem(item)
+	got := fallbackBodyForFeedItem(item)
 	if got != "Moreca sent a quote." {
 		t.Fatalf("unexpected quote body: %q", got)
 	}

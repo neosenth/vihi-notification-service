@@ -239,7 +239,7 @@ func mergePreviewActors(
 	return out
 }
 
-func legacyBodyForFeedItem(item *models.NotificationFeedItem) string {
+func fallbackBodyForFeedItem(item *models.NotificationFeedItem) string {
 	if item == nil {
 		return ""
 	}
