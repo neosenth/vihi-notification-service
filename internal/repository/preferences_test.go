@@ -8,18 +8,19 @@ import (
 
 func TestPreferenceEnabledForNotificationType(t *testing.T) {
 	base := &models.NotificationPreferences{
-		Likes:            true,
-		Comments:         true,
-		Follows:          true,
-		Mentions:         true,
-		Replies:          true,
-		Messages:         true,
-		VideoUpdates:     true,
-		Marketing:        true,
-		PauseAll:         false,
-		NewGigPostings:   true,
-		QuoteStatusUpdates: true,
-		Newsletter:       true,
+		Likes:                true,
+		Comments:             true,
+		Follows:              true,
+		Mentions:             true,
+		Replies:              true,
+		Messages:             true,
+		VideoUpdates:         true,
+		Marketing:            true,
+		PauseAll:             false,
+		NewGigPostings:       true,
+		NewPostNotifications: true,
+		QuoteStatusUpdates:   true,
+		Newsletter:           true,
 	}
 
 	cases := []struct {
@@ -39,6 +40,12 @@ func TestPreferenceEnabledForNotificationType(t *testing.T) {
 			prefs:     base,
 			notifType: models.NotificationTypeNewGigPosting,
 			want:      true,
+		},
+		{
+			name:      "new post uses dedicated toggle",
+			prefs:     &models.NotificationPreferences{NewPostNotifications: false},
+			notifType: models.NotificationTypeNewPost,
+			want:      false,
 		},
 		{
 			name:      "new quote uses quote status toggle",

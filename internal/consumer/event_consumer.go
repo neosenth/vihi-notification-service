@@ -10,12 +10,16 @@ import (
 	"sync"
 	"time"
 
+	feedv1 "git.xsenth.com/neosenth/vihi-gen-go/feed/v1"
 	gigv1 "git.xsenth.com/neosenth/vihi-gen-go/gig/v1"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/feedclient"
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/gigclient"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/userclient"
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
+	"github.com/redis/go-redis/v9"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -36,6 +40,7 @@ type notificationService interface {
 		targetType string,
 		priority string,
 	) error
+	ShouldSendNotification(ctx context.Context, userID uuid.UUID, notifType string) (bool, error)
 }
 
 type userLookupClient interface {
@@ -50,7 +55,11 @@ type EventConsumer struct {
 	subs         []subjectSubscription
 	notifService notificationService
 	userClient   userLookupClient
+	feedClient   *feedclient.Client
+	gigClient    *gigclient.Client
+	redis        *redis.Client
 	cfg          *config.NATSConfig
+	features     config.FeatureFlags
 	summaryMu    sync.Mutex
 	summaryCache map[uuid.UUID]cachedUserSummary
 }
@@ -67,11 +76,19 @@ func NewEventConsumer(
 	cfg *config.NATSConfig,
 	notifService notificationService,
 	userClient userLookupClient,
+	feedClient *feedclient.Client,
+	gigClient *gigclient.Client,
+	redisClient *redis.Client,
+	features config.FeatureFlags,
 ) *EventConsumer {
 	return &EventConsumer{
 		cfg:          cfg,
 		notifService: notifService,
 		userClient:   userClient,
+		feedClient:   feedClient,
+		gigClient:    gigClient,
+		redis:        redisClient,
+		features:     features,
 	}
 }
 
@@ -83,6 +100,7 @@ func (c *EventConsumer) Start(ctx context.Context) error {
 		c.cfg.Subjects.VideoEvents,
 		c.cfg.Subjects.ChatEvents,
 		c.cfg.Subjects.GigEvents,
+		c.cfg.Subjects.ContentEvents,
 	}
 
 	if len(c.cfg.Servers) == 0 || strings.TrimSpace(strings.Join(c.cfg.Servers, ",")) == "" {
@@ -194,6 +212,8 @@ func (c *EventConsumer) handleMessage(ctx context.Context, subject string, paylo
 		return c.handleChatMessageEvent(ctx, payload)
 	case c.cfg.Subjects.GigEvents:
 		return c.handleGigEvent(ctx, payload)
+	case c.cfg.Subjects.ContentEvents:
+		return c.handleContentCloudEvent(ctx, payload)
 	default:
 		log.Printf("Unknown subject: %s", subject)
 		return nil
@@ -243,6 +263,13 @@ type cloudEventEnvelope struct {
 	ID          string          `json:"id"`
 	Time        string          `json:"time"`
 	Data        json.RawMessage `json:"data"`
+}
+
+type contentPublishedData struct {
+	ContentID  string `json:"content_id"`
+	CreatorID  string `json:"creator_id"`
+	Visibility string `json:"visibility"`
+	State      string `json:"state"`
 }
 
 // Interaction CloudEvent types (match interaction-service publisher; unknown types ignored)
@@ -1076,6 +1103,15 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 
 	switch payload.Event {
 	case gigEventCreated:
+		if c.features.NewPostNotificationsEnabled && c.gigClient != nil && strings.TrimSpace(payload.GigID) != "" {
+			gigs, err := c.gigClient.BatchGetGigsByGigIDs(ctx, []string{payload.GigID})
+			if err != nil {
+				log.Printf("[gig] content overlap lookup failed gig=%s: %v", payload.GigID, err)
+			} else if gig := gigs[payload.GigID]; gig != nil && strings.TrimSpace(gig.GetContentId()) != "" {
+				log.Printf("[gig] suppressing legacy new_gig_posting gig=%s content_id=%s", payload.GigID, gig.GetContentId())
+				return nil
+			}
+		}
 		clientID, err := uuid.Parse(payload.ClientID)
 		if err != nil {
 			return nil
@@ -1285,6 +1321,242 @@ func (c *EventConsumer) fanOutNewGigPostingPush(
 	}
 }
 
+func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []byte) error {
+	if !c.features.NewPostNotificationsEnabled || c.feedClient == nil {
+		return nil
+	}
+	var envelope cloudEventEnvelope
+	if err := json.Unmarshal(payload, &envelope); err != nil {
+		return err
+	}
+	if strings.TrimSpace(envelope.Type) != "content.published" {
+		return nil
+	}
+
+	var data contentPublishedData
+	if err := json.Unmarshal(envelope.Data, &data); err != nil {
+		return err
+	}
+	contentID := strings.TrimSpace(data.ContentID)
+	if contentID == "" {
+		return nil
+	}
+	followingLimit := int32(300)
+	interestLimit := int32(0)
+	totalLimit := int32(300)
+	if c.features.NewPostNotificationsEnableInterestLane {
+		interestLimit = 100
+		totalLimit = 350
+	}
+
+	recipientsResp, err := c.feedClient.GetNotificationRecipientsForContent(ctx, contentID, followingLimit, interestLimit, totalLimit)
+	if err != nil {
+		return err
+	}
+	if recipientsResp == nil || len(recipientsResp.GetRecipients()) == 0 {
+		return nil
+	}
+
+	preview, err := c.feedClient.GetFeedItemByContentID(ctx, contentID)
+	if err != nil {
+		return err
+	}
+
+	creatorRaw := strings.TrimSpace(data.CreatorID)
+	if creatorRaw == "" && preview != nil {
+		creatorRaw = strings.TrimSpace(preview.CreatorID)
+	}
+	creatorID, _ := uuid.Parse(creatorRaw)
+	targetID, _ := uuid.Parse(contentID)
+	title, body := newPostCopy(preview, c.features.NewPostNotificationsEnableInterestLane)
+
+	for _, recipient := range recipientsResp.GetRecipients() {
+		if recipient == nil || strings.TrimSpace(recipient.GetUserId()) == "" {
+			continue
+		}
+		userID, err := uuid.Parse(recipient.GetUserId())
+		if err != nil || userID == uuid.Nil || (creatorID != uuid.Nil && userID == creatorID) {
+			continue
+		}
+		shouldSend, prefErr := c.notifService.ShouldSendNotification(ctx, userID, models.NotificationTypeNewPost)
+		if prefErr != nil {
+			return prefErr
+		}
+		if !shouldSend {
+			continue
+		}
+		lane := notificationLaneLabel(recipient.GetLane())
+		rollback, reserveErr := c.reserveNewPostDelivery(ctx, userID, creatorID, lane)
+		if reserveErr != nil {
+			return reserveErr
+		}
+		if rollback == nil {
+			continue
+		}
+
+		metadata := map[string]string{
+			"event_id":        "content:" + contentID,
+			"type":            "video",
+			"content_id":      contentID,
+			"delivery_lane":   lane,
+			"score":           fmt.Sprintf("%.4f", recipient.GetScore()),
+			"model_version":   recipientsResp.GetModelVersion(),
+			"message_preview": strings.TrimSpace(body),
+		}
+		if creatorID != uuid.Nil {
+			metadata["creator_id"] = creatorID.String()
+		}
+		if preview != nil {
+			if preview.CreatorHandle != "" {
+				metadata["actor_username"] = preview.CreatorHandle
+			}
+			if preview.CreatorName != "" {
+				metadata["actor_display_name"] = preview.CreatorName
+			}
+			if preview.CreatorAvatar != "" {
+				metadata["actor_avatar_url"] = preview.CreatorAvatar
+			}
+			if preview.ThumbnailURL != "" {
+				metadata["thumbnail_url"] = preview.ThumbnailURL
+			}
+			if preview.Caption != "" {
+				metadata["caption"] = preview.Caption
+			}
+			if preview.GigTitle != "" {
+				metadata["gig_title"] = preview.GigTitle
+			}
+			if preview.GigType != "" {
+				metadata["gig_type"] = preview.GigType
+			}
+		}
+
+		if err := c.notifService.CreateNotification(
+			ctx,
+			userID,
+			models.NotificationTypeNewPost,
+			title,
+			body,
+			metadata,
+			creatorID,
+			targetID,
+			"video",
+			models.PriorityNormal,
+		); err != nil {
+			rollback()
+			return err
+		}
+	}
+
+	return nil
+}
+
+func notificationLaneLabel(lane feedv1.NotificationRecipientLane) string {
+	switch lane {
+	case feedv1.NotificationRecipientLane_NOTIFICATION_RECIPIENT_LANE_FOLLOWING:
+		return "following"
+	case feedv1.NotificationRecipientLane_NOTIFICATION_RECIPIENT_LANE_INTEREST:
+		return "interest"
+	default:
+		return "interest"
+	}
+}
+
+func newPostCopy(preview *feedclient.FeedItem, interestLaneEnabled bool) (string, string) {
+	if preview != nil {
+		creator := actorNameFromFields(preview.CreatorName, preview.CreatorHandle)
+		if strings.TrimSpace(preview.GigTitle) != "" {
+			if creator != "" {
+				return "New post", fmt.Sprintf("%s posted: %s", creator, preview.GigTitle)
+			}
+			return "New post", preview.GigTitle
+		}
+		if creator != "" {
+			return "New post", fmt.Sprintf("%s posted something new.", creator)
+		}
+	}
+	if interestLaneEnabled {
+		return "New post", "A creator you may like posted something new."
+	}
+	return "New post", "Someone you follow posted something new."
+}
+
+func (c *EventConsumer) reserveNewPostDelivery(
+	ctx context.Context,
+	userID uuid.UUID,
+	creatorID uuid.UUID,
+	lane string,
+) (func(), error) {
+	if c.redis == nil || userID == uuid.Nil {
+		return func() {}, nil
+	}
+	today := time.Now().UTC().Format("20060102")
+	globalKey := fmt.Sprintf("notifications:new_post:count:%s:all:%s", userID.String(), today)
+	laneKey := fmt.Sprintf("notifications:new_post:count:%s:%s:%s", userID.String(), lane, today)
+	cooldownKey := ""
+	if creatorID != uuid.Nil {
+		cooldownKey = fmt.Sprintf("notifications:new_post:cooldown:%s:%s", userID.String(), creatorID.String())
+	}
+
+	release := func(keys []string, cooldown bool) func() {
+		return func() {
+			for _, key := range keys {
+				if val, err := c.redis.Decr(ctx, key).Result(); err == nil && val <= 0 {
+					_ = c.redis.Del(ctx, key).Err()
+				}
+			}
+			if cooldown && cooldownKey != "" {
+				_ = c.redis.Del(ctx, cooldownKey).Err()
+			}
+		}
+	}
+
+	incremented := make([]string, 0, 2)
+	globalCount, err := c.redis.Incr(ctx, globalKey).Result()
+	if err != nil {
+		return nil, err
+	}
+	incremented = append(incremented, globalKey)
+	if globalCount == 1 {
+		_ = c.redis.Expire(ctx, globalKey, 48*time.Hour).Err()
+	}
+	if globalCount > 6 {
+		release(incremented, false)()
+		return nil, nil
+	}
+
+	laneCount, err := c.redis.Incr(ctx, laneKey).Result()
+	if err != nil {
+		release(incremented, false)()
+		return nil, err
+	}
+	incremented = append(incremented, laneKey)
+	if laneCount == 1 {
+		_ = c.redis.Expire(ctx, laneKey, 48*time.Hour).Err()
+	}
+	laneCap := int64(5)
+	if lane == "interest" {
+		laneCap = 2
+	}
+	if laneCount > laneCap {
+		release(incremented, false)()
+		return nil, nil
+	}
+
+	if cooldownKey != "" {
+		ok, err := c.redis.SetNX(ctx, cooldownKey, "1", 12*time.Hour).Result()
+		if err != nil {
+			release(incremented, false)()
+			return nil, err
+		}
+		if !ok {
+			release(incremented, false)()
+			return nil, nil
+		}
+		return release(incremented, true), nil
+	}
+	return release(incremented, false), nil
+}
+
 func deriveDurableName(base, subject string) string {
 	switch subject {
 	case "vihi.user.events.v1":
@@ -1293,6 +1565,8 @@ func deriveDurableName(base, subject string) string {
 		return base + "-chat"
 	case "vihi.gig.events.v1":
 		return base + "-gig"
+	case "vihi.content.events.v1":
+		return base + "-content"
 	default:
 		return base
 	}
@@ -1308,6 +1582,8 @@ func streamForSubject(subject string) (string, error) {
 		return "USER_CHAT_EVENTS", nil
 	case "vihi.gig.events.v1", "vihi.share.events.v1":
 		return "GIG_SHARE_EVENTS", nil
+	case "vihi.content.events.v1":
+		return "CONTENT_EVENTS", nil
 	default:
 		return "", fmt.Errorf("unknown stream for subject %q", subject)
 	}

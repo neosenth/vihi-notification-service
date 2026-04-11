@@ -27,7 +27,7 @@ func (r *PreferencesRepository) GetPreferences(ctx context.Context, userID uuid.
 	query := `
 		SELECT user_id, likes, comments, follows, mentions, replies, messages,
 		       video_updates, marketing, quiet_hours_start, quiet_hours_end, locale,
-		       pause_all, new_gig_postings, quote_status_updates, newsletter, updated_at
+		       pause_all, new_gig_postings, new_post_notifications, quote_status_updates, newsletter, updated_at
 		FROM notification_preferences
 		WHERE user_id = $1
 	`
@@ -43,21 +43,22 @@ func (r *PreferencesRepository) GetPreferences(ctx context.Context, userID uuid.
 
 func (r *PreferencesRepository) defaultPreferences(userID uuid.UUID) *models.NotificationPreferences {
 	return &models.NotificationPreferences{
-		UserID:           userID,
-		Likes:            true,
-		Comments:         true,
-		Follows:          true,
-		Mentions:         true,
-		Replies:          true,
-		Messages:         true,
-		VideoUpdates:     true,
-		Marketing:        false,
-		Locale:           "en",
-		PauseAll:         false,
-		NewGigPostings:   true,
-		QuoteStatusUpdates: true,
-		Newsletter:       false,
-		UpdatedAt:        time.Time{},
+		UserID:               userID,
+		Likes:                true,
+		Comments:             true,
+		Follows:              true,
+		Mentions:             true,
+		Replies:              true,
+		Messages:             true,
+		VideoUpdates:         true,
+		Marketing:            false,
+		Locale:               "en",
+		PauseAll:             false,
+		NewGigPostings:       true,
+		NewPostNotifications: true,
+		QuoteStatusUpdates:   true,
+		Newsletter:           false,
+		UpdatedAt:            time.Time{},
 	}
 }
 
@@ -67,9 +68,9 @@ func (r *PreferencesRepository) UpdatePreferences(ctx context.Context, prefs *mo
 		INSERT INTO notification_preferences (
 			user_id, likes, comments, follows, mentions, replies, messages,
 			video_updates, marketing, quiet_hours_start, quiet_hours_end, locale,
-			pause_all, new_gig_postings, quote_status_updates, newsletter
+			pause_all, new_gig_postings, new_post_notifications, quote_status_updates, newsletter
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
 		)
 		ON CONFLICT (user_id) DO UPDATE SET
 			likes = EXCLUDED.likes,
@@ -85,6 +86,7 @@ func (r *PreferencesRepository) UpdatePreferences(ctx context.Context, prefs *mo
 			locale = EXCLUDED.locale,
 			pause_all = EXCLUDED.pause_all,
 			new_gig_postings = EXCLUDED.new_gig_postings,
+			new_post_notifications = EXCLUDED.new_post_notifications,
 			quote_status_updates = EXCLUDED.quote_status_updates,
 			newsletter = EXCLUDED.newsletter,
 			updated_at = NOW()
@@ -105,7 +107,7 @@ func (r *PreferencesRepository) UpdatePreferences(ctx context.Context, prefs *mo
 	_, err := r.db.ExecContext(ctx, query,
 		prefs.UserID, prefs.Likes, prefs.Comments, prefs.Follows, prefs.Mentions,
 		prefs.Replies, prefs.Messages, prefs.VideoUpdates, prefs.Marketing,
-		quietStart, quietEnd, prefs.Locale, prefs.PauseAll, prefs.NewGigPostings,
+		quietStart, quietEnd, prefs.Locale, prefs.PauseAll, prefs.NewGigPostings, prefs.NewPostNotifications,
 		prefs.QuoteStatusUpdates, prefs.Newsletter,
 	)
 
@@ -146,6 +148,8 @@ func preferenceEnabledForNotificationType(
 		return prefs.VideoUpdates
 	case models.NotificationTypeNewGigPosting:
 		return prefs.NewGigPostings
+	case models.NotificationTypeNewPost:
+		return prefs.NewPostNotifications
 	case models.NotificationTypeNewQuote,
 		models.NotificationTypeQuoteAccepted,
 		models.NotificationTypeQuoteRejected,

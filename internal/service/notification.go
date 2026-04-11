@@ -261,6 +261,17 @@ func (s *NotificationService) CreateNotification(
 	return nil
 }
 
+func (s *NotificationService) ShouldSendNotification(
+	ctx context.Context,
+	userID uuid.UUID,
+	notificationType string,
+) (bool, error) {
+	if s.prefsRepo == nil {
+		return true, nil
+	}
+	return s.prefsRepo.ShouldSendNotification(ctx, userID, notificationType)
+}
+
 func pushCopyInputFromFeedItem(item *models.NotificationFeedItem) i18n.PushCopyInput {
 	if item == nil {
 		return i18n.PushCopyInput{

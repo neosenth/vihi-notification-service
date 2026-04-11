@@ -75,23 +75,24 @@ type Device struct {
 
 // NotificationPreferences represents user notification preferences
 type NotificationPreferences struct {
-	UserID             uuid.UUID  `db:"user_id"`
-	Likes              bool       `db:"likes"`
-	Comments           bool       `db:"comments"`
-	Follows            bool       `db:"follows"`
-	Mentions           bool       `db:"mentions"`
-	Replies            bool       `db:"replies"`
-	Messages           bool       `db:"messages"`
-	VideoUpdates       bool       `db:"video_updates"`
-	Marketing          bool       `db:"marketing"`
-	QuietHoursStart    NullString `db:"quiet_hours_start"`
-	QuietHoursEnd      NullString `db:"quiet_hours_end"`
-	Locale             string     `db:"locale"`
-	PauseAll           bool       `db:"pause_all"`
-	NewGigPostings     bool       `db:"new_gig_postings"`
-	QuoteStatusUpdates bool       `db:"quote_status_updates"`
-	Newsletter         bool       `db:"newsletter"`
-	UpdatedAt          time.Time  `db:"updated_at"`
+	UserID               uuid.UUID  `db:"user_id"`
+	Likes                bool       `db:"likes"`
+	Comments             bool       `db:"comments"`
+	Follows              bool       `db:"follows"`
+	Mentions             bool       `db:"mentions"`
+	Replies              bool       `db:"replies"`
+	Messages             bool       `db:"messages"`
+	VideoUpdates         bool       `db:"video_updates"`
+	Marketing            bool       `db:"marketing"`
+	QuietHoursStart      NullString `db:"quiet_hours_start"`
+	QuietHoursEnd        NullString `db:"quiet_hours_end"`
+	Locale               string     `db:"locale"`
+	PauseAll             bool       `db:"pause_all"`
+	NewGigPostings       bool       `db:"new_gig_postings"`
+	NewPostNotifications bool       `db:"new_post_notifications"`
+	QuoteStatusUpdates   bool       `db:"quote_status_updates"`
+	Newsletter           bool       `db:"newsletter"`
+	UpdatedAt            time.Time  `db:"updated_at"`
 }
 
 // NullString is a helper type for nullable strings
@@ -161,6 +162,7 @@ const (
 	NotificationTypeNewsletter    = "newsletter"
 	NotificationTypeMarketing     = "marketing"
 	NotificationTypeNewGigPosting = "new_gig_posting"
+	NotificationTypeNewPost       = "new_post"
 	// Gig / gig economy
 	NotificationTypeNewQuote      = "new_quote"
 	NotificationTypeQuoteAccepted = "quote_accepted"

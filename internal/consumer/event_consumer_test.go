@@ -347,6 +347,17 @@ func (f *fakeNotificationService) CreateNotification(
 	return nil
 }
 
+func (f *fakeNotificationService) ShouldSendNotification(
+	_ context.Context,
+	userID uuid.UUID,
+	_ string,
+) (bool, error) {
+	if allowed, ok := f.allowed[userID]; ok {
+		return allowed, nil
+	}
+	return true, nil
+}
+
 type fakeUserLookupClient struct {
 	followersByOffset   map[int][]uuid.UUID
 	getFollowersCalls   int

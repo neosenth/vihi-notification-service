@@ -19,6 +19,9 @@ type Config struct {
 	NATS     NATSConfig
 	FCM      FCMConfig
 	User     UserServiceConfig
+	Feed     FeedServiceConfig
+	Gig      GigServiceConfig
+	Features FeatureFlags
 }
 
 // ServiceConfig holds server settings
@@ -82,12 +85,28 @@ type NATSSubjects struct {
 	VideoEvents       string // Video lifecycle: processed, etc.
 	ChatEvents        string // Chat events: message, reactions, etc.
 	GigEvents         string // Gig/gig events: quote placed, accepted, hired, etc.
+	ContentEvents     string // Content lifecycle: published, updated, etc.
 }
 
 // UserServiceConfig holds InternalUserService connection settings.
 type UserServiceConfig struct {
 	URL     string
 	Timeout time.Duration
+}
+
+type FeedServiceConfig struct {
+	URL     string
+	Timeout time.Duration
+}
+
+type GigServiceConfig struct {
+	URL     string
+	Timeout time.Duration
+}
+
+type FeatureFlags struct {
+	NewPostNotificationsEnabled            bool
+	NewPostNotificationsEnableInterestLane bool
 }
 
 // FCMConfig holds Firebase Cloud Messaging settings
@@ -135,6 +154,7 @@ func Load() (*Config, error) {
 				VideoEvents:       getEnvOrDefault("NATS_SUBJECT_VIDEO_EVENTS", "vihi.video.processing.events.v1"),
 				ChatEvents:        getEnvOrDefault("NATS_SUBJECT_CHAT_EVENTS", "vihi.chat.events.v1"),
 				GigEvents:         getEnvOrDefault("NATS_SUBJECT_GIG_EVENTS", "vihi.gig.events.v1"),
+				ContentEvents:     getEnvOrDefault("NATS_SUBJECT_CONTENT_EVENTS", "vihi.content.events.v1"),
 			},
 		},
 		FCM: FCMConfig{
@@ -144,6 +164,18 @@ func Load() (*Config, error) {
 		User: UserServiceConfig{
 			URL:     getEnvOrDefault("USER_SERVICE_URL", "http://localhost:8001"),
 			Timeout: getEnvAsDurationOrDefault("USER_SERVICE_TIMEOUT", 5*time.Second),
+		},
+		Feed: FeedServiceConfig{
+			URL:     getEnvOrDefault("FEED_SERVICE_URL", "http://localhost:8003"),
+			Timeout: getEnvAsDurationOrDefault("FEED_SERVICE_TIMEOUT", 5*time.Second),
+		},
+		Gig: GigServiceConfig{
+			URL:     getEnvOrDefault("GIG_SERVICE_URL", "http://localhost:8004"),
+			Timeout: getEnvAsDurationOrDefault("GIG_SERVICE_TIMEOUT", 5*time.Second),
+		},
+		Features: FeatureFlags{
+			NewPostNotificationsEnabled:            getEnvAsBoolOrDefault("NEW_POST_NOTIFICATIONS_ENABLED", false),
+			NewPostNotificationsEnableInterestLane: getEnvAsBoolOrDefault("NEW_POST_NOTIFICATIONS_ENABLE_INTEREST_LANE", false),
 		},
 	}
 
@@ -199,6 +231,18 @@ func (c *Config) Validate() error {
 	}
 	if c.User.Timeout <= 0 {
 		return fmt.Errorf("USER_SERVICE_TIMEOUT must be positive")
+	}
+	if err := validateUpstreamServiceURL("FEED_SERVICE_URL", c.Feed.URL); err != nil {
+		return err
+	}
+	if c.Feed.Timeout <= 0 {
+		return fmt.Errorf("FEED_SERVICE_TIMEOUT must be positive")
+	}
+	if err := validateUpstreamServiceURL("GIG_SERVICE_URL", c.Gig.URL); err != nil {
+		return err
+	}
+	if c.Gig.Timeout <= 0 {
+		return fmt.Errorf("GIG_SERVICE_TIMEOUT must be positive")
 	}
 	return nil
 }

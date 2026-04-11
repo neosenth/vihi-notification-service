@@ -915,6 +915,8 @@ func typeToProtoKind(notificationType string) notificationv1.NotificationKind {
 		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTA_REFUNDED
 	case basemodels.NotificationTypeVideoReady:
 		return notificationv1.NotificationKind_NOTIFICATION_KIND_VIDEO_WORKFLOW
+	case basemodels.NotificationTypeNewPost:
+		return notificationv1.NotificationKind_NOTIFICATION_KIND_NEW_POST
 	case basemodels.NotificationTypeNewGigPosting,
 		basemodels.NotificationTypeSmartMessage,
 		basemodels.NotificationTypeHired,
@@ -988,19 +990,20 @@ func targetTypeToProto(targetType string) notificationv1.NotificationTargetType 
 
 func preferencesToProto(p *basemodels.NotificationPreferences) *notificationv1.NotificationPreferences {
 	prefs := &notificationv1.NotificationPreferences{
-		Likes:              p.Likes,
-		Comments:           p.Comments,
-		Follows:            p.Follows,
-		Mentions:           p.Mentions,
-		Replies:            p.Replies,
-		Messages:           p.Messages,
-		VideoUpdates:       p.VideoUpdates,
-		Marketing:          p.Marketing,
-		Locale:             p.Locale,
-		PauseAll:           p.PauseAll,
-		NewGigPostings:     p.NewGigPostings,
-		QuoteStatusUpdates: p.QuoteStatusUpdates,
-		Newsletter:         p.Newsletter,
+		Likes:                p.Likes,
+		Comments:             p.Comments,
+		Follows:              p.Follows,
+		Mentions:             p.Mentions,
+		Replies:              p.Replies,
+		Messages:             p.Messages,
+		VideoUpdates:         p.VideoUpdates,
+		Marketing:            p.Marketing,
+		Locale:               p.Locale,
+		PauseAll:             p.PauseAll,
+		NewGigPostings:       p.NewGigPostings,
+		NewPostNotifications: p.NewPostNotifications,
+		QuoteStatusUpdates:   p.QuoteStatusUpdates,
+		Newsletter:           p.Newsletter,
 	}
 	if p.QuietHoursStart.Valid {
 		prefs.QuietHoursStart = p.QuietHoursStart.String
@@ -1013,19 +1016,20 @@ func preferencesToProto(p *basemodels.NotificationPreferences) *notificationv1.N
 
 func preferencesFromProto(p *notificationv1.NotificationPreferences) *basemodels.NotificationPreferences {
 	prefs := &basemodels.NotificationPreferences{
-		Likes:              p.Likes,
-		Comments:           p.Comments,
-		Follows:            p.Follows,
-		Mentions:           p.Mentions,
-		Replies:            p.Replies,
-		Messages:           p.Messages,
-		VideoUpdates:       p.VideoUpdates,
-		Marketing:          p.Marketing,
-		Locale:             p.Locale,
-		PauseAll:           p.PauseAll,
-		NewGigPostings:     p.NewGigPostings,
-		QuoteStatusUpdates: p.QuoteStatusUpdates,
-		Newsletter:         p.Newsletter,
+		Likes:                p.Likes,
+		Comments:             p.Comments,
+		Follows:              p.Follows,
+		Mentions:             p.Mentions,
+		Replies:              p.Replies,
+		Messages:             p.Messages,
+		VideoUpdates:         p.VideoUpdates,
+		Marketing:            p.Marketing,
+		Locale:               p.Locale,
+		PauseAll:             p.PauseAll,
+		NewGigPostings:       p.NewGigPostings,
+		NewPostNotifications: p.NewPostNotifications,
+		QuoteStatusUpdates:   p.QuoteStatusUpdates,
+		Newsletter:           p.Newsletter,
 	}
 	if p.QuietHoursStart != "" {
 		prefs.QuietHoursStart = basemodels.NullString{NullString: sql.NullString{String: p.QuietHoursStart, Valid: true}}

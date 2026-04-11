@@ -27,6 +27,7 @@ const (
 	messageKeyVideoReady   = "video_ready"
 	messageKeyMilestone    = "milestone"
 	messageKeyTrending     = "social_trending"
+	messageKeyNewPost      = "creator_new_post"
 	messageKeySystem       = "system"
 )
 
@@ -65,6 +66,8 @@ func feedMessageKey(notifType string) string {
 		return messageKeyMilestone
 	case models.NotificationTypeTrending:
 		return messageKeyTrending
+	case models.NotificationTypeNewPost:
+		return messageKeyNewPost
 	default:
 		return messageKeySystem
 	}
@@ -314,6 +317,14 @@ func fallbackBodyForFeedItem(item *models.NotificationFeedItem) string {
 		return "You reached a new milestone."
 	case messageKeyTrending:
 		return renderGroupedSentence(actorOne, actorTwo, additionalActors, "shared your video", "shared your video", isGrouped)
+	case messageKeyNewPost:
+		if creator := firstNonEmpty(metadata["actor_display_name"], metadata["actor_username"]); creator != "" {
+			if title := strings.TrimSpace(metadata["gig_title"]); title != "" {
+				return fmt.Sprintf("%s posted: %s", creator, title)
+			}
+			return fmt.Sprintf("%s posted something new.", creator)
+		}
+		return firstNonEmpty(strings.TrimSpace(metadata["message_preview"]), "A creator you may like posted something new.")
 	default:
 		return firstNonEmpty(strings.TrimSpace(metadata["message_preview"]), strings.TrimSpace(metadata["body_fallback"]))
 	}
