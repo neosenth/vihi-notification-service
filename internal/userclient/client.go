@@ -101,7 +101,7 @@ func (c *Client) GetUserSummary(ctx context.Context, userID uuid.UUID) (*UserSum
 	return userToSummary(resp.Msg.User), nil
 }
 
-func userToSummary(user *userv1.User) *UserSummary {
+func userToSummary(user *userv1.InternalUser) *UserSummary {
 	displayName := strings.TrimSpace(user.FirstName + " " + user.LastName)
 	if displayName == "" {
 		displayName = user.Username
