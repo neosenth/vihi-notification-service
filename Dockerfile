@@ -24,11 +24,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
     -ldflags="-s -w" \
     -o server \
-    ./cmd/server && \
-    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
-    -ldflags="-s -w" \
-    -o preflight \
-    ./cmd/preflight
+    ./cmd/server
 
 # Migrate stage - get golang-migrate binary
 FROM migrate/migrate:v4.19.1 AS migrate
@@ -49,7 +45,6 @@ WORKDIR /app
 
 # Copy binary from builder
 COPY --from=builder /build/server .
-COPY --from=builder /build/preflight .
 
 # Copy migrations
 COPY --from=builder /build/migrations ./migrations
