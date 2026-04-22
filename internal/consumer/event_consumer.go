@@ -1419,8 +1419,8 @@ func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []b
 			if preview.ThumbnailURL != "" {
 				metadata["thumbnail_url"] = preview.ThumbnailURL
 			}
-			if preview.Caption != "" {
-				metadata["caption"] = preview.Caption
+			if preview.Body != "" {
+				metadata["body"] = preview.Body
 			}
 			if preview.GigTitle != "" {
 				metadata["gig_title"] = preview.GigTitle

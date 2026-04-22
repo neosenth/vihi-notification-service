@@ -26,7 +26,7 @@ type FeedItem struct {
 	CreatorName   string
 	CreatorHandle string
 	CreatorAvatar string
-	Caption       string
+	Body          string
 	ThumbnailURL  string
 	GigTitle      string
 	GigType       string
@@ -78,7 +78,7 @@ func (c *Client) GetFeedItemByContentID(ctx context.Context, contentID string) (
 	out := &FeedItem{
 		ContentID:    item.GetContentId(),
 		CreatorID:    item.GetCreatorId(),
-		Caption:      strings.TrimSpace(item.GetCaption()),
+		Body:         localizedText(item.GetBody()),
 		ThumbnailURL: strings.TrimSpace(item.GetThumbnailUrl()),
 	}
 	if item.Creator != nil {
@@ -91,10 +91,23 @@ func (c *Client) GetFeedItemByContentID(ctx context.Context, contentID string) (
 		if value := strings.TrimPrefix(item.Gig.GetGigType().String(), "GIG_TYPE_"); value != "" && value != "UNSPECIFIED" {
 			gigType = strings.ToLower(value)
 		}
-		out.GigTitle = strings.TrimSpace(item.Gig.Title)
+		out.GigTitle = localizedText(item.Gig.Title)
 		out.GigType = gigType
 	}
 	return out, nil
+}
+
+func localizedText(text interface {
+	GetDisplayText() string
+	GetSourceText() string
+}) string {
+	if text == nil {
+		return ""
+	}
+	if display := strings.TrimSpace(text.GetDisplayText()); display != "" {
+		return display
+	}
+	return strings.TrimSpace(text.GetSourceText())
 }
 
 func firstNonEmpty(values ...string) string {
