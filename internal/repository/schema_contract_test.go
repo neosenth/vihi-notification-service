@@ -12,7 +12,6 @@ func TestNotificationMigrationsUsePlainPostgresInboxSchema(t *testing.T) {
 
 	root := filepath.Join("..", "..")
 	initial := mustReadFile(t, filepath.Join(root, "migrations", "000001_init.up.sql"))
-	cutover := mustReadFile(t, filepath.Join(root, "migrations", "000003_immutable_notifications_cut.up.sql"))
 
 	if strings.Contains(initial, "timescaledb") {
 		t.Fatalf("initial migration should not depend on timescaledb")
@@ -26,8 +25,14 @@ func TestNotificationMigrationsUsePlainPostgresInboxSchema(t *testing.T) {
 	if !strings.Contains(initial, "CREATE UNIQUE INDEX uq_notifications_user_type_source_event") {
 		t.Fatalf("initial migration must enforce immutable notification idempotency")
 	}
-	if strings.Contains(cutover, "CREATE UNIQUE INDEX IF NOT EXISTS uq_notifications_user_type_source_event") {
-		t.Fatalf("cutover migration must not recreate the old hypertable-unsafe unique index")
+	if strings.Contains(initial, "CREATE UNIQUE INDEX IF NOT EXISTS uq_notifications_user_type_source_event") {
+		t.Fatalf("initial migration must not recreate the old hypertable-unsafe unique index")
+	}
+	if !strings.Contains(initial, "CREATE TABLE IF NOT EXISTS notification_feed_items") {
+		t.Fatalf("initial migration must create grouped feed projection table")
+	}
+	if !strings.Contains(initial, "new_post_notifications BOOLEAN NOT NULL DEFAULT TRUE") {
+		t.Fatalf("initial migration must include new post notification preference")
 	}
 }
 
