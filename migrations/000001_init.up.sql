@@ -67,7 +67,7 @@ CREATE TABLE notification_preferences (
     marketing BOOLEAN DEFAULT FALSE,
     quiet_hours_start TIME,
     quiet_hours_end TIME,
-    locale VARCHAR(10) DEFAULT 'en',
+    locale VARCHAR(10) DEFAULT 'en-IN',
     pause_all BOOLEAN DEFAULT FALSE,
     new_gig_postings BOOLEAN DEFAULT TRUE,
     quote_status_updates BOOLEAN DEFAULT TRUE,

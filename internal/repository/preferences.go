@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/locale"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
@@ -52,7 +53,7 @@ func (r *PreferencesRepository) defaultPreferences(userID uuid.UUID) *models.Not
 		Messages:             true,
 		VideoUpdates:         true,
 		Marketing:            false,
-		Locale:               "en",
+		Locale:               locale.Default,
 		PauseAll:             false,
 		NewGigPostings:       true,
 		NewPostNotifications: true,
@@ -64,6 +65,7 @@ func (r *PreferencesRepository) defaultPreferences(userID uuid.UUID) *models.Not
 
 // UpdatePreferences updates user preferences
 func (r *PreferencesRepository) UpdatePreferences(ctx context.Context, prefs *models.NotificationPreferences) error {
+	prefs.Locale = locale.Normalize(prefs.Locale, locale.Default)
 	query := `
 		INSERT INTO notification_preferences (
 			user_id, likes, comments, follows, mentions, replies, messages,

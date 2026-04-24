@@ -9,6 +9,7 @@ import (
 	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"golang.org/x/text/language"
 
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/locale"
 	"github.com/BurntSushi/toml"
 )
 
@@ -143,20 +144,17 @@ func strictT(lz *i18n.Localizer, msgID string, tplData any) string {
 }
 
 func normalizeNotificationLocale(locale string) string {
-	loc := strings.TrimSpace(strings.ToLower(locale))
-	if loc == "" {
-		return "en"
-	}
-	loc = strings.ReplaceAll(loc, "_", "-")
-	if idx := strings.Index(loc, "-"); idx > 0 {
-		loc = loc[:idx]
-	}
+	loc := locale2Base(locale)
 	for _, supported := range supportedNotificationLocales {
 		if loc == supported {
 			return loc
 		}
 	}
 	return "en"
+}
+
+func locale2Base(value string) string {
+	return locale.BaseLanguage(value)
 }
 
 func validateRequiredNotificationTranslations() {
