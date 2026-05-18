@@ -922,6 +922,7 @@ func typeToProtoKind(notificationType string) notificationv1.NotificationKind {
 		basemodels.NotificationTypeHired,
 		basemodels.NotificationTypeGigCompleted,
 		basemodels.NotificationTypeGigCancelled,
+		basemodels.NotificationTypeSelfieVerification,
 		basemodels.NotificationTypeNewsletter,
 		basemodels.NotificationTypeMarketing:
 		return notificationv1.NotificationKind_NOTIFICATION_KIND_SYSTEM

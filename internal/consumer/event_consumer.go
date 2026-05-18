@@ -101,6 +101,7 @@ func (c *EventConsumer) Start(ctx context.Context) error {
 		c.cfg.Subjects.ChatEvents,
 		c.cfg.Subjects.GigEvents,
 		c.cfg.Subjects.ContentEvents,
+		c.cfg.Subjects.VerificationEvents,
 	}
 
 	if len(c.cfg.Servers) == 0 || strings.TrimSpace(strings.Join(c.cfg.Servers, ",")) == "" {
@@ -214,6 +215,8 @@ func (c *EventConsumer) handleMessage(ctx context.Context, subject string, paylo
 		return c.handleGigEvent(ctx, payload)
 	case c.cfg.Subjects.ContentEvents:
 		return c.handleContentCloudEvent(ctx, payload)
+	case c.cfg.Subjects.VerificationEvents:
+		return c.handleVerificationCloudEvent(ctx, payload)
 	default:
 		log.Printf("Unknown subject: %s", subject)
 		return nil
@@ -270,6 +273,19 @@ type contentPublishedData struct {
 	CreatorID  string `json:"creator_id"`
 	Visibility string `json:"visibility"`
 	State      string `json:"state"`
+}
+
+type verificationSelfieStatusData struct {
+	EventID             string `json:"event_id"`
+	UserID              string `json:"user_id"`
+	AttemptID           string `json:"attempt_id"`
+	VerificationType    string `json:"verification_type"`
+	Status              string `json:"status"`
+	FailureCode         string `json:"failure_code,omitempty"`
+	SelfieCooldownUntil int64  `json:"selfie_cooldown_until,omitempty"`
+	DeepLink            string `json:"deep_link"`
+	Route               string `json:"route"`
+	OccurredAt          int64  `json:"occurred_at"`
 }
 
 // Interaction CloudEvent types (match interaction-service publisher; unknown types ignored)
@@ -1450,6 +1466,82 @@ func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []b
 	return nil
 }
 
+func (c *EventConsumer) handleVerificationCloudEvent(ctx context.Context, payload []byte) error {
+	var envelope cloudEventEnvelope
+	if err := json.Unmarshal(payload, &envelope); err != nil {
+		return err
+	}
+	if strings.TrimSpace(envelope.Type) != "vihi.verification.selfie.status_changed" {
+		return nil
+	}
+	var data verificationSelfieStatusData
+	if err := json.Unmarshal(envelope.Data, &data); err != nil {
+		return err
+	}
+	if strings.TrimSpace(data.VerificationType) != "selfie_liveness" {
+		return nil
+	}
+	userID, err := uuid.Parse(strings.TrimSpace(data.UserID))
+	if err != nil || userID == uuid.Nil {
+		return nil
+	}
+	attemptID, _ := uuid.Parse(strings.TrimSpace(data.AttemptID))
+	status := strings.TrimSpace(data.Status)
+	title, body := verificationSelfieCopy(status, data.SelfieCooldownUntil)
+	eventID := strings.TrimSpace(data.EventID)
+	if eventID == "" {
+		eventID = strings.TrimSpace(envelope.ID)
+	}
+	if eventID == "" {
+		eventID = "selfie:" + strings.TrimSpace(data.AttemptID) + ":" + status
+	}
+	metadata := map[string]string{
+		"event_id":          eventID,
+		"type":              models.NotificationTypeSelfieVerification,
+		"verification_type": "selfie_liveness",
+		"status":            status,
+		"route":             "identity_verification",
+		"deep_link":         firstNonEmpty(data.DeepLink, "vihi://settings/identity-verification"),
+		"action_id":         "OPEN_IDENTITY_VERIFICATION",
+		"action_deep_link":  firstNonEmpty(data.DeepLink, "vihi://settings/identity-verification"),
+	}
+	if data.AttemptID != "" {
+		metadata["attempt_id"] = data.AttemptID
+	}
+	if data.FailureCode != "" {
+		metadata["failure_code"] = data.FailureCode
+	}
+	if data.SelfieCooldownUntil > 0 {
+		metadata["selfie_cooldown_until"] = strconv.FormatInt(data.SelfieCooldownUntil, 10)
+	}
+	return c.notifService.CreateNotification(
+		ctx,
+		userID,
+		models.NotificationTypeSelfieVerification,
+		title,
+		body,
+		metadata,
+		uuid.Nil,
+		attemptID,
+		"verification",
+		models.PriorityHigh,
+	)
+}
+
+func verificationSelfieCopy(status string, cooldownUntil int64) (string, string) {
+	switch strings.TrimSpace(status) {
+	case "verified":
+		return "Selfie verified", "You can now quote on gigs."
+	case "rejected", "failed":
+		if cooldownUntil > 0 {
+			return "Selfie check failed", "Please wait a little before trying again."
+		}
+		return "Selfie check failed", "Please try again with one clear face in good light."
+	default:
+		return "Selfie verification updated", "Open identity verification to see the latest status."
+	}
+}
+
 func notificationLaneLabel(lane feedv1.NotificationRecipientLane) string {
 	switch lane {
 	case feedv1.NotificationRecipientLane_NOTIFICATION_RECIPIENT_LANE_FOLLOWING:
@@ -1584,6 +1676,8 @@ func streamForSubject(subject string) (string, error) {
 		return "GIG_SHARE_EVENTS", nil
 	case "vihi.content.events.v1":
 		return "CONTENT_EVENTS", nil
+	case "vihi.verification.events.v1":
+		return "VERIFICATION_EVENTS", nil
 	default:
 		return "", fmt.Errorf("unknown stream for subject %q", subject)
 	}

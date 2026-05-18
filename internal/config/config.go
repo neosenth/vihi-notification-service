@@ -80,12 +80,13 @@ type NATSConfig struct {
 
 // NATSSubjects defines the NATS subjects to consume
 type NATSSubjects struct {
-	InteractionEvents string // Like/comment/share (CloudEvents)
-	UserEvents        string // User events: follow, etc.
-	VideoEvents       string // Video lifecycle: processed, etc.
-	ChatEvents        string // Chat events: message, reactions, etc.
-	GigEvents         string // Gig/gig events: quote placed, accepted, hired, etc.
-	ContentEvents     string // Content lifecycle: published, updated, etc.
+	InteractionEvents  string // Like/comment/share (CloudEvents)
+	UserEvents         string // User events: follow, etc.
+	VideoEvents        string // Video lifecycle: processed, etc.
+	ChatEvents         string // Chat events: message, reactions, etc.
+	GigEvents          string // Gig/gig events: quote placed, accepted, hired, etc.
+	ContentEvents      string // Content lifecycle: published, updated, etc.
+	VerificationEvents string // Verification status events
 }
 
 // UserServiceConfig holds InternalUserService connection settings.
@@ -149,12 +150,13 @@ func Load() (*Config, error) {
 			AuthToken: getEnvOrDefault("NATS_AUTH_TOKEN", ""),
 			Durable:   getEnvOrDefault("NATS_DURABLE", "notification-service"),
 			Subjects: NATSSubjects{
-				InteractionEvents: getEnvOrDefault("NATS_SUBJECT_INTERACTION_EVENTS", "vihi.interaction.engagement.events.v1"),
-				UserEvents:        getEnvOrDefault("NATS_SUBJECT_USER_EVENTS", "vihi.user.events.v1"),
-				VideoEvents:       getEnvOrDefault("NATS_SUBJECT_VIDEO_EVENTS", "vihi.video.processing.events.v1"),
-				ChatEvents:        getEnvOrDefault("NATS_SUBJECT_CHAT_EVENTS", "vihi.chat.events.v1"),
-				GigEvents:         getEnvOrDefault("NATS_SUBJECT_GIG_EVENTS", "vihi.gig.events.v1"),
-				ContentEvents:     getEnvOrDefault("NATS_SUBJECT_CONTENT_EVENTS", "vihi.content.events.v1"),
+				InteractionEvents:  getEnvOrDefault("NATS_SUBJECT_INTERACTION_EVENTS", "vihi.interaction.engagement.events.v1"),
+				UserEvents:         getEnvOrDefault("NATS_SUBJECT_USER_EVENTS", "vihi.user.events.v1"),
+				VideoEvents:        getEnvOrDefault("NATS_SUBJECT_VIDEO_EVENTS", "vihi.video.processing.events.v1"),
+				ChatEvents:         getEnvOrDefault("NATS_SUBJECT_CHAT_EVENTS", "vihi.chat.events.v1"),
+				GigEvents:          getEnvOrDefault("NATS_SUBJECT_GIG_EVENTS", "vihi.gig.events.v1"),
+				ContentEvents:      getEnvOrDefault("NATS_SUBJECT_CONTENT_EVENTS", "vihi.content.events.v1"),
+				VerificationEvents: getEnvOrDefault("NATS_SUBJECT_VERIFICATION_EVENTS", "vihi.verification.events.v1"),
 			},
 		},
 		FCM: FCMConfig{

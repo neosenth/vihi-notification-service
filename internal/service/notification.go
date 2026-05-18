@@ -929,6 +929,8 @@ func isValidActionDeepLink(actionID string, rawLink string) bool {
 		return resource == "quote"
 	case "OPEN_CHAT":
 		return resource == "chat"
+	case "OPEN_IDENTITY_VERIFICATION":
+		return resource == "settings" && idPath == "identity-verification"
 	default:
 		return false
 	}
@@ -944,6 +946,8 @@ func defaultActionID(notifType string) string {
 		return "OPEN_CHAT"
 	case models.NotificationTypeNewQuote, models.NotificationTypeQuoteAccepted, models.NotificationTypeQuoteRejected, models.NotificationTypeHired, models.NotificationTypeGigCompleted, models.NotificationTypeGigCancelled, models.NotificationTypeQuotaRefunded:
 		return "OPEN_QUOTE_DETAIL"
+	case models.NotificationTypeSelfieVerification:
+		return "OPEN_IDENTITY_VERIFICATION"
 	default:
 		return ""
 	}
@@ -975,6 +979,8 @@ func defaultDeepLink(
 		if gigID := strings.TrimSpace(data["gig_id"]); gigID != "" {
 			return "vihi://gig/" + gigID
 		}
+	case models.NotificationTypeSelfieVerification:
+		return "vihi://settings/identity-verification"
 	}
 	if targetType == "video" && targetID != uuid.Nil {
 		return "vihi://video/" + targetID.String()

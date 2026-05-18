@@ -28,6 +28,7 @@ const (
 	messageKeyMilestone    = "milestone"
 	messageKeyTrending     = "social_trending"
 	messageKeyNewPost      = "creator_new_post"
+	messageKeyVerification = "identity_verification"
 	messageKeySystem       = "system"
 )
 
@@ -68,6 +69,8 @@ func feedMessageKey(notifType string) string {
 		return messageKeyTrending
 	case models.NotificationTypeNewPost:
 		return messageKeyNewPost
+	case models.NotificationTypeSelfieVerification:
+		return messageKeyVerification
 	default:
 		return messageKeySystem
 	}
@@ -77,6 +80,8 @@ func feedHeadline(notifType string) string {
 	switch strings.TrimSpace(notifType) {
 	case models.NotificationTypeNewQuote, models.NotificationTypeQuoteAccepted, models.NotificationTypeQuoteRejected, models.NotificationTypeQuotaRefunded:
 		return "Quote alert"
+	case models.NotificationTypeSelfieVerification:
+		return "Identity verification"
 	default:
 		return ""
 	}

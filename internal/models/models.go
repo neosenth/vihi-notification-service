@@ -164,14 +164,15 @@ const (
 	NotificationTypeNewGigPosting = "new_gig_posting"
 	NotificationTypeNewPost       = "new_post"
 	// Gig / gig economy
-	NotificationTypeNewQuote      = "new_quote"
-	NotificationTypeQuoteAccepted = "quote_accepted"
-	NotificationTypeQuoteRejected = "quote_rejected"
-	NotificationTypeHired         = "hired"
-	NotificationTypeGigCompleted  = "gig_completed"
-	NotificationTypeGigCancelled  = "gig_cancelled"
-	NotificationTypeSmartMessage  = "smart_message"
-	NotificationTypeQuotaRefunded = "quota_refunded"
+	NotificationTypeNewQuote           = "new_quote"
+	NotificationTypeQuoteAccepted      = "quote_accepted"
+	NotificationTypeQuoteRejected      = "quote_rejected"
+	NotificationTypeHired              = "hired"
+	NotificationTypeGigCompleted       = "gig_completed"
+	NotificationTypeGigCancelled       = "gig_cancelled"
+	NotificationTypeSmartMessage       = "smart_message"
+	NotificationTypeQuotaRefunded      = "quota_refunded"
+	NotificationTypeSelfieVerification = "selfie_verification"
 )
 
 const (
@@ -189,6 +190,7 @@ var visibleAlertFeedTypes = []string{
 	NotificationTypeQuoteAccepted,
 	NotificationTypeQuoteRejected,
 	NotificationTypeQuotaRefunded,
+	NotificationTypeSelfieVerification,
 }
 
 func VisibleAlertFeedTypes() []string {
@@ -207,7 +209,8 @@ func IsVisibleAlertFeedType(notificationType string) bool {
 		NotificationTypeNewQuote,
 		NotificationTypeQuoteAccepted,
 		NotificationTypeQuoteRejected,
-		NotificationTypeQuotaRefunded:
+		NotificationTypeQuotaRefunded,
+		NotificationTypeSelfieVerification:
 		return true
 	default:
 		return false
