@@ -288,6 +288,19 @@ type verificationSelfieStatusData struct {
 	OccurredAt          int64  `json:"occurred_at"`
 }
 
+type verificationGovernmentIDStatusData struct {
+	EventID          string `json:"event_id"`
+	UserID           string `json:"user_id"`
+	AttemptID        string `json:"attempt_id"`
+	VerificationType string `json:"verification_type"`
+	DocumentType     string `json:"document_type"`
+	Status           string `json:"status"`
+	FailureCode      string `json:"failure_code,omitempty"`
+	DeepLink         string `json:"deep_link"`
+	Route            string `json:"route"`
+	OccurredAt       int64  `json:"occurred_at"`
+}
+
 // Interaction CloudEvent types (match interaction-service publisher; unknown types ignored)
 const (
 	interactionEventTypeLikeCreated    = "interaction.like.created"
@@ -1471,9 +1484,17 @@ func (c *EventConsumer) handleVerificationCloudEvent(ctx context.Context, payloa
 	if err := json.Unmarshal(payload, &envelope); err != nil {
 		return err
 	}
-	if strings.TrimSpace(envelope.Type) != "vihi.verification.selfie.status_changed" {
+	switch strings.TrimSpace(envelope.Type) {
+	case "vihi.verification.selfie.status_changed":
+		return c.handleSelfieVerificationCloudEvent(ctx, envelope)
+	case "vihi.verification.government_id.status_changed":
+		return c.handleGovernmentIDVerificationCloudEvent(ctx, envelope)
+	default:
 		return nil
 	}
+}
+
+func (c *EventConsumer) handleSelfieVerificationCloudEvent(ctx context.Context, envelope cloudEventEnvelope) error {
 	var data verificationSelfieStatusData
 	if err := json.Unmarshal(envelope.Data, &data); err != nil {
 		return err
@@ -1500,6 +1521,9 @@ func (c *EventConsumer) handleVerificationCloudEvent(ctx context.Context, payloa
 		"type":              models.NotificationTypeSelfieVerification,
 		"verification_type": "selfie_liveness",
 		"status":            status,
+		"push_title":        title,
+		"push_body":         body,
+		"body_fallback":     body,
 		"route":             "identity_verification",
 		"deep_link":         firstNonEmpty(data.DeepLink, "vihi://settings/identity-verification"),
 		"action_id":         "OPEN_IDENTITY_VERIFICATION",
@@ -1528,17 +1552,86 @@ func (c *EventConsumer) handleVerificationCloudEvent(ctx context.Context, payloa
 	)
 }
 
+func (c *EventConsumer) handleGovernmentIDVerificationCloudEvent(ctx context.Context, envelope cloudEventEnvelope) error {
+	var data verificationGovernmentIDStatusData
+	if err := json.Unmarshal(envelope.Data, &data); err != nil {
+		return err
+	}
+	if strings.TrimSpace(data.VerificationType) != "government_id" {
+		return nil
+	}
+	userID, err := uuid.Parse(strings.TrimSpace(data.UserID))
+	if err != nil || userID == uuid.Nil {
+		return nil
+	}
+	attemptID, _ := uuid.Parse(strings.TrimSpace(data.AttemptID))
+	status := strings.TrimSpace(data.Status)
+	title, body := verificationGovernmentIDCopy(status)
+	eventID := strings.TrimSpace(data.EventID)
+	if eventID == "" {
+		eventID = strings.TrimSpace(envelope.ID)
+	}
+	if eventID == "" {
+		eventID = "government_id:" + strings.TrimSpace(data.AttemptID) + ":" + status
+	}
+	metadata := map[string]string{
+		"event_id":          eventID,
+		"type":              models.NotificationTypeGovernmentIDVerification,
+		"verification_type": "government_id",
+		"document_type":     firstNonEmpty(data.DocumentType, "aadhaar"),
+		"status":            status,
+		"push_title":        title,
+		"push_body":         body,
+		"body_fallback":     body,
+		"route":             "identity_verification",
+		"deep_link":         firstNonEmpty(data.DeepLink, "vihi://settings/identity-verification"),
+		"action_id":         "OPEN_IDENTITY_VERIFICATION",
+		"action_deep_link":  firstNonEmpty(data.DeepLink, "vihi://settings/identity-verification"),
+	}
+	if data.AttemptID != "" {
+		metadata["attempt_id"] = data.AttemptID
+	}
+	if data.FailureCode != "" {
+		metadata["failure_code"] = data.FailureCode
+	}
+	return c.notifService.CreateNotification(
+		ctx,
+		userID,
+		models.NotificationTypeGovernmentIDVerification,
+		title,
+		body,
+		metadata,
+		uuid.Nil,
+		attemptID,
+		"verification",
+		models.PriorityHigh,
+	)
+}
+
 func verificationSelfieCopy(status string, cooldownUntil int64) (string, string) {
 	switch strings.TrimSpace(status) {
 	case "verified":
-		return "Selfie verified", "You can now quote on gigs."
+		return "Congratulations, your selfie is verified", "You can now quote on gigs safely."
 	case "rejected", "failed":
 		if cooldownUntil > 0 {
-			return "Selfie check failed", "Please wait a little before trying again."
+			return "Oops, we could not verify your selfie", "Please wait a little before trying again."
 		}
-		return "Selfie check failed", "Please try again with one clear face in good light."
+		return "Oops, we could not verify your selfie", "Please try again with one clear face in good light."
 	default:
 		return "Selfie verification updated", "Open identity verification to see the latest status."
+	}
+}
+
+func verificationGovernmentIDCopy(status string) (string, string) {
+	switch strings.TrimSpace(status) {
+	case "verified":
+		return "Your Aadhaar is verified", "Your profile can now show the government ID verified badge."
+	case "rejected", "failed":
+		return "Oops, we could not verify your Aadhaar", "Please try again and complete the identity check."
+	case "expired", "cancelled":
+		return "Aadhaar verification was not completed", "You can start again when you are ready."
+	default:
+		return "Aadhaar verification updated", "Open identity verification to see the latest status."
 	}
 }
 

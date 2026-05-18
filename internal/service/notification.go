@@ -946,7 +946,7 @@ func defaultActionID(notifType string) string {
 		return "OPEN_CHAT"
 	case models.NotificationTypeNewQuote, models.NotificationTypeQuoteAccepted, models.NotificationTypeQuoteRejected, models.NotificationTypeHired, models.NotificationTypeGigCompleted, models.NotificationTypeGigCancelled, models.NotificationTypeQuotaRefunded:
 		return "OPEN_QUOTE_DETAIL"
-	case models.NotificationTypeSelfieVerification:
+	case models.NotificationTypeSelfieVerification, models.NotificationTypeGovernmentIDVerification:
 		return "OPEN_IDENTITY_VERIFICATION"
 	default:
 		return ""
@@ -979,7 +979,7 @@ func defaultDeepLink(
 		if gigID := strings.TrimSpace(data["gig_id"]); gigID != "" {
 			return "vihi://gig/" + gigID
 		}
-	case models.NotificationTypeSelfieVerification:
+	case models.NotificationTypeSelfieVerification, models.NotificationTypeGovernmentIDVerification:
 		return "vihi://settings/identity-verification"
 	}
 	if targetType == "video" && targetID != uuid.Nil {

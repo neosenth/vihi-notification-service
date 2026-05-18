@@ -92,3 +92,45 @@ func TestLegacyBodyForFeedItem_QuoteUsesSentCopyAndFirstName(t *testing.T) {
 		t.Fatalf("unexpected quote body: %q", got)
 	}
 }
+
+func TestSelfieVerificationFeedUsesSpecificCopy(t *testing.T) {
+	title := "Congratulations, your selfie is verified"
+	body := "You can now quote on gigs safely."
+	metadata := map[string]string{
+		"push_title": title,
+		"push_body":  body,
+	}
+
+	if got := feedHeadline(models.NotificationTypeSelfieVerification, metadata, "Identity verification"); got != title {
+		t.Fatalf("expected specific selfie headline, got %q", got)
+	}
+	snippet := feedSnippet(models.NotificationTypeSelfieVerification, body, 1)
+	if !snippet.Valid || snippet.String != body {
+		t.Fatalf("expected selfie body snippet, got valid=%v value=%q", snippet.Valid, snippet.String)
+	}
+
+	item := &models.NotificationFeedItem{
+		MessageKey: "identity_verification",
+		Metadata:   mustMarshalNotificationData(metadata),
+	}
+	if got := fallbackBodyForFeedItem(item); got != body {
+		t.Fatalf("expected selfie push body fallback, got %q", got)
+	}
+}
+
+func TestGovernmentIDVerificationFeedUsesSpecificCopy(t *testing.T) {
+	title := "Your Aadhaar is verified"
+	body := "Your profile can now show the government ID verified badge."
+	metadata := map[string]string{
+		"push_title": title,
+		"push_body":  body,
+	}
+
+	if got := feedHeadline(models.NotificationTypeGovernmentIDVerification, metadata, "Identity verification"); got != title {
+		t.Fatalf("expected specific government ID headline, got %q", got)
+	}
+	snippet := feedSnippet(models.NotificationTypeGovernmentIDVerification, body, 1)
+	if !snippet.Valid || snippet.String != body {
+		t.Fatalf("expected government ID body snippet, got valid=%v value=%q", snippet.Valid, snippet.String)
+	}
+}

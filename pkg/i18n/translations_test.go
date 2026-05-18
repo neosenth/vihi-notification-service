@@ -88,3 +88,27 @@ func TestTranslatePushNotification_UsesMeaningfulSmartMessageTitleAndBody(t *tes
 		t.Fatalf("expected smart-message body to preserve meaningful copy, got %q", body)
 	}
 }
+
+func TestTranslatePushNotification_UsesVerificationCopy(t *testing.T) {
+	title, body := TranslatePushNotification(
+		"en",
+		"selfie_verification",
+		PushCopyInput{
+			FallbackTitle: "Identity verification",
+			FallbackBody:  "Open identity verification.",
+			MessageKey:    "identity_verification",
+			Metadata: map[string]string{
+				"push_title": "Congratulations, your selfie is verified",
+				"push_body":  "You can now quote on gigs safely.",
+			},
+		},
+		map[string]string{},
+	)
+
+	if title != "Congratulations, your selfie is verified" {
+		t.Fatalf("expected selfie verification title, got %q", title)
+	}
+	if body != "You can now quote on gigs safely." {
+		t.Fatalf("expected selfie verification body, got %q", body)
+	}
+}

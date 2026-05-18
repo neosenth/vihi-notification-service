@@ -209,6 +209,15 @@ func notificationDisplayName(value string) string {
 	return parts[0]
 }
 
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
+}
+
 // TranslatePushNotification returns a localized (title, body) pair for FCM.
 // It uses semantic message keys for known notification types and panics if a
 // required translation is missing at runtime after startup validation.
@@ -373,6 +382,10 @@ func TranslatePushNotification(locale, notifType string, input PushCopyInput, da
 			return neutralTitle, strictT(lz, "notification.body.trending_generic", nil)
 		}
 		return neutralTitle, strictT(lz, "notification.body.trending", map[string]any{"ActorPhrase": actorPhrase})
+	case "identity_verification":
+		title := firstNonEmpty(input.Metadata["push_title"], neutralTitle)
+		body := firstNonEmpty(input.Metadata["push_body"], input.Metadata["body_fallback"], fallbackBody)
+		return title, body
 	}
 
 	// Helper to resolve a title message, optionally using an _actor variant.

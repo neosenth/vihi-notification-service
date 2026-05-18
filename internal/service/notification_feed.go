@@ -69,19 +69,19 @@ func feedMessageKey(notifType string) string {
 		return messageKeyTrending
 	case models.NotificationTypeNewPost:
 		return messageKeyNewPost
-	case models.NotificationTypeSelfieVerification:
+	case models.NotificationTypeSelfieVerification, models.NotificationTypeGovernmentIDVerification:
 		return messageKeyVerification
 	default:
 		return messageKeySystem
 	}
 }
 
-func feedHeadline(notifType string) string {
+func feedHeadline(notifType string, metadata map[string]string, title string) string {
 	switch strings.TrimSpace(notifType) {
 	case models.NotificationTypeNewQuote, models.NotificationTypeQuoteAccepted, models.NotificationTypeQuoteRejected, models.NotificationTypeQuotaRefunded:
 		return "Quote alert"
-	case models.NotificationTypeSelfieVerification:
-		return "Identity verification"
+	case models.NotificationTypeSelfieVerification, models.NotificationTypeGovernmentIDVerification:
+		return firstNonEmpty(metadata["push_title"], title, "Selfie verification")
 	default:
 		return ""
 	}
@@ -124,6 +124,11 @@ func feedSnippet(notifType string, body string, groupedCount int) sql.NullString
 		return sql.NullString{}
 	}
 	switch strings.TrimSpace(notifType) {
+	case models.NotificationTypeSelfieVerification, models.NotificationTypeGovernmentIDVerification:
+		snippet := sanitizeFeedSnippet(body)
+		if snippet != "" {
+			return sql.NullString{String: snippet, Valid: true}
+		}
 	case models.NotificationTypeComment, models.NotificationTypeMention, models.NotificationTypeReply:
 		snippet := sanitizeFeedSnippet(body)
 		if snippet != "" {
@@ -330,6 +335,8 @@ func fallbackBodyForFeedItem(item *models.NotificationFeedItem) string {
 			return fmt.Sprintf("%s posted something new.", creator)
 		}
 		return firstNonEmpty(strings.TrimSpace(metadata["message_preview"]), "A creator you may like posted something new.")
+	case messageKeyVerification:
+		return firstNonEmpty(strings.TrimSpace(metadata["push_body"]), strings.TrimSpace(metadata["body_fallback"]))
 	default:
 		return firstNonEmpty(strings.TrimSpace(metadata["message_preview"]), strings.TrimSpace(metadata["body_fallback"]))
 	}
@@ -435,7 +442,7 @@ func (s *NotificationService) upsertFeedItemTx(
 			GroupKey:             groupKey,
 			LatestNotificationID: notif.ID,
 			MessageKey:           feedMessageKey(notif.Type),
-			Headline:             feedHeadline(notif.Type),
+			Headline:             feedHeadline(notif.Type, metadata, notif.Title),
 			Snippet:              models.NullString{NullString: feedSnippet(notif.Type, notif.Body.String, 1)},
 			Metadata:             notif.Data,
 			PreviewActors:        encodePreviewActors(previews),
@@ -461,7 +468,7 @@ func (s *NotificationService) upsertFeedItemTx(
 		}
 		item.LatestNotificationID = notif.ID
 		item.MessageKey = feedMessageKey(notif.Type)
-		item.Headline = feedHeadline(notif.Type)
+		item.Headline = feedHeadline(notif.Type, metadata, notif.Title)
 		item.Metadata = notif.Data
 		item.GroupedCount++
 		item.UnreadMemberCount += boolToInt(!notif.IsRead)
