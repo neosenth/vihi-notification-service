@@ -119,8 +119,8 @@ func TestSelfieVerificationFeedUsesSpecificCopy(t *testing.T) {
 }
 
 func TestGovernmentIDVerificationFeedUsesSpecificCopy(t *testing.T) {
-	title := "Your Aadhaar is verified"
-	body := "Your profile can now show the government ID verified badge."
+	title := "Aadhaar verified"
+	body := "You’re all set to keep quoting on gigs with a verified identity."
 	metadata := map[string]string{
 		"push_title": title,
 		"push_body":  body,

@@ -1625,7 +1625,7 @@ func verificationSelfieCopy(status string, cooldownUntil int64) (string, string)
 func verificationGovernmentIDCopy(status string) (string, string) {
 	switch strings.TrimSpace(status) {
 	case "verified":
-		return "Your Aadhaar is verified", "Your profile can now show the government ID verified badge."
+		return "Aadhaar verified", "You’re all set to keep quoting on gigs with a verified identity."
 	case "rejected", "failed":
 		return "Oops, we could not verify your Aadhaar", "Please try again and complete the identity check."
 	case "expired", "cancelled":
