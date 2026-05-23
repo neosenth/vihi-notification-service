@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect"
 	"connectrpc.com/grpcreflect"
 	"git.xsenth.com/neosenth/vihi-gen-go/notification/v1/notificationv1connect"
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/accountdeletion"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/consumer"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/feedclient"
@@ -106,6 +107,15 @@ func main() {
 	}()
 	defer consumerCancel()
 	defer eventConsumer.Stop()
+	deletionWorkerCtx, deletionWorkerCancel := context.WithCancel(context.Background())
+	defer deletionWorkerCancel()
+	deletionWorker := accountdeletion.NewWorker(db, cfg.NATS.Servers, cfg.NATS.AuthToken, cfg.NATS.Subjects.UserEvents)
+	if err := deletionWorker.Start(deletionWorkerCtx); err != nil {
+		log.Printf("Account deletion worker disabled: %v", err)
+	} else {
+		defer deletionWorker.Stop()
+		log.Println("Account deletion worker started")
+	}
 
 	// Initialize handler
 	notifHandler := notificationhandler.NewNotificationHandler(notifService)

@@ -53,7 +53,7 @@ func TestQuoteCardToProtoDoesNotInventDefaultCurrency(t *testing.T) {
 		"quote_id": "quote-1",
 		"gig_id":   "gig-1",
 		"amount":   "150000",
-	},)
+	})
 	if card == nil {
 		t.Fatal("expected quote card")
 	}
@@ -71,13 +71,13 @@ func TestQuoteCardToProtoPreservesCanonicalCurrencyAndBadges(t *testing.T) {
 	}
 
 	card := quoteCardToProto(item, map[string]string{
-		"quote_id":      "quote-2",
-		"gig_id":        "gig-2",
-		"amount":        "9900",
-		"currency":      "USD",
-		"best_match":    "true",
-		"highly_rated":  "true",
-	},)
+		"quote_id":     "quote-2",
+		"gig_id":       "gig-2",
+		"amount":       "9900",
+		"currency":     "USD",
+		"best_match":   "true",
+		"highly_rated": "true",
+	})
 	if card == nil {
 		t.Fatal("expected quote card")
 	}
