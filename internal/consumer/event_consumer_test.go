@@ -25,6 +25,30 @@ func TestActorNameFromFields(t *testing.T) {
 	}
 }
 
+func TestFormatNotificationAmountUsesCurrencyScale(t *testing.T) {
+	tests := []struct {
+		name     string
+		amount   int64
+		currency string
+		want     string
+	}{
+		{name: "inr minor units", amount: 1000, currency: "INR", want: "Rs. 10"},
+		{name: "usd trims trailing cents", amount: 1050, currency: "usd", want: "$10.5"},
+		{name: "jpy zero decimal currency", amount: 1500, currency: "JPY", want: "¥1,500"},
+		{name: "valid fallback code", amount: 123456, currency: "AUD", want: "AUD 1,234.56"},
+		{name: "invalid currency keeps raw value", amount: 123456, currency: "ZZZ", want: "ZZZ 123,456"},
+		{name: "missing currency keeps raw value", amount: 123456, currency: "", want: "123,456"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := formatNotificationAmount(tt.amount, tt.currency); got != tt.want {
+				t.Fatalf("formatNotificationAmount(%d, %q) = %q, want %q", tt.amount, tt.currency, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestUserFollowEventDataParsesViewerFollowState(t *testing.T) {
 	payload := []byte(`{"follower_id":"actor-1","following_id":"viewer-1","viewer_follows_actor":true}`)
 
@@ -119,6 +143,7 @@ func TestHandleGigEventQuotePlacedUsesClientID(t *testing.T) {
 		ActorAvatarURL: "https://cdn.example.com/aman.png",
 		GigTitle:       "Fence repair",
 		Amount:         1000,
+		Currency:       "INR",
 	})
 	if err != nil {
 		t.Fatalf("marshal gig payload: %v", err)
@@ -138,6 +163,76 @@ func TestHandleGigEventQuotePlacedUsesClientID(t *testing.T) {
 	if notifier.calls[0].notifType != models.NotificationTypeNewQuote {
 		t.Fatalf("expected notif type %q, got %q", models.NotificationTypeNewQuote, notifier.calls[0].notifType)
 	}
+	if notifier.calls[0].body != "aman sent a quote for Rs. 10." {
+		t.Fatalf("expected amount-aware quote body, got %q", notifier.calls[0].body)
+	}
+	if notifier.calls[0].data["amount"] != "1000" || notifier.calls[0].data["currency"] != "INR" {
+		t.Fatalf("expected amount/currency metadata, got amount=%q currency=%q", notifier.calls[0].data["amount"], notifier.calls[0].data["currency"])
+	}
+}
+
+func TestHandleGigEventHiredCompletedAndCancelledUsePriceAwareCopy(t *testing.T) {
+	clientID := uuid.New()
+	proID := uuid.New()
+	gigID := uuid.New()
+	quoteID := uuid.New()
+	consumer := &EventConsumer{
+		notifService: &fakeNotificationService{},
+	}
+
+	events := []gigEventPayload{
+		{
+			Event:         gigEventHired,
+			EventID:       "gig-hired-1",
+			GigID:         gigID.String(),
+			QuoteID:       quoteID.String(),
+			ClientID:      clientID.String(),
+			QuoterID:      proID.String(),
+			ActorUsername: "client",
+			Amount:        1000,
+			Currency:      "INR",
+		},
+		{
+			Event:         gigEventCompleted,
+			EventID:       "gig-completed-1",
+			GigID:         gigID.String(),
+			QuoteID:       quoteID.String(),
+			ClientID:      clientID.String(),
+			QuoterID:      proID.String(),
+			ActorUsername: "client",
+			Amount:        1000,
+			Currency:      "INR",
+		},
+		{
+			Event:         gigEventCancelled,
+			EventID:       "gig-cancelled-1",
+			GigID:         gigID.String(),
+			QuoteID:       quoteID.String(),
+			ClientID:      clientID.String(),
+			QuoterID:      proID.String(),
+			ActorUsername: "client",
+			Amount:        1000,
+			Currency:      "INR",
+		},
+	}
+
+	for _, event := range events {
+		payload, err := json.Marshal(event)
+		if err != nil {
+			t.Fatalf("marshal gig payload: %v", err)
+		}
+		if err := consumer.handleGigEvent(context.Background(), payload); err != nil {
+			t.Fatalf("handleGigEvent(%s) returned error: %v", event.Event, err)
+		}
+	}
+
+	notifier := consumer.notifService.(*fakeNotificationService)
+	if len(notifier.calls) != 3 {
+		t.Fatalf("expected three notification calls, got %d", len(notifier.calls))
+	}
+	assertNotificationCall(t, notifier.calls[0], proID, models.NotificationTypeHired, "client hired you for Rs. 10.")
+	assertNotificationCall(t, notifier.calls[1], proID, models.NotificationTypeGigCompleted, "client confirmed the gig is complete. Price: Rs. 10.")
+	assertNotificationCall(t, notifier.calls[2], proID, models.NotificationTypeGigCancelled, "client cancelled this gig. Price: Rs. 10.")
 }
 
 func TestWorkflowNotificationStateMapsClientAndProStates(t *testing.T) {
@@ -168,6 +263,8 @@ func TestHandleChatMessageEventCreatesWorkflowSmartNotification(t *testing.T) {
 		WorkflowState:      gigv1.GigWorkflowState_GIG_WORKFLOW_STATE_AWAITING_PRO_START,
 		StateLabel:         "Hired",
 		GigTitle:           "Laptop No Display Issue",
+		Price:              1000,
+		Currency:           "INR",
 	})
 	if err != nil {
 		t.Fatalf("marshal workflow card: %v", err)
@@ -208,11 +305,17 @@ func TestHandleChatMessageEventCreatesWorkflowSmartNotification(t *testing.T) {
 	if notifier.calls[0].title != "Gig update" {
 		t.Fatalf("expected title %q, got %q", "Gig update", notifier.calls[0].title)
 	}
-	if notifier.calls[0].body != "Aman hired you." {
+	if notifier.calls[0].body != "Aman hired you for Rs. 10. Request start when ready." {
 		t.Fatalf("expected meaningful workflow body, got %q", notifier.calls[0].body)
 	}
 	if notifier.calls[0].data["workflow_state"] != "GIG_WORKFLOW_STATE_AWAITING_PRO_START" {
 		t.Fatalf("expected workflow state metadata, got %q", notifier.calls[0].data["workflow_state"])
+	}
+	if notifier.calls[0].data["amount"] != "1000" {
+		t.Fatalf("expected amount metadata, got %q", notifier.calls[0].data["amount"])
+	}
+	if notifier.calls[0].data["currency"] != "INR" {
+		t.Fatalf("expected currency metadata, got %q", notifier.calls[0].data["currency"])
 	}
 }
 
@@ -322,6 +425,25 @@ type notificationCall struct {
 	title     string
 	body      string
 	data      map[string]string
+}
+
+func assertNotificationCall(
+	t *testing.T,
+	call notificationCall,
+	wantUserID uuid.UUID,
+	wantType string,
+	wantBody string,
+) {
+	t.Helper()
+	if call.userID != wantUserID {
+		t.Fatalf("expected recipient %s, got %s", wantUserID, call.userID)
+	}
+	if call.notifType != wantType {
+		t.Fatalf("expected notif type %q, got %q", wantType, call.notifType)
+	}
+	if call.body != wantBody {
+		t.Fatalf("expected body %q, got %q", wantBody, call.body)
+	}
 }
 
 func (f *fakeNotificationService) CreateNotification(

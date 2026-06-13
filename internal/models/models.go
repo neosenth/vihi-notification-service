@@ -191,6 +191,9 @@ var visibleAlertFeedTypes = []string{
 	NotificationTypeQuoteAccepted,
 	NotificationTypeQuoteRejected,
 	NotificationTypeQuotaRefunded,
+	NotificationTypeHired,
+	NotificationTypeGigCompleted,
+	NotificationTypeGigCancelled,
 	NotificationTypeSelfieVerification,
 	NotificationTypeGovernmentIDVerification,
 }
@@ -212,6 +215,9 @@ func IsVisibleAlertFeedType(notificationType string) bool {
 		NotificationTypeQuoteAccepted,
 		NotificationTypeQuoteRejected,
 		NotificationTypeQuotaRefunded,
+		NotificationTypeHired,
+		NotificationTypeGigCompleted,
+		NotificationTypeGigCancelled,
 		NotificationTypeSelfieVerification,
 		NotificationTypeGovernmentIDVerification:
 		return true

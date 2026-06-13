@@ -207,3 +207,121 @@ other = "{{.ActorPhrase}} shared your video"
 
 [notification.body.trending_generic]
 other = "Your video was shared"
+
+# Gig workflow push copy
+[workflow.body.quote_accepted_actor_amount]
+other = "{{.Actor}} accepted your quote for {{.Amount}}."
+
+[workflow.body.quote_accepted_actor]
+other = "{{.Actor}} accepted your quote."
+
+[workflow.body.quote_accepted_amount]
+other = "Your quote was accepted for {{.Amount}}."
+
+[workflow.body.quote_accepted]
+other = "Your quote was accepted."
+
+[workflow.body.hired_actor_amount]
+other = "{{.Actor}} hired you for {{.Amount}}. Request start when ready."
+
+[workflow.body.hired_actor]
+other = "{{.Actor}} hired you. Request start when ready."
+
+[workflow.body.hired_amount]
+other = "You were hired for {{.Amount}}."
+
+[workflow.body.hired]
+other = "You were hired."
+
+[workflow.body.start_requested_actor]
+other = "{{.Actor}} requested to start."
+
+[workflow.body.start_requested]
+other = "Start was requested."
+
+[workflow.body.start_approved_actor_amount]
+other = "{{.Actor}} approved the start for {{.Amount}}."
+
+[workflow.body.start_approved_actor]
+other = "{{.Actor}} approved the start."
+
+[workflow.body.start_approved_amount]
+other = "Start was approved for {{.Amount}}."
+
+[workflow.body.start_approved]
+other = "Start was approved."
+
+[workflow.body.work_finished_actor]
+other = "{{.Actor}} says the work is finished."
+
+[workflow.body.work_finished]
+other = "Work is finished."
+
+[workflow.body.completed_actor]
+other = "{{.Actor}} confirmed the gig is complete."
+
+[workflow.body.completed]
+other = "Gig completed."
+
+[workflow.body.cancelled_actor]
+other = "{{.Actor}} cancelled this gig."
+
+[workflow.body.cancelled]
+other = "The gig was cancelled."
+
+[workflow.body.cancellation_requested_actor]
+other = "{{.Actor}} requested cancellation."
+
+[workflow.body.cancellation_requested]
+other = "Cancellation was requested."
+
+[workflow.body.superseded_actor_amount]
+other = "{{.Actor}} hired another pro. Your quote was {{.Amount}}."
+
+[workflow.body.superseded_actor]
+other = "{{.Actor}} hired another pro."
+
+[workflow.body.superseded_amount]
+other = "Another pro was hired. Your quote was {{.Amount}}."
+
+[workflow.body.superseded]
+other = "Another pro was hired."
+
+[workflow.body.price_sentence]
+other = " Price: {{.Amount}}."
+
+[workflow.body.not_paid_actor]
+other = "{{.Actor}} reported the payment as not received. Support will review."
+
+[workflow.body.not_paid]
+other = "Payment was reported as not received. Support will review."
+
+[workflow.body.start_reminder_actor]
+other = "Reminder: this gig is hired but has not started yet."
+
+[workflow.body.start_reminder]
+other = "Reminder: this gig is hired but has not started yet."
+
+[workflow.body.price_proposed_actor]
+other = "{{.Actor}} proposed a new price."
+
+[workflow.body.price_proposed]
+other = "A new price was proposed."
+
+[workflow.body.price_accepted_actor]
+other = "{{.Actor}} accepted the new price."
+
+[workflow.body.price_accepted]
+other = "The new price was agreed."
+
+[workflow.body.price_declined_actor]
+other = "{{.Actor}} kept the current price."
+
+[workflow.body.price_declined]
+other = "The price change was declined."
+
+[workflow.body.work_started_actor]
+other = "{{.Actor}} started the work."
+
+[workflow.body.work_started]
+other = "The work has started."

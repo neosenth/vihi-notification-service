@@ -10,6 +10,7 @@ var supportedByCode = map[string]string{
 	"ta": "ta-IN", "ta-in": "ta-IN",
 	"te": "te-IN", "te-in": "te-IN",
 	"bn": "bn-IN", "bn-in": "bn-IN",
+	"or": "or-IN", "or-in": "or-IN",
 	"mr": "mr-IN", "mr-in": "mr-IN",
 	"gu": "gu-IN", "gu-in": "gu-IN",
 	"kn": "kn-IN", "kn-in": "kn-IN",

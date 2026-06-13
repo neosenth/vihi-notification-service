@@ -207,3 +207,121 @@ other = "{{.ActorPhrase}} ನಿಮ್ಮ ವಿಡಿಯೋವನ್ನು ಹ�
 
 [notification.body.trending_generic]
 other = "ನಿಮ್ಮ ವಿಡಿಯೋವನ್ನು ಹಂಚಿಕೊಳ್ಳಲಾಗಿದೆ"
+
+# Gig workflow push copy
+[workflow.body.quote_accepted_actor_amount]
+other = "{{.Actor}} ನಿಮ್ಮ {{.Amount}} ಕ್ವೋಟ್ ಸ್ವೀಕರಿಸಿದ್ದಾರೆ."
+
+[workflow.body.quote_accepted_actor]
+other = "{{.Actor}} ನಿಮ್ಮ ಕ್ವೋಟ್ ಸ್ವೀಕರಿಸಿದ್ದಾರೆ."
+
+[workflow.body.quote_accepted_amount]
+other = "ನಿಮ್ಮ {{.Amount}} ಕ್ವೋಟ್ ಸ್ವೀಕರಿಸಲಾಗಿದೆ."
+
+[workflow.body.quote_accepted]
+other = "ನಿಮ್ಮ ಕ್ವೋಟ್ ಸ್ವೀಕರಿಸಲಾಗಿದೆ."
+
+[workflow.body.hired_actor_amount]
+other = "{{.Actor}} ನಿಮ್ಮನ್ನು {{.Amount}}ಗೆ ಹೈರ್ ಮಾಡಿದ್ದಾರೆ. ಸಿದ್ಧವಾದಾಗ ಪ್ರಾರಂಭದ ವಿನಂತಿ ಮಾಡಿ."
+
+[workflow.body.hired_actor]
+other = "{{.Actor}} ನಿಮ್ಮನ್ನು ಹೈರ್ ಮಾಡಿದ್ದಾರೆ. ಸಿದ್ಧವಾದಾಗ ಪ್ರಾರಂಭದ ವಿನಂತಿ ಮಾಡಿ."
+
+[workflow.body.hired_amount]
+other = "ನಿಮ್ಮನ್ನು {{.Amount}}ಗೆ ಹೈರ್ ಮಾಡಲಾಗಿದೆ."
+
+[workflow.body.hired]
+other = "ನಿಮ್ಮನ್ನು ಹೈರ್ ಮಾಡಲಾಗಿದೆ."
+
+[workflow.body.start_requested_actor]
+other = "{{.Actor}} ಪ್ರಾರಂಭದ ವಿನಂತಿ ಮಾಡಿದ್ದಾರೆ."
+
+[workflow.body.start_requested]
+other = "ಪ್ರಾರಂಭದ ವಿನಂತಿ ಮಾಡಲಾಗಿದೆ."
+
+[workflow.body.start_approved_actor_amount]
+other = "{{.Actor}} {{.Amount}}ಗಾಗಿ ಪ್ರಾರಂಭ ಅನುಮೋದಿಸಿದ್ದಾರೆ."
+
+[workflow.body.start_approved_actor]
+other = "{{.Actor}} ಪ್ರಾರಂಭ ಅನುಮೋದಿಸಿದ್ದಾರೆ."
+
+[workflow.body.start_approved_amount]
+other = "{{.Amount}}ಗಾಗಿ ಪ್ರಾರಂಭ ಅನುಮೋದಿಸಲಾಗಿದೆ."
+
+[workflow.body.start_approved]
+other = "ಪ್ರಾರಂಭ ಅನುಮೋದಿಸಲಾಗಿದೆ."
+
+[workflow.body.work_finished_actor]
+other = "ಕೆಲಸ ಮುಗಿದಿದೆ ಎಂದು {{.Actor}} ಹೇಳುತ್ತಾರೆ."
+
+[workflow.body.work_finished]
+other = "ಕೆಲಸ ಮುಗಿದಿದೆ."
+
+[workflow.body.completed_actor]
+other = "{{.Actor}} ಗಿಗ್ ಪೂರ್ಣಗೊಂಡಿದೆ ಎಂದು ದೃಢಪಡಿಸಿದ್ದಾರೆ."
+
+[workflow.body.completed]
+other = "ಗಿಗ್ ಪೂರ್ಣಗೊಂಡಿದೆ."
+
+[workflow.body.cancelled_actor]
+other = "{{.Actor}} ಈ ಗಿಗ್ ರದ್ದುಗೊಳಿಸಿದ್ದಾರೆ."
+
+[workflow.body.cancelled]
+other = "ಗಿಗ್ ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ."
+
+[workflow.body.cancellation_requested_actor]
+other = "{{.Actor}} ರದ್ದತಿ ವಿನಂತಿ ಮಾಡಿದ್ದಾರೆ."
+
+[workflow.body.cancellation_requested]
+other = "ರದ್ದತಿ ವಿನಂತಿ ಮಾಡಲಾಗಿದೆ."
+
+[workflow.body.superseded_actor_amount]
+other = "{{.Actor}} ಬೇರೆ ಪ್ರೊ ಅವರನ್ನು ಹೈರ್ ಮಾಡಿದ್ದಾರೆ. ನಿಮ್ಮ ಕ್ವೋಟ್ {{.Amount}} ಆಗಿತ್ತು."
+
+[workflow.body.superseded_actor]
+other = "{{.Actor}} ಬೇರೆ ಪ್ರೊ ಅವರನ್ನು ಹೈರ್ ಮಾಡಿದ್ದಾರೆ."
+
+[workflow.body.superseded_amount]
+other = "ಬೇರೆ ಪ್ರೊ ಅವರನ್ನು ಹೈರ್ ಮಾಡಲಾಗಿದೆ. ನಿಮ್ಮ ಕ್ವೋಟ್ {{.Amount}} ಆಗಿತ್ತು."
+
+[workflow.body.superseded]
+other = "ಬೇರೆ ಪ್ರೊ ಅವರನ್ನು ಹೈರ್ ಮಾಡಲಾಗಿದೆ."
+
+[workflow.body.price_sentence]
+other = " ಬೆಲೆ: {{.Amount}}."
+
+[workflow.body.not_paid_actor]
+other = "ಪಾವತಿ ಸಿಕ್ಕಿಲ್ಲ ಎಂದು {{.Actor}} ವರದಿ ಮಾಡಿದ್ದಾರೆ. ಸಪೋರ್ಟ್ ಪರಿಶೀಲಿಸುತ್ತದೆ."
+
+[workflow.body.not_paid]
+other = "ಪಾವತಿ ಸಿಕ್ಕಿಲ್ಲ ಎಂದು ವರದಿಯಾಗಿದೆ. ಸಪೋರ್ಟ್ ಪರಿಶೀಲಿಸುತ್ತದೆ."
+
+[workflow.body.start_reminder_actor]
+other = "ರಿಮೈಂಡರ್: ಈ ಗಿಗ್ ಹೈರ್ ಆಗಿದೆ ಆದರೆ ಇನ್ನೂ ಪ್ರಾರಂಭವಾಗಿಲ್ಲ."
+
+[workflow.body.start_reminder]
+other = "ರಿಮೈಂಡರ್: ಈ ಗಿಗ್ ಹೈರ್ ಆಗಿದೆ ಆದರೆ ಇನ್ನೂ ಪ್ರಾರಂಭವಾಗಿಲ್ಲ."
+
+[workflow.body.price_proposed_actor]
+other = "{{.Actor}} ಹೊಸ ಬೆಲೆ ಪ್ರಸ್ತಾಪಿಸಿದ್ದಾರೆ."
+
+[workflow.body.price_proposed]
+other = "ಹೊಸ ಬೆಲೆ ಪ್ರಸ್ತಾಪಿಸಲಾಗಿದೆ."
+
+[workflow.body.price_accepted_actor]
+other = "{{.Actor}} ಹೊಸ ಬೆಲೆ ಒಪ್ಪಿಕೊಂಡಿದ್ದಾರೆ."
+
+[workflow.body.price_accepted]
+other = "ಹೊಸ ಬೆಲೆಗೆ ಒಪ್ಪಿಗೆ ಆಗಿದೆ."
+
+[workflow.body.price_declined_actor]
+other = "{{.Actor}} ಈಗಿನ ಬೆಲೆಯನ್ನೇ ಇಟ್ಟುಕೊಂಡಿದ್ದಾರೆ."
+
+[workflow.body.price_declined]
+other = "ಬೆಲೆ ಬದಲಾವಣೆ ನಿರಾಕರಿಸಲಾಗಿದೆ."
+
+[workflow.body.work_started_actor]
+other = "{{.Actor}} ಕೆಲಸ ಪ್ರಾರಂಭಿಸಿದ್ದಾರೆ."
+
+[workflow.body.work_started]
+other = "ಕೆಲಸ ಪ್ರಾರಂಭವಾಗಿದೆ."

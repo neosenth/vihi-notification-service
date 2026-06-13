@@ -1,0 +1,327 @@
+[like.title]
+other = "ନୂଆ ଲାଇକ୍"
+
+[like.body_actor]
+other = "{{.Actor}} ଆପଣଙ୍କ ଭିଡିଓକୁ ଲାଇକ୍ କଲେ"
+
+[like.body]
+other = "ଆପଣଙ୍କ ଭିଡିଓକୁ ଲାଇକ୍ କରାଗଲା"
+
+[comment.title]
+other = "ନୂଆ ମନ୍ତବ୍ୟ"
+
+[comment.title_actor]
+other = "{{.Actor}}ଙ୍କ ଠାରୁ ନୂଆ ମନ୍ତବ୍ୟ"
+
+[follow.title]
+other = "ନୂଆ ଫଲୋୱର"
+
+[follow.body_actor]
+other = "{{.Actor}} ଆପଣଙ୍କୁ ଫଲୋ କରିବା ଆରମ୍ଭ କଲେ"
+
+[follow.body]
+other = "ଆପଣଙ୍କର ଜଣେ ନୂଆ ଫଲୋୱର ଅଛନ୍ତି"
+
+[mention.title]
+other = "ମନ୍ତବ୍ୟରେ ଉଲ୍ଲେଖ"
+
+[reply.title]
+other = "ନୂଆ ଉତ୍ତର"
+
+[reply.title_actor]
+other = "{{.Actor}}ଙ୍କ ଠାରୁ ନୂଆ ଉତ୍ତର"
+
+[video_ready.title]
+other = "ଭିଡିଓ ପ୍ରସ୍ତୁତ"
+
+[video_ready.body]
+other = "ଆପଣଙ୍କ ଭିଡିଓ ପ୍ରକାଶ ପାଇଁ ପ୍ରସ୍ତୁତ!"
+
+[milestone.title]
+other = "ମାଇଲଖୁଣ୍ଟ!"
+
+[milestone.body]
+other = "ଆପଣଙ୍କ ପ୍ରୋଫାଇଲ୍ ନୂଆ ଫଲୋୱର ମାଇଲଖୁଣ୍ଟ {{.Value}}ରେ ପହଞ୍ଚିଲା।"
+
+[trending.title]
+other = "ଭିଡିଓ ସେୟାର ହେଲା"
+
+[trending.body_actor]
+other = "{{.Actor}} ଆପଣଙ୍କ ଭିଡିଓ ସେୟାର କଲେ"
+
+[trending.body]
+other = "ଆପଣଙ୍କ ଭିଡିଓ ସେୟାର କରାଗଲା"
+
+[message.title]
+other = "ନୂଆ ମେସେଜ୍"
+
+[message.title_actor]
+other = "{{.Actor}}ଙ୍କ ଠାରୁ ନୂଆ ମେସେଜ୍"
+
+[smart_message.title]
+other = "ଗିଗ୍ ଅପଡେଟ୍"
+
+[new_quote.title]
+other = "କ୍ୱୋଟ୍ ଆଲର୍ଟ"
+
+[new_quote.body_actor]
+other = "{{.Actor}} ଏକ କ୍ୱୋଟ୍ ଦେଇଛନ୍ତି।"
+
+[new_quote.body]
+other = "ଆପଣଙ୍କ ଗିଗ୍‌ରେ ଏକ ନୂଆ କ୍ୱୋଟ୍ ଅଛି।"
+
+[quote_accepted.title]
+other = "କ୍ୱୋଟ୍ ଗ୍ରହଣ ହେଲା"
+
+[quote_accepted.body]
+other = "ଆପଣଙ୍କ କ୍ୱୋଟ୍ ଗ୍ରହଣ କରାଯାଇଛି।"
+
+[quote_rejected.title]
+other = "କ୍ୱୋଟ୍ ଚୟନ ହେଲା ନାହିଁ"
+
+[quote_rejected.body]
+other = "ଆପଣଙ୍କ କ୍ୱୋଟ୍ ଚୟନ ହୋଇନାହିଁ।"
+
+[hired.title]
+other = "ଆପଣ ହାୟର ହୋଇଛନ୍ତି"
+
+[hired.body_actor]
+other = "{{.Actor}} ଆପଣଙ୍କୁ ହାୟର କରିଛନ୍ତି।"
+
+[hired.body]
+other = "ଆପଣ ଏକ ଗିଗ୍ ପାଇଁ ହାୟର ହୋଇଛନ୍ତି।"
+
+[gig_completed.title]
+other = "ଗିଗ୍ ସମ୍ପୂର୍ଣ୍ଣ"
+
+[gig_completed.body]
+other = "ଗିଗ୍ ସମ୍ପୂର୍ଣ୍ଣ ହୋଇଛି।"
+
+[gig_cancelled.title]
+other = "ଗିଗ୍ ବାତିଲ"
+
+[gig_cancelled.body]
+other = "ଗିଗ୍ ବାତିଲ କରାଯାଇଛି।"
+
+[quota_refunded.title]
+other = "କୋଟା ଫେରସ୍ତ"
+
+[quota_refunded.body]
+other = "ଗିଗ୍ ବାତିଲ ହେତୁ ଆପଣଙ୍କ କୋଟା ଫେରସ୍ତ କରାଯାଇଛି।"
+
+[notification.title.quote_alert]
+other = "କ୍ୱୋଟ୍ ଆଲର୍ଟ"
+
+[notification.actors.two]
+other = "{{.First}} ଏବଂ {{.Second}}"
+
+[notification.actors.one_with_others]
+other = "{{.First}} ଏବଂ ଆଉ {{.Count}} ଜଣ"
+
+[notification.actors.two_with_others]
+other = "{{.First}}, {{.Second}} ଏବଂ ଆଉ {{.Count}} ଜଣ"
+
+[notification.body.like]
+other = "{{.ActorPhrase}} ଆପଣଙ୍କ ଭିଡିଓକୁ ଲାଇକ୍ କଲେ"
+
+[notification.body.like_generic]
+other = "ଆପଣଙ୍କ ଭିଡିଓକୁ ଲାଇକ୍ କରାଗଲା"
+
+[notification.body.follow]
+other = "{{.ActorPhrase}} ଆପଣଙ୍କୁ ଫଲୋ କରିବା ଆରମ୍ଭ କଲେ"
+
+[notification.body.follow_generic]
+other = "ଆପଣଙ୍କର ଜଣେ ନୂଆ ଫଲୋୱର ଅଛନ୍ତି"
+
+[notification.body.comment]
+other = "{{.ActorPhrase}} ମନ୍ତବ୍ୟ କଲେ:"
+
+[notification.body.comment_with_snippet]
+other = "{{.ActorPhrase}} ମନ୍ତବ୍ୟ କଲେ: “{{.Snippet}}”"
+
+[notification.body.comment_grouped]
+other = "{{.ActorPhrase}} ଆପଣଙ୍କ ଭିଡିଓରେ ମନ୍ତବ୍ୟ କଲେ"
+
+[notification.body.comment_generic]
+other = "ଆପଣଙ୍କ ଭିଡିଓରେ ନୂଆ ମନ୍ତବ୍ୟ"
+
+[notification.body.comment_generic_with_snippet]
+other = "ନୂଆ ମନ୍ତବ୍ୟ: “{{.Snippet}}”"
+
+[notification.body.mention]
+other = "{{.ActorPhrase}} ଆପଣଙ୍କୁ ଉଲ୍ଲେଖ କଲେ:"
+
+[notification.body.mention_with_snippet]
+other = "{{.ActorPhrase}} ଆପଣଙ୍କୁ ଉଲ୍ଲେଖ କଲେ: “{{.Snippet}}”"
+
+[notification.body.mention_grouped]
+other = "{{.ActorPhrase}} ମନ୍ତବ୍ୟରେ ଆପଣଙ୍କୁ ଉଲ୍ଲେଖ କଲେ"
+
+[notification.body.mention_generic]
+other = "ମନ୍ତବ୍ୟରେ ଆପଣଙ୍କୁ ଉଲ୍ଲେଖ କରାଗଲା"
+
+[notification.body.mention_generic_with_snippet]
+other = "ଆପଣଙ୍କୁ ଉଲ୍ଲେଖ କରାଗଲା: “{{.Snippet}}”"
+
+[notification.body.reply]
+other = "{{.ActorPhrase}} ଆପଣଙ୍କ ମନ୍ତବ୍ୟର ଉତ୍ତର ଦେଲେ।"
+
+[notification.body.reply_with_snippet]
+other = "{{.ActorPhrase}} ଆପଣଙ୍କ ମନ୍ତବ୍ୟର ଉତ୍ତର ଦେଲେ: “{{.Snippet}}”"
+
+[notification.body.reply_grouped]
+other = "{{.ActorPhrase}} ଆପଣଙ୍କ ମନ୍ତବ୍ୟର ଉତ୍ତର ଦେଲେ"
+
+[notification.body.reply_generic]
+other = "ଆପଣଙ୍କ ମନ୍ତବ୍ୟର ଏକ ନୂଆ ଉତ୍ତର ଅଛି"
+
+[notification.body.reply_generic_with_snippet]
+other = "ନୂଆ ଉତ୍ତର: “{{.Snippet}}”"
+
+[notification.body.quote_received]
+other = "{{.ActorPhrase}} ଏକ କ୍ୱୋଟ୍ ପଠାଇଲେ।"
+
+[notification.body.quote_received_generic]
+other = "ଆପଣ ଏକ କ୍ୱୋଟ୍ ପାଇଛନ୍ତି।"
+
+[notification.body.quote_outcome_accepted]
+other = "ଆପଣଙ୍କ କ୍ୱୋଟ୍ ଗ୍ରହଣ କରାଗଲା।"
+
+[notification.body.quote_outcome_rejected]
+other = "ଆପଣଙ୍କ କ୍ୱୋଟ୍ ଚୟନ ହୋଇନାହିଁ।"
+
+[notification.body.quote_quota_refunded]
+other = "ଆପଣଙ୍କ କ୍ୱୋଟ୍ କୋଟା ଫେରସ୍ତ କରାଯାଇଛି।"
+
+[notification.body.video_ready]
+other = "ଆପଣଙ୍କ ଭିଡିଓ ଦେଖିବା ପାଇଁ ପ୍ରସ୍ତୁତ।"
+
+[notification.body.milestone]
+other = "ଆପଣ {{.Value}} ଫଲୋୱରରେ ପହଞ୍ଚିଲେ।"
+
+[notification.body.milestone_default]
+other = "ଆପଣ ଏକ ନୂଆ ମାଇଲଖୁଣ୍ଟରେ ପହଞ୍ଚିଲେ।"
+
+[notification.body.trending]
+other = "{{.ActorPhrase}} ଆପଣଙ୍କ ଭିଡିଓ ସେୟାର କଲେ"
+
+[notification.body.trending_generic]
+other = "ଆପଣଙ୍କ ଭିଡିଓ ସେୟାର କରାଗଲା"
+
+# Gig workflow push copy
+[workflow.body.quote_accepted_actor_amount]
+other = "{{.Actor}} ଆପଣଙ୍କ {{.Amount}}ର କ୍ୱୋଟ୍ ଗ୍ରହଣ କଲେ।"
+
+[workflow.body.quote_accepted_actor]
+other = "{{.Actor}} ଆପଣଙ୍କ କ୍ୱୋଟ୍ ଗ୍ରହଣ କଲେ।"
+
+[workflow.body.quote_accepted_amount]
+other = "ଆପଣଙ୍କ {{.Amount}}ର କ୍ୱୋଟ୍ ଗ୍ରହଣ ହେଲା।"
+
+[workflow.body.quote_accepted]
+other = "ଆପଣଙ୍କ କ୍ୱୋଟ୍ ଗ୍ରହଣ ହେଲା।"
+
+[workflow.body.hired_actor_amount]
+other = "{{.Actor}} ଆପଣଙ୍କୁ {{.Amount}}ରେ ହାୟର କଲେ। ପ୍ରସ୍ତୁତ ହେଲେ ଆରମ୍ଭ ଅନୁରୋଧ କରନ୍ତୁ।"
+
+[workflow.body.hired_actor]
+other = "{{.Actor}} ଆପଣଙ୍କୁ ହାୟର କଲେ। ପ୍ରସ୍ତୁତ ହେଲେ ଆରମ୍ଭ ଅନୁରୋଧ କରନ୍ତୁ।"
+
+[workflow.body.hired_amount]
+other = "ଆପଣଙ୍କୁ {{.Amount}}ରେ ହାୟର କରାଗଲା।"
+
+[workflow.body.hired]
+other = "ଆପଣଙ୍କୁ ହାୟର କରାଗଲା।"
+
+[workflow.body.start_requested_actor]
+other = "{{.Actor}} ଆରମ୍ଭ ଅନୁରୋଧ କଲେ।"
+
+[workflow.body.start_requested]
+other = "ଆରମ୍ଭ ଅନୁରୋଧ କରାଗଲା।"
+
+[workflow.body.start_approved_actor_amount]
+other = "{{.Actor}} {{.Amount}} ପାଇଁ ଆରମ୍ଭ ଅନୁମୋଦନ କଲେ।"
+
+[workflow.body.start_approved_actor]
+other = "{{.Actor}} ଆରମ୍ଭ ଅନୁମୋଦନ କଲେ।"
+
+[workflow.body.start_approved_amount]
+other = "{{.Amount}} ପାଇଁ ଆରମ୍ଭ ଅନୁମୋଦନ ହେଲା।"
+
+[workflow.body.start_approved]
+other = "ଆରମ୍ଭ ଅନୁମୋଦନ ହେଲା।"
+
+[workflow.body.work_finished_actor]
+other = "{{.Actor}} କହୁଛନ୍ତି କାମ ସରିଛି।"
+
+[workflow.body.work_finished]
+other = "କାମ ସରିଛି।"
+
+[workflow.body.completed_actor]
+other = "{{.Actor}} ଗିଗ୍ ସମ୍ପୂର୍ଣ୍ଣ ହେବା ନିଶ୍ଚିତ କଲେ।"
+
+[workflow.body.completed]
+other = "ଗିଗ୍ ସମ୍ପୂର୍ଣ୍ଣ ହେଲା।"
+
+[workflow.body.cancelled_actor]
+other = "{{.Actor}} ଏହି ଗିଗ୍ ବାତିଲ କଲେ।"
+
+[workflow.body.cancelled]
+other = "ଗିଗ୍ ବାତିଲ କରାଗଲା।"
+
+[workflow.body.cancellation_requested_actor]
+other = "{{.Actor}} ବାତିଲ ଅନୁରୋଧ କଲେ।"
+
+[workflow.body.cancellation_requested]
+other = "ବାତିଲ ଅନୁରୋଧ କରାଗଲା।"
+
+[workflow.body.superseded_actor_amount]
+other = "{{.Actor}} ଅନ୍ୟ ପ୍ରୋଙ୍କୁ ହାୟର କଲେ। ଆପଣଙ୍କ କ୍ୱୋଟ୍ ଥିଲା {{.Amount}}।"
+
+[workflow.body.superseded_actor]
+other = "{{.Actor}} ଅନ୍ୟ ପ୍ରୋଙ୍କୁ ହାୟର କଲେ।"
+
+[workflow.body.superseded_amount]
+other = "ଅନ୍ୟ ପ୍ରୋଙ୍କୁ ହାୟର କରାଗଲା। ଆପଣଙ୍କ କ୍ୱୋଟ୍ ଥିଲା {{.Amount}}।"
+
+[workflow.body.superseded]
+other = "ଅନ୍ୟ ପ୍ରୋଙ୍କୁ ହାୟର କରାଗଲା।"
+
+[workflow.body.price_sentence]
+other = " ମୂଲ୍ୟ: {{.Amount}}।"
+
+[workflow.body.not_paid_actor]
+other = "{{.Actor}} ଜଣାଇଲେ ଯେ ପଇସା ମିଳିନାହିଁ। ସପୋର୍ଟ ସମୀକ୍ଷା କରିବ।"
+
+[workflow.body.not_paid]
+other = "ପଇସା ମିଳିନାହିଁ ବୋଲି ଜଣାଯାଇଛି। ସପୋର୍ଟ ସମୀକ୍ଷା କରିବ।"
+
+[workflow.body.start_reminder_actor]
+other = "ରିମାଇଣ୍ଡର: ଏହି ଗିଗ୍ ହାୟର ହୋଇଛି କିନ୍ତୁ ଏପର୍ଯ୍ୟନ୍ତ ଆରମ୍ଭ ହୋଇନାହିଁ।"
+
+[workflow.body.start_reminder]
+other = "ରିମାଇଣ୍ଡର: ଏହି ଗିଗ୍ ହାୟର ହୋଇଛି କିନ୍ତୁ ଏପର୍ଯ୍ୟନ୍ତ ଆରମ୍ଭ ହୋଇନାହିଁ।"
+
+[workflow.body.price_proposed_actor]
+other = "{{.Actor}} ନୂଆ ମୂଲ୍ୟ ପ୍ରସ୍ତାବ ଦେଲେ।"
+
+[workflow.body.price_proposed]
+other = "ନୂଆ ମୂଲ୍ୟ ପ୍ରସ୍ତାବ ଦିଆଗଲା।"
+
+[workflow.body.price_accepted_actor]
+other = "{{.Actor}} ନୂଆ ମୂଲ୍ୟ ଗ୍ରହଣ କଲେ।"
+
+[workflow.body.price_accepted]
+other = "ନୂଆ ମୂଲ୍ୟରେ ସହମତି ହେଲା।"
+
+[workflow.body.price_declined_actor]
+other = "{{.Actor}} ବର୍ତ୍ତମାନର ମୂଲ୍ୟ ହିଁ ରଖିଲେ।"
+
+[workflow.body.price_declined]
+other = "ମୂଲ୍ୟ ପରିବର୍ତ୍ତନ ପ୍ରତ୍ୟାଖ୍ୟାନ ହେଲା।"
+
+[workflow.body.work_started_actor]
+other = "{{.Actor}} କାମ ଆରମ୍ଭ କଲେ।"
+
+[workflow.body.work_started]
+other = "କାମ ଆରମ୍ଭ ହୋଇଛି।"

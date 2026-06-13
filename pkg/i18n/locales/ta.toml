@@ -207,3 +207,121 @@ other = "{{.ActorPhrase}} உங்கள் வீடியோவைப் ப�
 
 [notification.body.trending_generic]
 other = "உங்கள் வீடியோ பகிரப்பட்டது"
+
+# Gig workflow push copy
+[workflow.body.quote_accepted_actor_amount]
+other = "{{.Actor}} உங்கள் {{.Amount}} குவோட்டை ஏற்றார்."
+
+[workflow.body.quote_accepted_actor]
+other = "{{.Actor}} உங்கள் குவோட்டை ஏற்றார்."
+
+[workflow.body.quote_accepted_amount]
+other = "உங்கள் {{.Amount}} குவோட் ஏற்கப்பட்டது."
+
+[workflow.body.quote_accepted]
+other = "உங்கள் குவோட் ஏற்கப்பட்டது."
+
+[workflow.body.hired_actor_amount]
+other = "{{.Actor}} உங்களை {{.Amount}}க்கு ஹையர் செய்தார். தயாரானதும் தொடக்கக் கோரிக்கை அனுப்புங்கள்."
+
+[workflow.body.hired_actor]
+other = "{{.Actor}} உங்களை ஹையர் செய்தார். தயாரானதும் தொடக்கக் கோரிக்கை அனுப்புங்கள்."
+
+[workflow.body.hired_amount]
+other = "நீங்கள் {{.Amount}}க்கு ஹையர் செய்யப்பட்டீர்கள்."
+
+[workflow.body.hired]
+other = "நீங்கள் ஹையர் செய்யப்பட்டீர்கள்."
+
+[workflow.body.start_requested_actor]
+other = "{{.Actor}} தொடக்கக் கோரிக்கை அனுப்பினார்."
+
+[workflow.body.start_requested]
+other = "தொடக்கக் கோரிக்கை அனுப்பப்பட்டது."
+
+[workflow.body.start_approved_actor_amount]
+other = "{{.Actor}} {{.Amount}}க்கான தொடக்கத்தை அனுமதித்தார்."
+
+[workflow.body.start_approved_actor]
+other = "{{.Actor}} தொடக்கத்தை அனுமதித்தார்."
+
+[workflow.body.start_approved_amount]
+other = "{{.Amount}}க்கான தொடக்கம் அனுமதிக்கப்பட்டது."
+
+[workflow.body.start_approved]
+other = "தொடக்கம் அனுமதிக்கப்பட்டது."
+
+[workflow.body.work_finished_actor]
+other = "வேலை முடிந்ததாக {{.Actor}} கூறுகிறார்."
+
+[workflow.body.work_finished]
+other = "வேலை முடிந்தது."
+
+[workflow.body.completed_actor]
+other = "{{.Actor}} கிக் முடிந்ததை உறுதிப்படுத்தினார்."
+
+[workflow.body.completed]
+other = "கிக் முடிந்தது."
+
+[workflow.body.cancelled_actor]
+other = "{{.Actor}} இந்த கிக்கை ரத்து செய்தார்."
+
+[workflow.body.cancelled]
+other = "கிக் ரத்து செய்யப்பட்டது."
+
+[workflow.body.cancellation_requested_actor]
+other = "{{.Actor}} ரத்து கோரிக்கை அனுப்பினார்."
+
+[workflow.body.cancellation_requested]
+other = "ரத்து கோரிக்கை அனுப்பப்பட்டது."
+
+[workflow.body.superseded_actor_amount]
+other = "{{.Actor}} வேறு புரோவை ஹையர் செய்தார். உங்கள் குவோட் {{.Amount}} ஆக இருந்தது."
+
+[workflow.body.superseded_actor]
+other = "{{.Actor}} வேறு புரோவை ஹையர் செய்தார்."
+
+[workflow.body.superseded_amount]
+other = "வேறு புரோ ஹையர் செய்யப்பட்டார். உங்கள் குவோட் {{.Amount}} ஆக இருந்தது."
+
+[workflow.body.superseded]
+other = "வேறு புரோ ஹையர் செய்யப்பட்டார்."
+
+[workflow.body.price_sentence]
+other = " விலை: {{.Amount}}."
+
+[workflow.body.not_paid_actor]
+other = "பணம் கிடைக்கவில்லை என {{.Actor}} புகாரளித்தார். சப்போர்ட் மதிப்பாய்வு செய்யும்."
+
+[workflow.body.not_paid]
+other = "பணம் கிடைக்கவில்லை எனப் புகாரளிக்கப்பட்டது. சப்போர்ட் மதிப்பாய்வு செய்யும்."
+
+[workflow.body.start_reminder_actor]
+other = "நினைவூட்டல்: இந்த கிக் ஹையர் ஆகியுள்ளது, ஆனால் இன்னும் தொடங்கவில்லை."
+
+[workflow.body.start_reminder]
+other = "நினைவூட்டல்: இந்த கிக் ஹையர் ஆகியுள்ளது, ஆனால் இன்னும் தொடங்கவில்லை."
+
+[workflow.body.price_proposed_actor]
+other = "{{.Actor}} புதிய விலையை முன்மொழிந்தார்."
+
+[workflow.body.price_proposed]
+other = "புதிய விலை முன்மொழியப்பட்டது."
+
+[workflow.body.price_accepted_actor]
+other = "{{.Actor}} புதிய விலையை ஏற்றார்."
+
+[workflow.body.price_accepted]
+other = "புதிய விலைக்கு உடன்பாடு ஆனது."
+
+[workflow.body.price_declined_actor]
+other = "{{.Actor}} தற்போதைய விலையையே வைத்தார்."
+
+[workflow.body.price_declined]
+other = "விலை மாற்றம் நிராகரிக்கப்பட்டது."
+
+[workflow.body.work_started_actor]
+other = "{{.Actor}} வேலையைத் தொடங்கினார்."
+
+[workflow.body.work_started]
+other = "வேலை தொடங்கியது."

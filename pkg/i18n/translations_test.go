@@ -89,6 +89,98 @@ func TestTranslatePushNotification_UsesMeaningfulSmartMessageTitleAndBody(t *tes
 	}
 }
 
+func TestTranslatePushNotification_LocalizesWorkflowPushWithGigTitle(t *testing.T) {
+	title, body := TranslatePushNotification(
+		"en",
+		"smart_message",
+		PushCopyInput{
+			FallbackTitle: "Gig update",
+			FallbackBody:  "Aman hired you for ₹500. Request start when ready.",
+		},
+		map[string]string{
+			"actor_display_name": "Aman Sharma",
+			"workflow_state":     "GIG_WORKFLOW_STATE_AWAITING_PRO_START",
+			"gig_title":          "Fence repair",
+			"amount_label":       "₹500",
+		},
+	)
+
+	if title != "Fence repair" {
+		t.Fatalf("expected gig title to lead the notification, got %q", title)
+	}
+	if body != "Aman hired you for ₹500. Request start when ready." {
+		t.Fatalf("unexpected workflow body: %q", body)
+	}
+}
+
+func TestTranslatePushNotification_LocalizesWorkflowPushInHindi(t *testing.T) {
+	title, body := TranslatePushNotification(
+		"hi",
+		"smart_message",
+		PushCopyInput{
+			FallbackTitle: "Gig update",
+			FallbackBody:  "Aman says the work is finished. Price: ₹500.",
+		},
+		map[string]string{
+			"actor_display_name": "Aman Sharma",
+			"workflow_state":     "GIG_WORKFLOW_STATE_COMPLETION_REQUESTED",
+			"gig_title":          "Fence repair",
+			"amount_label":       "₹500",
+		},
+	)
+
+	if title != "Fence repair" {
+		t.Fatalf("expected gig title to lead the notification, got %q", title)
+	}
+	if body != "Aman का कहना है कि काम पूरा हो गया। कीमत: ₹500।" {
+		t.Fatalf("unexpected localized workflow body: %q", body)
+	}
+}
+
+func TestTranslatePushNotification_LocalizesWorkflowPushInOdia(t *testing.T) {
+	title, body := TranslatePushNotification(
+		"or-IN",
+		"smart_message",
+		PushCopyInput{
+			FallbackTitle: "Gig update",
+			FallbackBody:  "Your quote was accepted for ₹500.",
+		},
+		map[string]string{
+			"workflow_state": "GIG_WORKFLOW_STATE_AWAITING_HIRE",
+			"amount_label":   "₹500",
+		},
+	)
+
+	if title != "ଗିଗ୍ ଅପଡେଟ୍" {
+		t.Fatalf("expected localized generic title when gig title missing, got %q", title)
+	}
+	if body != "ଆପଣଙ୍କ ₹500ର କ୍ୱୋଟ୍ ଗ୍ରହଣ ହେଲା।" {
+		t.Fatalf("unexpected localized workflow body: %q", body)
+	}
+}
+
+func TestTranslatePushNotification_FallsBackForUnknownWorkflowState(t *testing.T) {
+	title, body := TranslatePushNotification(
+		"en",
+		"smart_message",
+		PushCopyInput{
+			FallbackTitle: "Gig update",
+			FallbackBody:  "Something new happened.",
+		},
+		map[string]string{
+			"workflow_state": "GIG_WORKFLOW_STATE_SOMETHING_NEW",
+			"gig_title":      "Fence repair",
+		},
+	)
+
+	if title != "Gig update" {
+		t.Fatalf("expected legacy title fallback, got %q", title)
+	}
+	if body != "Something new happened." {
+		t.Fatalf("expected legacy body fallback, got %q", body)
+	}
+}
+
 func TestTranslatePushNotification_UsesVerificationCopy(t *testing.T) {
 	title, body := TranslatePushNotification(
 		"en",

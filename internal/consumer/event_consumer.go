@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
 	"github.com/redis/go-redis/v9"
+	xcurrency "golang.org/x/text/currency"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -798,6 +799,101 @@ func normalizeWorkflowNotificationState(raw string) string {
 	return strings.TrimPrefix(normalized, "gig_workflow_state_")
 }
 
+func notificationAmountSuffix(data map[string]string) string {
+	label := notificationAmountLabel(data)
+	if label == "" {
+		return ""
+	}
+	return " for " + label
+}
+
+func notificationPriceSentence(data map[string]string) string {
+	label := notificationAmountLabel(data)
+	if label == "" {
+		return ""
+	}
+	return " Price: " + label + "."
+}
+
+func notificationAmountLabel(data map[string]string) string {
+	if data == nil {
+		return ""
+	}
+	amount, err := strconv.ParseInt(strings.TrimSpace(data["amount"]), 10, 64)
+	if err != nil || amount <= 0 {
+		return ""
+	}
+	return formatNotificationAmount(amount, strings.TrimSpace(data["currency"]))
+}
+
+func formatNotificationAmount(amount int64, currency string) string {
+	code := strings.ToUpper(strings.TrimSpace(currency))
+	unit, err := xcurrency.ParseISO(code)
+	if err != nil || unit.String() == "XXX" {
+		if code != "" {
+			return code + " " + groupDigits(strconv.FormatInt(amount, 10))
+		}
+		return groupDigits(strconv.FormatInt(amount, 10))
+	}
+	scale, _ := xcurrency.Standard.Rounding(unit)
+	value := minorAmountString(amount, scale)
+	switch code {
+	case "INR":
+		return "Rs. " + value
+	case "USD":
+		return "$" + value
+	case "EUR":
+		return "€" + value
+	case "GBP":
+		return "£" + value
+	case "JPY":
+		return "¥" + value
+	default:
+		return code + " " + value
+	}
+}
+
+func minorAmountString(amount int64, scale int) string {
+	if scale <= 0 {
+		return groupDigits(strconv.FormatInt(amount, 10))
+	}
+	factor := int64(1)
+	for i := 0; i < scale; i++ {
+		factor *= 10
+	}
+	if factor <= 1 {
+		return groupDigits(strconv.FormatInt(amount, 10))
+	}
+	whole := amount / factor
+	fraction := amount % factor
+	value := groupDigits(strconv.FormatInt(whole, 10))
+	if fraction == 0 {
+		return value
+	}
+	fractionText := strings.TrimRight(fmt.Sprintf("%0*d", scale, fraction), "0")
+	if fractionText == "" {
+		return value
+	}
+	return value + "." + fractionText
+}
+
+func groupDigits(value string) string {
+	if len(value) <= 3 {
+		return value
+	}
+	first := len(value) % 3
+	if first == 0 {
+		first = 3
+	}
+	var b strings.Builder
+	b.WriteString(value[:first])
+	for i := first; i < len(value); i += 3 {
+		b.WriteByte(',')
+		b.WriteString(value[i : i+3])
+	}
+	return b.String()
+}
+
 func workflowChatNotificationCopy(
 	actorName string,
 	data map[string]string,
@@ -812,26 +908,62 @@ func workflowChatNotificationCopy(
 		}
 		return fmt.Sprintf("%s %s", actorName, sentence)
 	}
+	amountSuffix := notificationAmountSuffix(data)
+	priceSentence := notificationPriceSentence(data)
+
+	switch strings.TrimSpace(data["workflow_event_type"]) {
+	case "workflow.not_paid_reported":
+		return title, firstNonEmpty(
+			withActor("reported the payment as not received. Support will review."),
+			"Payment was reported as not received. Support will review.",
+		)
+	case "workflow.work_started":
+		return title, firstNonEmpty(
+			withActor("started the work."+priceSentence),
+			"The work has started."+priceSentence,
+		)
+	case "workflow.start_reminder":
+		return title, "Reminder: this gig is hired but has not started yet."
+	case "workflow.price_proposed":
+		return title, firstNonEmpty(
+			withActor("proposed a new price"+amountSuffix+"."),
+			"A new price was proposed"+amountSuffix+".",
+		)
+	case "workflow.price_accepted":
+		return title, firstNonEmpty(
+			withActor("accepted the new price"+amountSuffix+"."),
+			"The new price was agreed"+amountSuffix+".",
+		)
+	case "workflow.price_declined":
+		return title, firstNonEmpty(
+			withActor("kept the current price."),
+			"The price change was declined.",
+		)
+	}
 
 	switch normalizeWorkflowNotificationState(data["workflow_state"]) {
 	case "awaiting_hire":
-		return title, firstNonEmpty(withActor("accepted your quote."), "Your quote was accepted.")
+		return title, firstNonEmpty(withActor("accepted your quote"+amountSuffix+"."), "Your quote was accepted"+amountSuffix+".")
 	case "awaiting_pro_start":
-		return title, firstNonEmpty(withActor("hired you."), "You were hired.")
+		return title, firstNonEmpty(withActor("hired you"+amountSuffix+". Request start when ready."), "You were hired"+amountSuffix+".")
 	case "awaiting_start_approval":
-		return title, firstNonEmpty(withActor("requested gig start."), "Gig start was requested.")
+		return title, firstNonEmpty(withActor("requested to start."+priceSentence), "Start was requested."+priceSentence)
 	case "in_progress":
-		return title, firstNonEmpty(withActor("approved gig start."), "Gig start was approved.")
+		return title, firstNonEmpty(withActor("approved the start"+amountSuffix+"."), "Start was approved"+amountSuffix+".")
 	case "completion_requested":
-		return title, firstNonEmpty(withActor("requested gig completion."), "Gig completion was requested.")
+		return title, firstNonEmpty(withActor("says the work is finished."+priceSentence), "Work is finished."+priceSentence)
 	case "completed":
-		return title, firstNonEmpty(withActor("approved gig completion."), "Gig completion was approved.")
+		return title, firstNonEmpty(withActor("confirmed the gig is complete."+priceSentence), "Gig completed."+priceSentence)
 	case "cancelled_by_client", "cancelled_by_pro":
-		return title, firstNonEmpty(withActor("cancelled the gig."), "The gig was cancelled.")
+		return title, firstNonEmpty(withActor("cancelled this gig."+priceSentence), "The gig was cancelled."+priceSentence)
 	case "cancellation_requested_by_client", "cancellation_requested_by_pro":
-		return title, firstNonEmpty(withActor("requested gig cancellation."), "Gig cancellation was requested.")
+		return title, firstNonEmpty(withActor("requested cancellation."+priceSentence), "Cancellation was requested."+priceSentence)
 	case "superseded":
-		return title, firstNonEmpty(withActor("chose another pro for this gig."), "This gig is no longer active.")
+		amount := notificationAmountLabel(data)
+		if amount != "" {
+			return title, firstNonEmpty(withActor("hired another pro. Your quote was "+amount+"."), "Another pro was hired. Your quote was "+amount+".")
+		}
+		return title, firstNonEmpty(withActor("hired another pro."), "Another pro was hired.")
 	default:
 		return title, firstNonEmpty(
 			strings.TrimSpace(fallbackBody),
@@ -904,6 +1036,11 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 			data["gig_id"] = event.GigID
 		}
 		applyWorkflowCardNotificationData(data, event.SmartCard)
+		// Pre-format the amount so the i18n layer can localize push copy
+		// without re-implementing currency formatting.
+		if label := notificationAmountLabel(data); label != "" {
+			data["amount_label"] = label
+		}
 	}
 	body := strings.TrimSpace(event.MessagePreview)
 	if body == "" {
@@ -995,7 +1132,10 @@ func applyWorkflowCardNotificationData(data map[string]string, raw string) {
 		return
 	}
 	card := &gigv1.WorkflowCard{}
-	if err := protojson.Unmarshal([]byte(raw), card); err != nil {
+	// DiscardUnknown: newer services may add card fields before this consumer
+	// is redeployed (and during rolling deploys); never drop the notification.
+	unmarshal := protojson.UnmarshalOptions{DiscardUnknown: true}
+	if err := unmarshal.Unmarshal([]byte(raw), card); err != nil {
 		return
 	}
 	if workflowID := strings.TrimSpace(card.GetWorkflowInstanceId()); workflowID != "" {
@@ -1006,6 +1146,9 @@ func applyWorkflowCardNotificationData(data map[string]string, raw string) {
 	}
 	if version := card.GetVersion(); version > 0 {
 		data["smart_version"] = strconv.FormatInt(version, 10)
+	}
+	if eventType := strings.TrimSpace(card.GetWorkflowEventType()); eventType != "" {
+		data["workflow_event_type"] = eventType
 	}
 	if workflowState := strings.TrimSpace(card.GetWorkflowState().String()); workflowState != "" {
 		data["workflow_state"] = workflowState
@@ -1021,6 +1164,12 @@ func applyWorkflowCardNotificationData(data map[string]string, raw string) {
 	}
 	if gigTitle := strings.TrimSpace(card.GetGigTitle()); gigTitle != "" {
 		data["gig_title"] = gigTitle
+	}
+	if price := card.GetPrice(); price > 0 {
+		data["amount"] = strconv.FormatInt(price, 10)
+	}
+	if currency := strings.TrimSpace(card.GetCurrency()); currency != "" {
+		data["currency"] = currency
 	}
 	if encoded := encodeClientActions(workflowCardClientActions(card)); encoded != "" {
 		data["client_actions"] = encoded
@@ -1097,6 +1246,7 @@ type gigEventPayload struct {
 	ProID              string   `json:"pro_id"`
 	GigTitle           string   `json:"gig_title"`
 	Amount             int64    `json:"amount"`
+	Currency           string   `json:"currency"`
 	QuotaRefunded      bool     `json:"quota_refunded"`
 	RejectedQuoterIDs  []string `json:"rejected_quoter_ids"`
 	CancelledBy        string   `json:"cancelled_by"`
@@ -1129,6 +1279,12 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 	if payload.ConversationID != "" {
 		data["conversation_id"] = payload.ConversationID
 	}
+	if payload.Amount > 0 {
+		data["amount"] = strconv.FormatInt(payload.Amount, 10)
+	}
+	if strings.TrimSpace(payload.Currency) != "" {
+		data["currency"] = strings.TrimSpace(payload.Currency)
+	}
 
 	switch payload.Event {
 	case gigEventCreated:
@@ -1156,9 +1312,6 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 		if err != nil {
 			return nil
 		}
-		if payload.Amount > 0 {
-			data["amount"] = strconv.FormatInt(payload.Amount, 10)
-		}
 		data["quote_status"] = "pending"
 		actorName := c.applyActorIdentity(
 			ctx,
@@ -1173,7 +1326,7 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 			clientID,
 			models.NotificationTypeNewQuote,
 			"Quote alert",
-			withActorOrFallback(actorName, "%s sent a quote.", "Someone sent a quote."),
+			withActorOrFallback(actorName, "%s sent a quote"+notificationAmountSuffix(data)+".", "Someone sent a quote"+notificationAmountSuffix(data)+"."),
 			data,
 			quoterID,
 			gigUUID,
@@ -1191,14 +1344,15 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 		}
 		clientID, _ := uuid.Parse(payload.ClientID)
 		data["quote_status"] = "accepted"
-		data["quote_outcome_body"] = "Your quote was accepted."
+		body := "Your quote was accepted" + notificationAmountSuffix(data) + "."
+		data["quote_outcome_body"] = body
 		c.applyActorIdentity(ctx, data, clientID, "", payload.ActorUsername, payload.ActorAvatarURL)
 		if err := c.notifService.CreateNotification(
 			ctx,
 			quoterID,
 			models.NotificationTypeQuoteAccepted,
 			"Quote accepted",
-			"Your quote was accepted.",
+			body,
 			data,
 			clientID,
 			gigUUID,
@@ -1215,9 +1369,9 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 			return nil
 		}
 		clientID, _ := uuid.Parse(payload.ClientID)
-		body := "Your quote was not selected."
+		body := "Your quote" + notificationAmountSuffix(data) + " was not selected."
 		if payload.QuotaRefunded {
-			body = "Your quote was not selected. Your daily quote quota has been refunded."
+			body = "Your quote" + notificationAmountSuffix(data) + " was not selected. Your quote quota was refunded."
 		}
 		data["quote_status"] = "rejected"
 		data["quote_outcome_body"] = body
@@ -1238,7 +1392,96 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 		}
 		return nil
 
-	case gigEventQuoteWithdrawn, gigEventHired, gigEventCompleted, gigEventCancelled:
+	case gigEventQuoteWithdrawn:
+		return nil
+
+	case gigEventHired:
+		proID := firstNonEmpty(payload.HiredUserID, payload.ProID, payload.QuoterID)
+		proUUID, err := uuid.Parse(proID)
+		if err != nil {
+			return nil
+		}
+		clientID, _ := uuid.Parse(payload.ClientID)
+		actorName := c.applyActorIdentity(ctx, data, clientID, "", payload.ActorUsername, payload.ActorAvatarURL)
+		body := firstNonEmpty(
+			withActorOrFallback(actorName, "%s hired you"+notificationAmountSuffix(data)+".", ""),
+			"You were hired"+notificationAmountSuffix(data)+".",
+		)
+		if err := c.notifService.CreateNotification(
+			ctx,
+			proUUID,
+			models.NotificationTypeHired,
+			"Hired",
+			body,
+			data,
+			clientID,
+			gigUUID,
+			"gig",
+			models.PriorityHigh,
+		); err != nil {
+			return err
+		}
+		return nil
+
+	case gigEventCompleted:
+		proID := firstNonEmpty(payload.ProID, payload.HiredUserID, payload.QuoterID)
+		proUUID, err := uuid.Parse(proID)
+		if err != nil {
+			return nil
+		}
+		clientID, _ := uuid.Parse(payload.ClientID)
+		actorName := c.applyActorIdentity(ctx, data, clientID, "", payload.ActorUsername, payload.ActorAvatarURL)
+		body := firstNonEmpty(
+			withActorOrFallback(actorName, "%s confirmed the gig is complete."+notificationPriceSentence(data), ""),
+			"The gig is complete."+notificationPriceSentence(data),
+		)
+		if err := c.notifService.CreateNotification(
+			ctx,
+			proUUID,
+			models.NotificationTypeGigCompleted,
+			"Gig completed",
+			body,
+			data,
+			clientID,
+			gigUUID,
+			"gig",
+			models.PriorityHigh,
+		); err != nil {
+			return err
+		}
+		return nil
+
+	case gigEventCancelled:
+		clientID, _ := uuid.Parse(payload.ClientID)
+		actorID := clientID
+		recipientID := firstNonEmpty(payload.ProID, payload.HiredUserID, payload.QuoterID)
+		if strings.EqualFold(strings.TrimSpace(payload.CancelledBy), "pro") {
+			recipientID = payload.ClientID
+			actorID, _ = uuid.Parse(firstNonEmpty(payload.ProID, payload.HiredUserID, payload.QuoterID))
+		}
+		recipientUUID, err := uuid.Parse(recipientID)
+		if err != nil {
+			return nil
+		}
+		actorName := c.applyActorIdentity(ctx, data, actorID, "", payload.ActorUsername, payload.ActorAvatarURL)
+		body := firstNonEmpty(
+			withActorOrFallback(actorName, "%s cancelled this gig."+notificationPriceSentence(data), ""),
+			"This gig was cancelled."+notificationPriceSentence(data),
+		)
+		if err := c.notifService.CreateNotification(
+			ctx,
+			recipientUUID,
+			models.NotificationTypeGigCancelled,
+			"Gig cancelled",
+			body,
+			data,
+			actorID,
+			gigUUID,
+			"gig",
+			models.PriorityNormal,
+		); err != nil {
+			return err
+		}
 		return nil
 
 	case gigEventQuotaRefunded:

@@ -207,3 +207,121 @@ other = "{{.ActorPhrase}} നിങ്ങളുടെ വീഡിയോ ഷെ�
 
 [notification.body.trending_generic]
 other = "നിങ്ങളുടെ വീഡിയോ ഷെയർ ചെയ്യപ്പെട്ടു"
+
+# Gig workflow push copy
+[workflow.body.quote_accepted_actor_amount]
+other = "{{.Actor}} നിങ്ങളുടെ {{.Amount}} ക്വോട്ട് സ്വീകരിച്ചു."
+
+[workflow.body.quote_accepted_actor]
+other = "{{.Actor}} നിങ്ങളുടെ ക്വോട്ട് സ്വീകരിച്ചു."
+
+[workflow.body.quote_accepted_amount]
+other = "നിങ്ങളുടെ {{.Amount}} ക്വോട്ട് സ്വീകരിച്ചു."
+
+[workflow.body.quote_accepted]
+other = "നിങ്ങളുടെ ക്വോട്ട് സ്വീകരിച്ചു."
+
+[workflow.body.hired_actor_amount]
+other = "{{.Actor}} നിങ്ങളെ {{.Amount}}ന് ഹയർ ചെയ്തു. തയ്യാറാകുമ്പോൾ തുടക്കം അഭ്യർത്ഥിക്കുക."
+
+[workflow.body.hired_actor]
+other = "{{.Actor}} നിങ്ങളെ ഹയർ ചെയ്തു. തയ്യാറാകുമ്പോൾ തുടക്കം അഭ്യർത്ഥിക്കുക."
+
+[workflow.body.hired_amount]
+other = "നിങ്ങളെ {{.Amount}}ന് ഹയർ ചെയ്തു."
+
+[workflow.body.hired]
+other = "നിങ്ങളെ ഹയർ ചെയ്തു."
+
+[workflow.body.start_requested_actor]
+other = "{{.Actor}} തുടക്കം അഭ്യർത്ഥിച്ചു."
+
+[workflow.body.start_requested]
+other = "തുടക്കം അഭ്യർത്ഥിച്ചു."
+
+[workflow.body.start_approved_actor_amount]
+other = "{{.Actor}} {{.Amount}}നായി തുടക്കം അംഗീകരിച്ചു."
+
+[workflow.body.start_approved_actor]
+other = "{{.Actor}} തുടക്കം അംഗീകരിച്ചു."
+
+[workflow.body.start_approved_amount]
+other = "{{.Amount}}നായി തുടക്കം അംഗീകരിച്ചു."
+
+[workflow.body.start_approved]
+other = "തുടക്കം അംഗീകരിച്ചു."
+
+[workflow.body.work_finished_actor]
+other = "ജോലി കഴിഞ്ഞെന്ന് {{.Actor}} പറയുന്നു."
+
+[workflow.body.work_finished]
+other = "ജോലി കഴിഞ്ഞു."
+
+[workflow.body.completed_actor]
+other = "{{.Actor}} ഗിഗ് പൂർത്തിയായതായി സ്ഥിരീകരിച്ചു."
+
+[workflow.body.completed]
+other = "ഗിഗ് പൂർത്തിയായി."
+
+[workflow.body.cancelled_actor]
+other = "{{.Actor}} ഈ ഗിഗ് റദ്ദാക്കി."
+
+[workflow.body.cancelled]
+other = "ഗിഗ് റദ്ദാക്കി."
+
+[workflow.body.cancellation_requested_actor]
+other = "{{.Actor}} റദ്ദാക്കൽ അഭ്യർത്ഥിച്ചു."
+
+[workflow.body.cancellation_requested]
+other = "റദ്ദാക്കൽ അഭ്യർത്ഥിച്ചു."
+
+[workflow.body.superseded_actor_amount]
+other = "{{.Actor}} മറ്റൊരു പ്രോയെ ഹയർ ചെയ്തു. നിങ്ങളുടെ ക്വോട്ട് {{.Amount}} ആയിരുന്നു."
+
+[workflow.body.superseded_actor]
+other = "{{.Actor}} മറ്റൊരു പ്രോയെ ഹയർ ചെയ്തു."
+
+[workflow.body.superseded_amount]
+other = "മറ്റൊരു പ്രോയെ ഹയർ ചെയ്തു. നിങ്ങളുടെ ക്വോട്ട് {{.Amount}} ആയിരുന്നു."
+
+[workflow.body.superseded]
+other = "മറ്റൊരു പ്രോയെ ഹയർ ചെയ്തു."
+
+[workflow.body.price_sentence]
+other = " വില: {{.Amount}}."
+
+[workflow.body.not_paid_actor]
+other = "പണം ലഭിച്ചില്ലെന്ന് {{.Actor}} റിപ്പോർട്ട് ചെയ്തു. സപ്പോർട്ട് പരിശോധിക്കും."
+
+[workflow.body.not_paid]
+other = "പണം ലഭിച്ചില്ലെന്ന് റിപ്പോർട്ട് ചെയ്തു. സപ്പോർട്ട് പരിശോധിക്കും."
+
+[workflow.body.start_reminder_actor]
+other = "ഓർമ്മപ്പെടുത്തൽ: ഈ ഗിഗ് ഹയർ ആയിട്ടുണ്ട്, പക്ഷേ ഇതുവരെ തുടങ്ങിയിട്ടില്ല."
+
+[workflow.body.start_reminder]
+other = "ഓർമ്മപ്പെടുത്തൽ: ഈ ഗിഗ് ഹയർ ആയിട്ടുണ്ട്, പക്ഷേ ഇതുവരെ തുടങ്ങിയിട്ടില്ല."
+
+[workflow.body.price_proposed_actor]
+other = "{{.Actor}} പുതിയ വില നിർദ്ദേശിച്ചു."
+
+[workflow.body.price_proposed]
+other = "പുതിയ വില നിർദ്ദേശിച്ചു."
+
+[workflow.body.price_accepted_actor]
+other = "{{.Actor}} പുതിയ വില അംഗീകരിച്ചു."
+
+[workflow.body.price_accepted]
+other = "പുതിയ വിലയിൽ ധാരണയായി."
+
+[workflow.body.price_declined_actor]
+other = "{{.Actor}} നിലവിലെ വില തന്നെ നിലനിർത്തി."
+
+[workflow.body.price_declined]
+other = "വില മാറ്റം നിരസിച്ചു."
+
+[workflow.body.work_started_actor]
+other = "{{.Actor}} ജോലി തുടങ്ങി."
+
+[workflow.body.work_started]
+other = "ജോലി തുടങ്ങി."
