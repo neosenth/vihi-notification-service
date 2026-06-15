@@ -315,7 +315,7 @@ func fallbackBodyForFeedItem(item *models.NotificationFeedItem) string {
 		if strings.TrimSpace(metadata["quote_status"]) == "accepted" {
 			return "Your quote was accepted."
 		}
-		return firstNonEmpty(metadata["quote_outcome_body"], "Your quote was not selected.")
+		return firstNonEmpty(metadata["quote_outcome_body"], "Your quote was declined.")
 	case messageKeyQuotaRefund:
 		return "Your quote quota has been refunded."
 	case messageKeyVideoReady:

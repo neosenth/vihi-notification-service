@@ -188,7 +188,7 @@ other = "तुम्हाला एक कोट मिळाला आहे.
 other = "तुमचा कोट स्वीकारला गेला."
 
 [notification.body.quote_outcome_rejected]
-other = "तुमचा कोट निवडला गेला नाही."
+other = "तुमचा कोट नाकारला गेला."
 
 [notification.body.quote_quota_refunded]
 other = "तुमचा कोटा परत करण्यात आला आहे."

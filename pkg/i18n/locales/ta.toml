@@ -188,7 +188,7 @@ other = "உங்களுக்கு ஒரு கோட் வந்து�
 other = "உங்கள் கோட் ஏற்கப்பட்டது."
 
 [notification.body.quote_outcome_rejected]
-other = "உங்கள் கோட் தேர்வு செய்யப்படவில்லை."
+other = "உங்கள் கோட் நிராகரிக்கப்பட்டது."
 
 [notification.body.quote_quota_refunded]
 other = "உங்கள் கோட்டா திருப்பி வழங்கப்பட்டது."

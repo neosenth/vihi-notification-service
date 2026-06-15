@@ -188,7 +188,7 @@ other = "നിങ്ങൾക്ക് ഒരു ക്വോട്ട് ല�
 other = "നിങ്ങളുടെ ക്വോട്ട് സ്വീകരിച്ചു."
 
 [notification.body.quote_outcome_rejected]
-other = "നിങ്ങളുടെ ക്വോട്ട് തിരഞ്ഞെടുക്കപ്പെട്ടില്ല."
+other = "നിങ്ങളുടെ ക്വോട്ട് നിരസിച്ചു."
 
 [notification.body.quote_quota_refunded]
 other = "നിങ്ങളുടെ ക്വോട്ടാ തിരികെ ലഭിച്ചു."

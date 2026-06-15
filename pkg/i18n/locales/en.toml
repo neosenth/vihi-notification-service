@@ -77,10 +77,10 @@ other = "Quote Accepted"
 other = "Your quote has been accepted."
 
 [quote_rejected.title]
-other = "Quote Rejected"
+other = "Quote Declined"
 
 [quote_rejected.body]
-other = "Your quote has been rejected."
+other = "Your quote has been declined."
 
 [hired.title]
 other = "You've been hired"
@@ -188,7 +188,7 @@ other = "You received a quote."
 other = "Your quote was accepted."
 
 [notification.body.quote_outcome_rejected]
-other = "Your quote was not selected."
+other = "Your quote was declined."
 
 [notification.body.quote_quota_refunded]
 other = "Your quote quota has been refunded."

@@ -188,7 +188,7 @@ other = "మీకు ఒక కోట్ వచ్చింది."
 other = "మీ కోట్ ఆమోదించబడింది."
 
 [notification.body.quote_outcome_rejected]
-other = "మీ కోట్ ఎంపిక కాలేదు."
+other = "మీ కోట్ తిరస్కరించబడింది."
 
 [notification.body.quote_quota_refunded]
 other = "మీ కోటా తిరిగి ఇవ్వబడింది."

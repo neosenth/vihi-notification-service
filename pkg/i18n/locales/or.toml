@@ -77,10 +77,10 @@ other = "କ୍ୱୋଟ୍ ଗ୍ରହଣ ହେଲା"
 other = "ଆପଣଙ୍କ କ୍ୱୋଟ୍ ଗ୍ରହଣ କରାଯାଇଛି।"
 
 [quote_rejected.title]
-other = "କ୍ୱୋଟ୍ ଚୟନ ହେଲା ନାହିଁ"
+other = "କ୍ୱୋଟ୍ ପ୍ରତ୍ୟାଖ୍ୟାନ ହେଲା"
 
 [quote_rejected.body]
-other = "ଆପଣଙ୍କ କ୍ୱୋଟ୍ ଚୟନ ହୋଇନାହିଁ।"
+other = "ଆପଣଙ୍କ କ୍ୱୋଟ୍ ପ୍ରତ୍ୟାଖ୍ୟାନ ହୋଇଛି।"
 
 [hired.title]
 other = "ଆପଣ ହାୟର ହୋଇଛନ୍ତି"
@@ -188,7 +188,7 @@ other = "ଆପଣ ଏକ କ୍ୱୋଟ୍ ପାଇଛନ୍ତି।"
 other = "ଆପଣଙ୍କ କ୍ୱୋଟ୍ ଗ୍ରହଣ କରାଗଲା।"
 
 [notification.body.quote_outcome_rejected]
-other = "ଆପଣଙ୍କ କ୍ୱୋଟ୍ ଚୟନ ହୋଇନାହିଁ।"
+other = "ଆପଣଙ୍କ କ୍ୱୋଟ୍ ପ୍ରତ୍ୟାଖ୍ୟାନ ହୋଇଛି।"
 
 [notification.body.quote_quota_refunded]
 other = "ଆପଣଙ୍କ କ୍ୱୋଟ୍ କୋଟା ଫେରସ୍ତ କରାଯାଇଛି।"

@@ -188,7 +188,7 @@ other = "আপনি একটি কোট পেয়েছেন।"
 other = "আপনার কোট গৃহীত হয়েছে।"
 
 [notification.body.quote_outcome_rejected]
-other = "আপনার কোট নির্বাচিত হয়নি।"
+other = "আপনার কোট প্রত্যাখ্যান করা হয়েছে।"
 
 [notification.body.quote_quota_refunded]
 other = "আপনার কোটার টাকা ফেরত দেওয়া হয়েছে।"

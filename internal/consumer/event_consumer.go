@@ -1369,9 +1369,9 @@ func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
 			return nil
 		}
 		clientID, _ := uuid.Parse(payload.ClientID)
-		body := "Your quote" + notificationAmountSuffix(data) + " was not selected."
+		body := "Your quote" + notificationAmountSuffix(data) + " was declined."
 		if payload.QuotaRefunded {
-			body = "Your quote" + notificationAmountSuffix(data) + " was not selected. Your quote quota was refunded."
+			body = "Your quote" + notificationAmountSuffix(data) + " was declined. Your quote quota was refunded."
 		}
 		data["quote_status"] = "rejected"
 		data["quote_outcome_body"] = body

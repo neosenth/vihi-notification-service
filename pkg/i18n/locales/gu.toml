@@ -188,7 +188,7 @@ other = "તમને એક ક્વોટ મળ્યો છે."
 other = "તમારો ક્વોટ સ્વીકારાયો."
 
 [notification.body.quote_outcome_rejected]
-other = "તમારો ક્વોટ પસંદ થયો નથી."
+other = "તમારો ક્વોટ નકારવામાં આવ્યો."
 
 [notification.body.quote_quota_refunded]
 other = "તમારો ક્વોટા પરત કરવામાં આવ્યો છે."
