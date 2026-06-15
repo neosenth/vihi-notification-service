@@ -270,10 +270,13 @@ type cloudEventEnvelope struct {
 }
 
 type contentPublishedData struct {
-	ContentID  string `json:"content_id"`
-	CreatorID  string `json:"creator_id"`
-	Visibility string `json:"visibility"`
-	State      string `json:"state"`
+	ContentID   string `json:"content_id"`
+	CreatorID   string `json:"creator_id"`
+	Visibility  string `json:"visibility"`
+	State       string `json:"state"`
+	ContentType string `json:"content_type"`
+	GigID       string `json:"gig_id"`
+	GigStatus   string `json:"gig_status"`
 }
 
 type verificationSelfieStatusData struct {
@@ -1613,12 +1616,19 @@ func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []b
 	if contentID == "" {
 		return nil
 	}
+	isGig := strings.TrimSpace(data.GigID) != "" || strings.EqualFold(strings.TrimSpace(data.ContentType), "gig_post")
 	followingLimit := int32(300)
 	interestLimit := int32(0)
 	totalLimit := int32(300)
 	if c.features.NewPostNotificationsEnableInterestLane {
 		interestLimit = 100
 		totalLimit = 350
+	}
+	if isGig {
+		// Gigs fan out aggressively to nearby users: give the interest budget and
+		// the overall cap room for the geo lane that feed-service adds.
+		interestLimit = 150
+		totalLimit = 1000
 	}
 
 	recipientsResp, err := c.feedClient.GetNotificationRecipientsForContent(ctx, contentID, followingLimit, interestLimit, totalLimit)
@@ -1640,7 +1650,14 @@ func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []b
 	}
 	creatorID, _ := uuid.Parse(creatorRaw)
 	targetID, _ := uuid.Parse(contentID)
+	notifType := models.NotificationTypeNewPost
+	targetType := "video"
 	title, body := newPostCopy(preview, c.features.NewPostNotificationsEnableInterestLane)
+	if isGig {
+		notifType = models.NotificationTypeNewGigPosting
+		targetType = "gig"
+		title, body = newGigCopy(preview)
+	}
 
 	for _, recipient := range recipientsResp.GetRecipients() {
 		if recipient == nil || strings.TrimSpace(recipient.GetUserId()) == "" {
@@ -1650,7 +1667,7 @@ func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []b
 		if err != nil || userID == uuid.Nil || (creatorID != uuid.Nil && userID == creatorID) {
 			continue
 		}
-		shouldSend, prefErr := c.notifService.ShouldSendNotification(ctx, userID, models.NotificationTypeNewPost)
+		shouldSend, prefErr := c.notifService.ShouldSendNotification(ctx, userID, notifType)
 		if prefErr != nil {
 			return prefErr
 		}
@@ -1658,7 +1675,13 @@ func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []b
 			continue
 		}
 		lane := notificationLaneLabel(recipient.GetLane())
-		rollback, reserveErr := c.reserveNewPostDelivery(ctx, userID, creatorID, lane)
+		var rollback func()
+		var reserveErr error
+		if isGig {
+			rollback, reserveErr = c.reserveNewGigDelivery(ctx, userID, creatorID, lane)
+		} else {
+			rollback, reserveErr = c.reserveNewPostDelivery(ctx, userID, creatorID, lane)
+		}
 		if reserveErr != nil {
 			return reserveErr
 		}
@@ -1668,7 +1691,7 @@ func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []b
 
 		metadata := map[string]string{
 			"event_id":        "content:" + contentID,
-			"type":            "video",
+			"type":            targetType,
 			"content_id":      contentID,
 			"delivery_lane":   lane,
 			"score":           fmt.Sprintf("%.4f", recipient.GetScore()),
@@ -1677,6 +1700,12 @@ func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []b
 		}
 		if creatorID != uuid.Nil {
 			metadata["creator_id"] = creatorID.String()
+		}
+		if strings.TrimSpace(data.GigID) != "" {
+			metadata["gig_id"] = strings.TrimSpace(data.GigID)
+		}
+		if strings.TrimSpace(data.GigStatus) != "" {
+			metadata["gig_status"] = strings.TrimSpace(data.GigStatus)
 		}
 		if preview != nil {
 			if preview.CreatorHandle != "" {
@@ -1705,13 +1734,13 @@ func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []b
 		if err := c.notifService.CreateNotification(
 			ctx,
 			userID,
-			models.NotificationTypeNewPost,
+			notifType,
 			title,
 			body,
 			metadata,
 			creatorID,
 			targetID,
-			"video",
+			targetType,
 			models.PriorityNormal,
 		); err != nil {
 			rollback()
@@ -1884,6 +1913,8 @@ func notificationLaneLabel(lane feedv1.NotificationRecipientLane) string {
 		return "following"
 	case feedv1.NotificationRecipientLane_NOTIFICATION_RECIPIENT_LANE_INTEREST:
 		return "interest"
+	case feedv1.NotificationRecipientLane_NOTIFICATION_RECIPIENT_LANE_GIG_NEARBY:
+		return "gig_nearby"
 	default:
 		return "interest"
 	}
@@ -1908,21 +1939,78 @@ func newPostCopy(preview *feedclient.FeedItem, interestLaneEnabled bool) (string
 	return "New post", "Someone you follow posted something new."
 }
 
-func (c *EventConsumer) reserveNewPostDelivery(
+func newGigCopy(preview *feedclient.FeedItem) (string, string) {
+	if preview != nil {
+		creator := actorNameFromFields(preview.CreatorName, preview.CreatorHandle)
+		gigTitle := strings.TrimSpace(preview.GigTitle)
+		if gigTitle != "" && creator != "" {
+			return "New gig nearby", fmt.Sprintf("%s posted a gig: %s", creator, gigTitle)
+		}
+		if gigTitle != "" {
+			return "New gig nearby", gigTitle
+		}
+		if creator != "" {
+			return "New gig nearby", fmt.Sprintf("%s posted a new gig near you.", creator)
+		}
+	}
+	return "New gig nearby", "A new gig was posted near you."
+}
+
+// deliveryBudget configures per-user daily caps and a per-creator cooldown for a
+// fan-out notification category (new posts vs new gigs).
+type deliveryBudget struct {
+	namespace      string
+	globalCap      int64
+	defaultLaneCap int64
+	laneCaps       map[string]int64
+	cooldown       time.Duration
+}
+
+var newPostBudget = deliveryBudget{
+	namespace:      "new_post",
+	globalCap:      6,
+	defaultLaneCap: 5,
+	laneCaps:       map[string]int64{"interest": 2},
+	cooldown:       12 * time.Hour,
+}
+
+// Gigs are time-sensitive and fan out aggressively to nearby users, so they get
+// higher daily caps and a shorter per-poster cooldown than ordinary new posts.
+var newGigBudget = deliveryBudget{
+	namespace:      "new_gig",
+	globalCap:      12,
+	defaultLaneCap: 6,
+	laneCaps:       map[string]int64{"interest": 4, "gig_nearby": 10},
+	cooldown:       6 * time.Hour,
+}
+
+func (c *EventConsumer) reserveNewPostDelivery(ctx context.Context, userID, creatorID uuid.UUID, lane string) (func(), error) {
+	return c.reserveDelivery(ctx, userID, creatorID, lane, newPostBudget)
+}
+
+func (c *EventConsumer) reserveNewGigDelivery(ctx context.Context, userID, creatorID uuid.UUID, lane string) (func(), error) {
+	return c.reserveDelivery(ctx, userID, creatorID, lane, newGigBudget)
+}
+
+// reserveDelivery reserves one delivery slot against the user's daily caps and
+// per-creator cooldown, returning a rollback to release the slot on failure, or
+// a nil rollback when a cap/cooldown blocks the send.
+func (c *EventConsumer) reserveDelivery(
 	ctx context.Context,
 	userID uuid.UUID,
 	creatorID uuid.UUID,
 	lane string,
+	budget deliveryBudget,
 ) (func(), error) {
 	if c.redis == nil || userID == uuid.Nil {
 		return func() {}, nil
 	}
 	today := time.Now().UTC().Format("20060102")
-	globalKey := fmt.Sprintf("notifications:new_post:count:%s:all:%s", userID.String(), today)
-	laneKey := fmt.Sprintf("notifications:new_post:count:%s:%s:%s", userID.String(), lane, today)
+	globalKey := fmt.Sprintf("notifications:%s:count:%s:all:%s", budget.namespace, userID.String(), today)
+	laneKey := fmt.Sprintf("notifications:%s:count:%s:%s:%s", budget.namespace, userID.String(), lane, today)
 	cooldownKey := ""
-	if creatorID != uuid.Nil {
-		cooldownKey = fmt.Sprintf("notifications:new_post:cooldown:%s:%s", userID.String(), creatorID.String())
+	if creatorID != uuid.Nil && budget.cooldown > 0 {
+		cooldownKey = fmt.Sprintf("notifications:%s:cooldown:%s:%s", budget.namespace, userID.String(), creatorID.String())
 	}
 
 	release := func(keys []string, cooldown bool) func() {
@@ -1947,7 +2035,7 @@ func (c *EventConsumer) reserveNewPostDelivery(
 	if globalCount == 1 {
 		_ = c.redis.Expire(ctx, globalKey, 48*time.Hour).Err()
 	}
-	if globalCount > 6 {
+	if globalCount > budget.globalCap {
 		release(incremented, false)()
 		return nil, nil
 	}
@@ -1961,9 +2049,9 @@ func (c *EventConsumer) reserveNewPostDelivery(
 	if laneCount == 1 {
 		_ = c.redis.Expire(ctx, laneKey, 48*time.Hour).Err()
 	}
-	laneCap := int64(5)
-	if lane == "interest" {
-		laneCap = 2
+	laneCap := budget.defaultLaneCap
+	if v, ok := budget.laneCaps[lane]; ok {
+		laneCap = v
 	}
 	if laneCount > laneCap {
 		release(incremented, false)()
@@ -1971,7 +2059,7 @@ func (c *EventConsumer) reserveNewPostDelivery(
 	}
 
 	if cooldownKey != "" {
-		ok, err := c.redis.SetNX(ctx, cooldownKey, "1", 12*time.Hour).Result()
+		ok, err := c.redis.SetNX(ctx, cooldownKey, "1", budget.cooldown).Result()
 		if err != nil {
 			release(incremented, false)()
 			return nil, err
