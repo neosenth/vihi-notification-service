@@ -21,9 +21,6 @@ const (
 	messageKeyMention      = "social_mention"
 	messageKeyReply        = "social_reply"
 	messageKeyFollow       = "follow_received"
-	messageKeyQuote        = "quote_received"
-	messageKeyQuoteOutcome = "quote_outcome"
-	messageKeyQuotaRefund  = "quote_quota_refunded"
 	messageKeyVideoReady   = "video_ready"
 	messageKeyMilestone    = "milestone"
 	messageKeyTrending     = "social_trending"
@@ -55,12 +52,6 @@ func feedMessageKey(notifType string) string {
 		return messageKeyReply
 	case models.NotificationTypeFollow:
 		return messageKeyFollow
-	case models.NotificationTypeNewQuote:
-		return messageKeyQuote
-	case models.NotificationTypeQuoteAccepted, models.NotificationTypeQuoteRejected:
-		return messageKeyQuoteOutcome
-	case models.NotificationTypeQuotaRefunded:
-		return messageKeyQuotaRefund
 	case models.NotificationTypeVideoReady:
 		return messageKeyVideoReady
 	case models.NotificationTypeMilestone:
@@ -78,8 +69,6 @@ func feedMessageKey(notifType string) string {
 
 func feedHeadline(notifType string, metadata map[string]string, title string) string {
 	switch strings.TrimSpace(notifType) {
-	case models.NotificationTypeNewQuote, models.NotificationTypeQuoteAccepted, models.NotificationTypeQuoteRejected, models.NotificationTypeQuotaRefunded:
-		return "Quote alert"
 	case models.NotificationTypeSelfieVerification, models.NotificationTypeGovernmentIDVerification:
 		return firstNonEmpty(metadata["push_title"], title, "Selfie verification")
 	default:
@@ -306,18 +295,6 @@ func fallbackBodyForFeedItem(item *models.NotificationFeedItem) string {
 			return actorOne + " replied to your comment."
 		}
 		return "Replied to your comment."
-	case messageKeyQuote:
-		if actorOne != "" {
-			return actorOne + " sent a quote."
-		}
-		return "Someone sent a quote."
-	case messageKeyQuoteOutcome:
-		if strings.TrimSpace(metadata["quote_status"]) == "accepted" {
-			return "Your quote was accepted."
-		}
-		return firstNonEmpty(metadata["quote_outcome_body"], "Your quote was declined.")
-	case messageKeyQuotaRefund:
-		return "Your quote quota has been refunded."
 	case messageKeyVideoReady:
 		return "Your video is ready to watch."
 	case messageKeyMilestone:

@@ -86,14 +86,6 @@ func (c *Client) GetFeedItemByContentID(ctx context.Context, contentID string) (
 		out.CreatorHandle = strings.TrimSpace(item.Creator.Username)
 		out.CreatorAvatar = strings.TrimSpace(item.Creator.AvatarUrl)
 	}
-	if item.Gig != nil {
-		gigType := ""
-		if value := strings.TrimPrefix(item.Gig.GetGigType().String(), "GIG_TYPE_"); value != "" && value != "UNSPECIFIED" {
-			gigType = strings.ToLower(value)
-		}
-		out.GigTitle = localizedText(item.Gig.Title)
-		out.GigType = gigType
-	}
 	return out, nil
 }
 

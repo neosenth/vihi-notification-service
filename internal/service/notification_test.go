@@ -80,18 +80,6 @@ func TestSanitizeFeedSnippet_DoesNotInjectEllipses(t *testing.T) {
 	}
 }
 
-func TestLegacyBodyForFeedItem_QuoteUsesSentCopyAndFirstName(t *testing.T) {
-	item := &models.NotificationFeedItem{
-		MessageKey:         "quote_received",
-		PreviewActors:      []byte(`[{"display_name":"Moreca Sharma","username":"moreca"}]`),
-		DistinctActorCount: 1,
-		GroupedCount:       1,
-	}
-	got := fallbackBodyForFeedItem(item)
-	if got != "Moreca sent a quote." {
-		t.Fatalf("unexpected quote body: %q", got)
-	}
-}
 
 func TestSelfieVerificationFeedUsesSpecificCopy(t *testing.T) {
 	title := "Congratulations, your selfie is verified"

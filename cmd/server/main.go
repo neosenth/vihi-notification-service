@@ -19,7 +19,6 @@ import (
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/consumer"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/feedclient"
-	"git.xsenth.com/neosenth/vihi-notification-service/internal/gigclient"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/middleware"
 	notificationhandler "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/handler"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/repository"
@@ -93,10 +92,9 @@ func main() {
 	)
 	userSvc := userclient.NewClient(cfg.User.URL, cfg.User.Timeout)
 	feedSvc := feedclient.NewClient(cfg.Feed.URL, cfg.Feed.Timeout)
-	gigSvc := gigclient.NewClient(cfg.Gig.URL, cfg.Gig.Timeout)
 
 	// Initialize NATS consumer
-	eventConsumer := consumer.NewEventConsumer(&cfg.NATS, notifService, userSvc, feedSvc, gigSvc, redisClient, cfg.Features)
+	eventConsumer := consumer.NewEventConsumer(&cfg.NATS, notifService, userSvc, feedSvc, redisClient, cfg.Features)
 	consumerCtx, consumerCancel := context.WithCancel(context.Background())
 
 	// Start NATS consumer

@@ -204,22 +204,6 @@ func (r *NotificationFeedRepository) GetFeedItems(
 				models.NotificationTypeReply,
 			)
 			argIdx += 3
-		case models.NotificationFeedFilterQuotes:
-			query += fmt.Sprintf(
-				" AND type IN ($%d, $%d, $%d, $%d)",
-				argIdx,
-				argIdx+1,
-				argIdx+2,
-				argIdx+3,
-			)
-			args = append(
-				args,
-				models.NotificationTypeNewQuote,
-				models.NotificationTypeQuoteAccepted,
-				models.NotificationTypeQuoteRejected,
-				models.NotificationTypeQuotaRefunded,
-			)
-			argIdx += 4
 		default:
 			query += fmt.Sprintf(" AND type = $%d", argIdx)
 			args = append(args, typeFilter)

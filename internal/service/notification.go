@@ -837,16 +837,8 @@ func sanitizeActionMetadataID(actionID string) string {
 	case "OPEN_VIDEO",
 		"OPEN_PROFILE",
 		"OPEN_CHAT",
-		"OPEN_GIG",
-		"OPEN_QUOTE_DETAIL",
-		"ACCEPT_QUOTE",
-		"DENY_QUOTE",
-		"REJECT_QUOTE",
-		"HIRE_QUOTER",
-		"HIRE",
 		"OPEN_RATING_DETAIL",
-		"OPEN_RATING_SHEET",
-		"ACKNOWLEDGE_HIRE":
+		"OPEN_RATING_SHEET":
 		return actionID
 	default:
 		return ""
@@ -923,10 +915,6 @@ func isValidActionDeepLink(actionID string, rawLink string) bool {
 		return resource == "video"
 	case "OPEN_PROFILE":
 		return resource == "profile"
-	case "OPEN_GIG":
-		return resource == "gig"
-	case "OPEN_QUOTE_DETAIL":
-		return resource == "quote"
 	case "OPEN_CHAT":
 		return resource == "chat"
 	case "OPEN_IDENTITY_VERIFICATION":
@@ -944,8 +932,6 @@ func defaultActionID(notifType string) string {
 		return "OPEN_PROFILE"
 	case models.NotificationTypeMessage, models.NotificationTypeSmartMessage:
 		return "OPEN_CHAT"
-	case models.NotificationTypeNewQuote, models.NotificationTypeQuoteAccepted, models.NotificationTypeQuoteRejected, models.NotificationTypeHired, models.NotificationTypeGigCompleted, models.NotificationTypeGigCancelled, models.NotificationTypeQuotaRefunded:
-		return "OPEN_QUOTE_DETAIL"
 	case models.NotificationTypeSelfieVerification, models.NotificationTypeGovernmentIDVerification:
 		return "OPEN_IDENTITY_VERIFICATION"
 	default:
@@ -972,21 +958,11 @@ func defaultDeepLink(
 		if conversationID := strings.TrimSpace(data["conversation_id"]); conversationID != "" {
 			return "vihi://chat/" + conversationID
 		}
-	case models.NotificationTypeNewQuote, models.NotificationTypeQuoteAccepted, models.NotificationTypeQuoteRejected, models.NotificationTypeHired, models.NotificationTypeGigCompleted, models.NotificationTypeGigCancelled, models.NotificationTypeQuotaRefunded:
-		if quoteID := strings.TrimSpace(data["quote_id"]); quoteID != "" {
-			return "vihi://quote/" + quoteID
-		}
-		if gigID := strings.TrimSpace(data["gig_id"]); gigID != "" {
-			return "vihi://gig/" + gigID
-		}
 	case models.NotificationTypeSelfieVerification, models.NotificationTypeGovernmentIDVerification:
 		return "vihi://settings/identity-verification"
 	}
 	if targetType == "video" && targetID != uuid.Nil {
 		return "vihi://video/" + targetID.String()
-	}
-	if targetType == "gig" && targetID != uuid.Nil {
-		return "vihi://gig/" + targetID.String()
 	}
 	return ""
 }

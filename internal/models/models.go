@@ -88,9 +88,7 @@ type NotificationPreferences struct {
 	QuietHoursEnd        NullString `db:"quiet_hours_end"`
 	Locale               string     `db:"locale"`
 	PauseAll             bool       `db:"pause_all"`
-	NewGigPostings       bool       `db:"new_gig_postings"`
 	NewPostNotifications bool       `db:"new_post_notifications"`
-	QuoteStatusUpdates   bool       `db:"quote_status_updates"`
 	Newsletter           bool       `db:"newsletter"`
 	UpdatedAt            time.Time  `db:"updated_at"`
 }
@@ -163,23 +161,13 @@ const (
 	NotificationTypeMarketing     = "marketing"
 	NotificationTypeNewGigPosting = "new_gig_posting"
 	NotificationTypeNewPost       = "new_post"
-	// Gig / gig economy
-	NotificationTypeNewQuote                 = "new_quote"
-	NotificationTypeQuoteAccepted            = "quote_accepted"
-	NotificationTypeQuoteRejected            = "quote_rejected"
-	NotificationTypeHired                    = "hired"
-	NotificationTypeGigCompleted             = "gig_completed"
-	NotificationTypeGigCancelled             = "gig_cancelled"
+	// Kept for chat smart-message workflow notifications (gig service event stream removed; booking replacement TBD)
 	NotificationTypeSmartMessage             = "smart_message"
-	NotificationTypeQuotaRefunded            = "quota_refunded"
 	NotificationTypeSelfieVerification       = "selfie_verification"
 	NotificationTypeGovernmentIDVerification = "government_id_verification"
 )
 
-const (
-	NotificationFeedFilterComments = "__comments__"
-	NotificationFeedFilterQuotes   = "__quotes__"
-)
+const NotificationFeedFilterComments = "__comments__"
 
 var visibleAlertFeedTypes = []string{
 	NotificationTypeLike,
@@ -187,13 +175,6 @@ var visibleAlertFeedTypes = []string{
 	NotificationTypeMention,
 	NotificationTypeReply,
 	NotificationTypeFollow,
-	NotificationTypeNewQuote,
-	NotificationTypeQuoteAccepted,
-	NotificationTypeQuoteRejected,
-	NotificationTypeQuotaRefunded,
-	NotificationTypeHired,
-	NotificationTypeGigCompleted,
-	NotificationTypeGigCancelled,
 	NotificationTypeSelfieVerification,
 	NotificationTypeGovernmentIDVerification,
 }
@@ -211,13 +192,6 @@ func IsVisibleAlertFeedType(notificationType string) bool {
 		NotificationTypeMention,
 		NotificationTypeReply,
 		NotificationTypeFollow,
-		NotificationTypeNewQuote,
-		NotificationTypeQuoteAccepted,
-		NotificationTypeQuoteRejected,
-		NotificationTypeQuotaRefunded,
-		NotificationTypeHired,
-		NotificationTypeGigCompleted,
-		NotificationTypeGigCancelled,
 		NotificationTypeSelfieVerification,
 		NotificationTypeGovernmentIDVerification:
 		return true

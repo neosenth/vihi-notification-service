@@ -7,12 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"strconv"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
-	gigv1 "git.xsenth.com/neosenth/vihi-gen-go/gig/v1"
 	notificationv1 "git.xsenth.com/neosenth/vihi-gen-go/notification/v1"
 	"git.xsenth.com/neosenth/vihi-gen-go/notification/v1/notificationv1connect"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/middleware"
@@ -597,7 +595,6 @@ func notificationToProto(item basemodels.NotificationFeedItem) *notificationv1.N
 		Presentation:     presentation,
 		Media:            mediaToProto(metadata),
 		NavigationTarget: navigationTargetToProto(item, metadata, actorPreviews),
-		QuoteCard:        quoteCardToProto(item, metadata),
 	}
 	return out
 }
@@ -692,16 +689,12 @@ func navigationTargetToProto(
 		metadata["conversation_id"],
 		targetIDForProto(item, metadata, "conversation"),
 	)
-	gigID := firstNonEmpty(metadata["gig_id"], targetIDForProto(item, metadata, "gig"))
-	quoteID := firstNonEmpty(metadata["quote_id"], targetIDForProto(item, metadata, "quote"))
 	parentID := firstNonEmpty(metadata["target_parent_id"], metadata["parent_comment_id"])
 
 	target := &notificationv1.AlertNavigationTarget{
 		UserId:         userID,
 		ContentId:      contentID,
 		ConversationId: conversationID,
-		GigId:          gigID,
-		QuoteId:        quoteID,
 		ParentId:       parentID,
 	}
 	switch strings.TrimSpace(item.Type) {
@@ -724,56 +717,12 @@ func navigationTargetToProto(
 			return nil
 		}
 		target.RouteType = notificationv1.AlertRouteTargetType_ALERT_ROUTE_TARGET_TYPE_CHAT
-	case basemodels.NotificationTypeNewQuote,
-		basemodels.NotificationTypeQuoteAccepted,
-		basemodels.NotificationTypeQuoteRejected,
-		basemodels.NotificationTypeQuotaRefunded:
-		if quoteID == "" {
-			return nil
-		}
-		target.RouteType = notificationv1.AlertRouteTargetType_ALERT_ROUTE_TARGET_TYPE_QUOTE_DETAIL
 	default:
 		return nil
 	}
 	return target
 }
 
-func quoteCardToProto(
-	item basemodels.NotificationFeedItem,
-	metadata map[string]string,
-) *notificationv1.AlertQuoteCard {
-	switch strings.TrimSpace(item.Type) {
-	case basemodels.NotificationTypeNewQuote,
-		basemodels.NotificationTypeQuoteAccepted,
-		basemodels.NotificationTypeQuoteRejected,
-		basemodels.NotificationTypeQuotaRefunded:
-	default:
-		return nil
-	}
-	quoteID := strings.TrimSpace(metadata["quote_id"])
-	gigID := strings.TrimSpace(metadata["gig_id"])
-	if quoteID == "" && gigID == "" {
-		return nil
-	}
-	card := &notificationv1.AlertQuoteCard{
-		QuoteId:            quoteID,
-		GigId:              gigID,
-		Currency:           strings.TrimSpace(metadata["currency"]),
-		CanOpenQuoteDetail: quoteID != "",
-	}
-	if amount := strings.TrimSpace(metadata["amount"]); amount != "" {
-		if parsed, err := strconv.ParseInt(amount, 10, 64); err == nil {
-			card.Price = parsed
-		}
-	}
-	if strings.TrimSpace(metadata["best_match"]) == "true" {
-		card.Badges = append(card.Badges, gigv1.QuoteBadge_QUOTE_BADGE_BEST_MATCH)
-	}
-	if strings.TrimSpace(metadata["highly_rated"]) == "true" {
-		card.Badges = append(card.Badges, gigv1.QuoteBadge_QUOTE_BADGE_HIGHLY_RATED)
-	}
-	return card
-}
 
 func primaryActorUserID(actorPreviews []*notificationv1.NotificationActor) string {
 	if len(actorPreviews) == 0 {
@@ -796,18 +745,12 @@ func targetIDForProto(item basemodels.NotificationFeedItem, metadata map[string]
 		return firstNonEmpty(metadata["content_id"], metadata["video_id"])
 	case "comment":
 		return firstNonEmpty(metadata["comment_id"])
-	case "gig":
-		return firstNonEmpty(metadata["gig_id"])
-	case "quote":
-		return firstNonEmpty(metadata["quote_id"])
 	case "conversation", "message":
 		return firstNonEmpty(metadata["conversation_id"])
 	default:
 		return firstNonEmpty(
 			metadata["target_id"],
 			metadata["content_id"],
-			metadata["gig_id"],
-			metadata["quote_id"],
 			metadata["conversation_id"],
 		)
 	}
@@ -882,10 +825,6 @@ func kindFilterToNotificationType(kind *notificationv1.NotificationKind) string 
 		return basemodels.NotificationFeedFilterComments
 	case notificationv1.NotificationKind_NOTIFICATION_KIND_FOLLOW_RECEIVED:
 		return basemodels.NotificationTypeFollow
-	case notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTE_RECEIVED,
-		notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTE_OUTCOME,
-		notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTA_REFUNDED:
-		return basemodels.NotificationFeedFilterQuotes
 	default:
 		return ""
 	}
@@ -907,21 +846,12 @@ func typeToProtoKind(notificationType string) notificationv1.NotificationKind {
 		return notificationv1.NotificationKind_NOTIFICATION_KIND_SOCIAL_TRENDING
 	case basemodels.NotificationTypeFollow:
 		return notificationv1.NotificationKind_NOTIFICATION_KIND_FOLLOW_RECEIVED
-	case basemodels.NotificationTypeNewQuote:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTE_RECEIVED
-	case basemodels.NotificationTypeQuoteAccepted, basemodels.NotificationTypeQuoteRejected:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTE_OUTCOME
-	case basemodels.NotificationTypeQuotaRefunded:
-		return notificationv1.NotificationKind_NOTIFICATION_KIND_GIG_QUOTA_REFUNDED
 	case basemodels.NotificationTypeVideoReady:
 		return notificationv1.NotificationKind_NOTIFICATION_KIND_VIDEO_WORKFLOW
 	case basemodels.NotificationTypeNewPost:
 		return notificationv1.NotificationKind_NOTIFICATION_KIND_NEW_POST
 	case basemodels.NotificationTypeNewGigPosting,
 		basemodels.NotificationTypeSmartMessage,
-		basemodels.NotificationTypeHired,
-		basemodels.NotificationTypeGigCompleted,
-		basemodels.NotificationTypeGigCancelled,
 		basemodels.NotificationTypeSelfieVerification,
 		basemodels.NotificationTypeGovernmentIDVerification,
 		basemodels.NotificationTypeNewsletter,
@@ -975,10 +905,6 @@ func targetTypeToProto(targetType string) notificationv1.NotificationTargetType 
 		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_VIDEO
 	case "comment":
 		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_COMMENT
-	case "gig":
-		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_GIG
-	case "quote":
-		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_QUOTE
 	case "conversation", "message":
 		return notificationv1.NotificationTargetType_NOTIFICATION_TARGET_TYPE_CONVERSATION
 	case "order":
@@ -1002,9 +928,7 @@ func preferencesToProto(p *basemodels.NotificationPreferences) *notificationv1.N
 		Marketing:            p.Marketing,
 		Locale:               p.Locale,
 		PauseAll:             p.PauseAll,
-		NewGigPostings:       p.NewGigPostings,
 		NewPostNotifications: p.NewPostNotifications,
-		QuoteStatusUpdates:   p.QuoteStatusUpdates,
 		Newsletter:           p.Newsletter,
 	}
 	if p.QuietHoursStart.Valid {
@@ -1028,9 +952,7 @@ func preferencesFromProto(p *notificationv1.NotificationPreferences) *basemodels
 		Marketing:            p.Marketing,
 		Locale:               p.Locale,
 		PauseAll:             p.PauseAll,
-		NewGigPostings:       p.NewGigPostings,
 		NewPostNotifications: p.NewPostNotifications,
-		QuoteStatusUpdates:   p.QuoteStatusUpdates,
 		Newsletter:           p.Newsletter,
 	}
 	if p.QuietHoursStart != "" {

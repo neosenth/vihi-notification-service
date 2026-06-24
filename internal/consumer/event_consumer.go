@@ -11,17 +11,14 @@ import (
 	"time"
 
 	feedv1 "git.xsenth.com/neosenth/vihi-gen-go/feed/v1"
-	gigv1 "git.xsenth.com/neosenth/vihi-gen-go/gig/v1"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/feedclient"
-	"git.xsenth.com/neosenth/vihi-notification-service/internal/gigclient"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/userclient"
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
 	"github.com/redis/go-redis/v9"
 	xcurrency "golang.org/x/text/currency"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 type subjectSubscription struct {
@@ -57,7 +54,6 @@ type EventConsumer struct {
 	notifService notificationService
 	userClient   userLookupClient
 	feedClient   *feedclient.Client
-	gigClient    *gigclient.Client
 	redis        *redis.Client
 	cfg          *config.NATSConfig
 	features     config.FeatureFlags
@@ -78,7 +74,6 @@ func NewEventConsumer(
 	notifService notificationService,
 	userClient userLookupClient,
 	feedClient *feedclient.Client,
-	gigClient *gigclient.Client,
 	redisClient *redis.Client,
 	features config.FeatureFlags,
 ) *EventConsumer {
@@ -87,7 +82,6 @@ func NewEventConsumer(
 		notifService: notifService,
 		userClient:   userClient,
 		feedClient:   feedClient,
-		gigClient:    gigClient,
 		redis:        redisClient,
 		features:     features,
 	}
@@ -100,7 +94,6 @@ func (c *EventConsumer) Start(ctx context.Context) error {
 		c.cfg.Subjects.UserEvents,
 		c.cfg.Subjects.VideoEvents,
 		c.cfg.Subjects.ChatEvents,
-		c.cfg.Subjects.GigEvents,
 		c.cfg.Subjects.ContentEvents,
 		c.cfg.Subjects.VerificationEvents,
 	}
@@ -212,8 +205,6 @@ func (c *EventConsumer) handleMessage(ctx context.Context, subject string, paylo
 		return c.handleVideoProcessedEvent(ctx, payload)
 	case c.cfg.Subjects.ChatEvents:
 		return c.handleChatMessageEvent(ctx, payload)
-	case c.cfg.Subjects.GigEvents:
-		return c.handleGigEvent(ctx, payload)
 	case c.cfg.Subjects.ContentEvents:
 		return c.handleContentCloudEvent(ctx, payload)
 	case c.cfg.Subjects.VerificationEvents:
@@ -1035,10 +1026,6 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 	if isWorkflowSmartMessageType(event.MessageType) {
 		notifType = models.NotificationTypeSmartMessage
 		data["type"] = "smart_message"
-		if event.GigID != "" {
-			data["gig_id"] = event.GigID
-		}
-		applyWorkflowCardNotificationData(data, event.SmartCard)
 		// Pre-format the amount so the i18n layer can localize push copy
 		// without re-implementing currency formatting.
 		if label := notificationAmountLabel(data); label != "" {
@@ -1070,24 +1057,6 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 	return nil
 }
 
-func isWorkflowChatNotification(data map[string]string, event chatMessageEventData) bool {
-	if !isWorkflowSmartMessageType(event.MessageType) {
-		return false
-	}
-	if strings.TrimSpace(event.WorkflowInstanceID) != "" {
-		return true
-	}
-	if strings.TrimSpace(event.SmartProjectionKey) != "" {
-		return true
-	}
-	if strings.TrimSpace(data["workflow_instance_id"]) != "" {
-		return true
-	}
-	if strings.TrimSpace(data["workflow_state"]) != "" {
-		return true
-	}
-	return strings.TrimSpace(event.SmartCard) != ""
-}
 
 func flattenStringMap(raw interface{}) map[string]string {
 	out := map[string]string{}
@@ -1129,87 +1098,6 @@ func workflowNotificationState(raw string) string {
 	}
 }
 
-func applyWorkflowCardNotificationData(data map[string]string, raw string) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return
-	}
-	card := &gigv1.WorkflowCard{}
-	// DiscardUnknown: newer services may add card fields before this consumer
-	// is redeployed (and during rolling deploys); never drop the notification.
-	unmarshal := protojson.UnmarshalOptions{DiscardUnknown: true}
-	if err := unmarshal.Unmarshal([]byte(raw), card); err != nil {
-		return
-	}
-	if workflowID := strings.TrimSpace(card.GetWorkflowInstanceId()); workflowID != "" {
-		data["workflow_instance_id"] = workflowID
-	}
-	if projectionKey := strings.TrimSpace(card.GetProjectionKey()); projectionKey != "" {
-		data["smart_projection_key"] = projectionKey
-	}
-	if version := card.GetVersion(); version > 0 {
-		data["smart_version"] = strconv.FormatInt(version, 10)
-	}
-	if eventType := strings.TrimSpace(card.GetWorkflowEventType()); eventType != "" {
-		data["workflow_event_type"] = eventType
-	}
-	if workflowState := strings.TrimSpace(card.GetWorkflowState().String()); workflowState != "" {
-		data["workflow_state"] = workflowState
-		if mapped := workflowNotificationState(workflowState); mapped != "" {
-			data["interaction_state"] = mapped
-		}
-	}
-	if viewerRole := strings.TrimSpace(card.GetViewerRole().String()); viewerRole != "" {
-		data["workflow_viewer_role"] = viewerRole
-	}
-	if stateLabel := strings.TrimSpace(card.GetStateLabel()); stateLabel != "" {
-		data["workflow_state_label"] = stateLabel
-	}
-	if gigTitle := strings.TrimSpace(card.GetGigTitle()); gigTitle != "" {
-		data["gig_title"] = gigTitle
-	}
-	if price := card.GetPrice(); price > 0 {
-		data["amount"] = strconv.FormatInt(price, 10)
-	}
-	if currency := strings.TrimSpace(card.GetCurrency()); currency != "" {
-		data["currency"] = currency
-	}
-	if encoded := encodeClientActions(workflowCardClientActions(card)); encoded != "" {
-		data["client_actions"] = encoded
-	}
-}
-
-func workflowCardClientActions(card *gigv1.WorkflowCard) []map[string]string {
-	if card == nil || len(card.GetActions()) == 0 {
-		return nil
-	}
-	out := make([]map[string]string, 0, len(card.GetActions()))
-	for _, action := range card.GetActions() {
-		if action == nil {
-			continue
-		}
-		item := map[string]string{
-			"label": strings.TrimSpace(action.GetLabel()),
-		}
-		if value := strings.ToLower(strings.TrimPrefix(action.GetActionType().String(), "GIG_WORKFLOW_ACTION_TYPE_")); value != "" && value != "unspecified" {
-			item["action_type"] = value
-		}
-		if value := strings.ToLower(strings.TrimPrefix(action.GetStyle().String(), "WORKFLOW_ACTION_STYLE_")); value != "" && value != "unspecified" {
-			item["style"] = value
-		}
-		if action.GetRequiresConfirmation() {
-			item["requires_confirmation"] = "true"
-		}
-		if value := strings.TrimSpace(action.GetConfirmationTitle()); value != "" {
-			item["confirmation_title"] = value
-		}
-		if value := strings.TrimSpace(action.GetConfirmationBody()); value != "" {
-			item["confirmation_body"] = value
-		}
-		out = append(out, item)
-	}
-	return out
-}
 
 func encodeClientActions(raw interface{}) string {
 	payload, err := json.Marshal(raw)
@@ -1219,382 +1107,6 @@ func encodeClientActions(raw interface{}) string {
 	return string(payload)
 }
 
-// Gig event types (published by gig-service to vihi.gig.events.v1)
-const (
-	gigEventCreated        = "gig.created"
-	gigEventQuotePlaced    = "gig.quote.placed"
-	gigEventQuoteAccepted  = "gig.quote.accepted"
-	gigEventQuoteRejected  = "gig.quote.rejected"
-	gigEventHired          = "gig.hired"
-	gigEventCompleted      = "gig.completed"
-	gigEventCancelled      = "gig.cancelled"
-	gigEventQuotaRefunded  = "gig.quota_refunded"
-	gigEventQuoteWithdrawn = "gig.quote.withdrawn"
-)
-
-// gigEventPayload is the JSON payload for gig events (gig-service producer)
-type gigEventPayload struct {
-	Event              string   `json:"event"`
-	EventID            string   `json:"event_id,omitempty"`
-	WorkflowInstanceID string   `json:"workflow_instance_id,omitempty"`
-	GigID              string   `json:"gig_id"`
-	QuoteID            string   `json:"quote_id"`
-	ConversationID     string   `json:"conversation_id"`
-	ActorUsername      string   `json:"actor_username"`
-	ActorAvatarURL     string   `json:"actor_avatar_url"`
-	ThumbnailURL       string   `json:"thumbnail_url"`
-	ClientID           string   `json:"client_id"`
-	QuoterID           string   `json:"quoter_id"`
-	HiredUserID        string   `json:"hired_user_id"`
-	ProID              string   `json:"pro_id"`
-	GigTitle           string   `json:"gig_title"`
-	Amount             int64    `json:"amount"`
-	Currency           string   `json:"currency"`
-	QuotaRefunded      bool     `json:"quota_refunded"`
-	RejectedQuoterIDs  []string `json:"rejected_quoter_ids"`
-	CancelledBy        string   `json:"cancelled_by"`
-}
-
-func (c *EventConsumer) handleGigEvent(ctx context.Context, raw []byte) error {
-	var payload gigEventPayload
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		log.Printf("[gig] failed to unmarshal gig event: %v", err)
-		return err
-	}
-	gigUUID, _ := uuid.Parse(payload.GigID)
-	eventID := strings.TrimSpace(payload.EventID)
-	if eventID == "" {
-		eventID = strings.TrimSpace(fmt.Sprintf("%s:%s:%s:%s", payload.Event, payload.GigID, payload.QuoteID, payload.ConversationID))
-	}
-	data := map[string]string{"gig_id": payload.GigID, "type": "gig", "event_id": eventID}
-	if payload.QuoteID != "" {
-		data["quote_id"] = payload.QuoteID
-	}
-	if payload.WorkflowInstanceID != "" {
-		data["workflow_instance_id"] = payload.WorkflowInstanceID
-	}
-	if payload.GigTitle != "" {
-		data["gig_title"] = payload.GigTitle
-	}
-	if payload.ThumbnailURL != "" {
-		data["thumbnail_url"] = payload.ThumbnailURL
-	}
-	if payload.ConversationID != "" {
-		data["conversation_id"] = payload.ConversationID
-	}
-	if payload.Amount > 0 {
-		data["amount"] = strconv.FormatInt(payload.Amount, 10)
-	}
-	if strings.TrimSpace(payload.Currency) != "" {
-		data["currency"] = strings.TrimSpace(payload.Currency)
-	}
-
-	switch payload.Event {
-	case gigEventCreated:
-		if c.features.NewPostNotificationsEnabled && c.gigClient != nil && strings.TrimSpace(payload.GigID) != "" {
-			gigs, err := c.gigClient.BatchGetGigsByGigIDs(ctx, []string{payload.GigID})
-			if err != nil {
-				log.Printf("[gig] content overlap lookup failed gig=%s: %v", payload.GigID, err)
-			} else if gig := gigs[payload.GigID]; gig != nil && strings.TrimSpace(gig.GetContentId()) != "" {
-				log.Printf("[gig] suppressing legacy new_gig_posting gig=%s content_id=%s", payload.GigID, gig.GetContentId())
-				return nil
-			}
-		}
-		clientID, err := uuid.Parse(payload.ClientID)
-		if err != nil {
-			return nil
-		}
-		return c.fanOutNewGigPostingPush(ctx, clientID, gigUUID, payload, data)
-
-	case gigEventQuotePlaced:
-		clientID, err := uuid.Parse(payload.ClientID)
-		if err != nil || payload.QuoterID == "" {
-			return nil
-		}
-		quoterID, err := uuid.Parse(payload.QuoterID)
-		if err != nil {
-			return nil
-		}
-		data["quote_status"] = "pending"
-		actorName := c.applyActorIdentity(
-			ctx,
-			data,
-			quoterID,
-			"",
-			payload.ActorUsername,
-			payload.ActorAvatarURL,
-		)
-		if err := c.notifService.CreateNotification(
-			ctx,
-			clientID,
-			models.NotificationTypeNewQuote,
-			"Quote alert",
-			withActorOrFallback(actorName, "%s sent a quote"+notificationAmountSuffix(data)+".", "Someone sent a quote"+notificationAmountSuffix(data)+"."),
-			data,
-			quoterID,
-			gigUUID,
-			"gig",
-			models.PriorityHigh,
-		); err != nil {
-			return err
-		}
-		return nil
-
-	case gigEventQuoteAccepted:
-		quoterID, err := uuid.Parse(payload.QuoterID)
-		if err != nil || payload.ClientID == "" {
-			return nil
-		}
-		clientID, _ := uuid.Parse(payload.ClientID)
-		data["quote_status"] = "accepted"
-		body := "Your quote was accepted" + notificationAmountSuffix(data) + "."
-		data["quote_outcome_body"] = body
-		c.applyActorIdentity(ctx, data, clientID, "", payload.ActorUsername, payload.ActorAvatarURL)
-		if err := c.notifService.CreateNotification(
-			ctx,
-			quoterID,
-			models.NotificationTypeQuoteAccepted,
-			"Quote accepted",
-			body,
-			data,
-			clientID,
-			gigUUID,
-			"gig",
-			models.PriorityHigh,
-		); err != nil {
-			return err
-		}
-		return nil
-
-	case gigEventQuoteRejected:
-		quoterID, err := uuid.Parse(payload.QuoterID)
-		if err != nil {
-			return nil
-		}
-		clientID, _ := uuid.Parse(payload.ClientID)
-		body := "Your quote" + notificationAmountSuffix(data) + " was declined."
-		if payload.QuotaRefunded {
-			body = "Your quote" + notificationAmountSuffix(data) + " was declined. Your quote quota was refunded."
-		}
-		data["quote_status"] = "rejected"
-		data["quote_outcome_body"] = body
-		c.applyActorIdentity(ctx, data, clientID, "", payload.ActorUsername, payload.ActorAvatarURL)
-		if err := c.notifService.CreateNotification(
-			ctx,
-			quoterID,
-			models.NotificationTypeQuoteRejected,
-			"Quote declined",
-			body,
-			data,
-			clientID,
-			gigUUID,
-			"gig",
-			models.PriorityNormal,
-		); err != nil {
-			return err
-		}
-		return nil
-
-	case gigEventQuoteWithdrawn:
-		return nil
-
-	case gigEventHired:
-		proID := firstNonEmpty(payload.HiredUserID, payload.ProID, payload.QuoterID)
-		proUUID, err := uuid.Parse(proID)
-		if err != nil {
-			return nil
-		}
-		clientID, _ := uuid.Parse(payload.ClientID)
-		actorName := c.applyActorIdentity(ctx, data, clientID, "", payload.ActorUsername, payload.ActorAvatarURL)
-		body := firstNonEmpty(
-			withActorOrFallback(actorName, "%s hired you"+notificationAmountSuffix(data)+".", ""),
-			"You were hired"+notificationAmountSuffix(data)+".",
-		)
-		if err := c.notifService.CreateNotification(
-			ctx,
-			proUUID,
-			models.NotificationTypeHired,
-			"Hired",
-			body,
-			data,
-			clientID,
-			gigUUID,
-			"gig",
-			models.PriorityHigh,
-		); err != nil {
-			return err
-		}
-		return nil
-
-	case gigEventCompleted:
-		proID := firstNonEmpty(payload.ProID, payload.HiredUserID, payload.QuoterID)
-		proUUID, err := uuid.Parse(proID)
-		if err != nil {
-			return nil
-		}
-		clientID, _ := uuid.Parse(payload.ClientID)
-		actorName := c.applyActorIdentity(ctx, data, clientID, "", payload.ActorUsername, payload.ActorAvatarURL)
-		body := firstNonEmpty(
-			withActorOrFallback(actorName, "%s confirmed the gig is complete."+notificationPriceSentence(data), ""),
-			"The gig is complete."+notificationPriceSentence(data),
-		)
-		if err := c.notifService.CreateNotification(
-			ctx,
-			proUUID,
-			models.NotificationTypeGigCompleted,
-			"Gig completed",
-			body,
-			data,
-			clientID,
-			gigUUID,
-			"gig",
-			models.PriorityHigh,
-		); err != nil {
-			return err
-		}
-		return nil
-
-	case gigEventCancelled:
-		clientID, _ := uuid.Parse(payload.ClientID)
-		actorID := clientID
-		recipientID := firstNonEmpty(payload.ProID, payload.HiredUserID, payload.QuoterID)
-		if strings.EqualFold(strings.TrimSpace(payload.CancelledBy), "pro") {
-			recipientID = payload.ClientID
-			actorID, _ = uuid.Parse(firstNonEmpty(payload.ProID, payload.HiredUserID, payload.QuoterID))
-		}
-		recipientUUID, err := uuid.Parse(recipientID)
-		if err != nil {
-			return nil
-		}
-		actorName := c.applyActorIdentity(ctx, data, actorID, "", payload.ActorUsername, payload.ActorAvatarURL)
-		body := firstNonEmpty(
-			withActorOrFallback(actorName, "%s cancelled this gig."+notificationPriceSentence(data), ""),
-			"This gig was cancelled."+notificationPriceSentence(data),
-		)
-		if err := c.notifService.CreateNotification(
-			ctx,
-			recipientUUID,
-			models.NotificationTypeGigCancelled,
-			"Gig cancelled",
-			body,
-			data,
-			actorID,
-			gigUUID,
-			"gig",
-			models.PriorityNormal,
-		); err != nil {
-			return err
-		}
-		return nil
-
-	case gigEventQuotaRefunded:
-		quoterID, err := uuid.Parse(payload.QuoterID)
-		if err != nil {
-			return nil
-		}
-		clientID, _ := uuid.Parse(payload.ClientID)
-		data["quote_status"] = "refunded"
-		c.applyActorIdentity(ctx, data, clientID, "", payload.ActorUsername, payload.ActorAvatarURL)
-		if err := c.notifService.CreateNotification(
-			ctx,
-			quoterID,
-			models.NotificationTypeQuotaRefunded,
-			"Quote quota refunded",
-			"Your quote quota has been refunded.",
-			data,
-			clientID,
-			gigUUID,
-			"gig",
-			models.PriorityNormal,
-		); err != nil {
-			return err
-		}
-		return nil
-
-	default:
-		log.Printf("[gig] unknown gig event type: %s", payload.Event)
-		return nil
-	}
-}
-
-func (c *EventConsumer) fanOutNewGigPostingPush(
-	ctx context.Context,
-	posterID uuid.UUID,
-	gigID uuid.UUID,
-	payload gigEventPayload,
-	data map[string]string,
-) error {
-	if c.userClient == nil {
-		log.Printf("[gig] skipping follower fan-out for gig.created gig=%s: user client not configured", payload.GigID)
-		return nil
-	}
-
-	actorName := actorNameFromFields(payload.ActorUsername, payload.ActorUsername)
-	if summary, err := c.userClient.GetUserSummary(ctx, posterID); err == nil && summary != nil {
-		if actorName == "" {
-			actorName = actorNameFromFields(summary.DisplayName, summary.Username)
-		}
-		if strings.TrimSpace(summary.Username) != "" {
-			data["actor_username"] = summary.Username
-		}
-		if strings.TrimSpace(summary.AvatarURL) != "" {
-			data["actor_avatar_url"] = summary.AvatarURL
-		}
-	} else if err != nil {
-		log.Printf("[gig] failed to resolve poster summary poster=%s gig=%s: %v", posterID, payload.GigID, err)
-	}
-	if actorName != "" {
-		data["actor_display_name"] = actorName
-	}
-
-	title := "New gig posting"
-	body := "Someone you follow posted a new gig"
-	if actorName != "" && strings.TrimSpace(payload.GigTitle) != "" {
-		body = fmt.Sprintf("%s posted a new gig: %s", actorName, payload.GigTitle)
-	} else if actorName != "" {
-		body = fmt.Sprintf("%s posted a new gig", actorName)
-	} else if strings.TrimSpace(payload.GigTitle) != "" {
-		body = fmt.Sprintf("Someone you follow posted a new gig: %s", payload.GigTitle)
-	}
-
-	const pageSize = 500
-	for offset := 0; ; offset += pageSize {
-		followerIDs, total, err := c.userClient.GetFollowers(ctx, posterID, pageSize, offset)
-		if err != nil {
-			return err
-		}
-		if len(followerIDs) == 0 {
-			return nil
-		}
-
-		for _, followerID := range followerIDs {
-			if followerID == uuid.Nil || followerID == posterID {
-				continue
-			}
-			if err := c.notifService.CreateNotification(
-				ctx,
-				followerID,
-				models.NotificationTypeNewGigPosting,
-				title,
-				body,
-				cloneStringMap(data),
-				posterID,
-				gigID,
-				"gig",
-				models.PriorityNormal,
-			); err != nil {
-				return err
-			}
-		}
-
-		if total > 0 && int64(offset+len(followerIDs)) >= total {
-			return nil
-		}
-		if len(followerIDs) < pageSize {
-			return nil
-		}
-	}
-}
 
 func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []byte) error {
 	if !c.features.NewPostNotificationsEnabled || c.feedClient == nil {
@@ -2079,8 +1591,6 @@ func deriveDurableName(base, subject string) string {
 		return base + "-user"
 	case "vihi.chat.events.v1":
 		return base + "-chat"
-	case "vihi.gig.events.v1":
-		return base + "-gig"
 	case "vihi.content.events.v1":
 		return base + "-content"
 	default:
@@ -2096,8 +1606,6 @@ func streamForSubject(subject string) (string, error) {
 		return "VIDEO_EVENTS", nil
 	case "vihi.user.events.v1", "vihi.chat.events.v1":
 		return "USER_CHAT_EVENTS", nil
-	case "vihi.gig.events.v1", "vihi.share.events.v1":
-		return "GIG_SHARE_EVENTS", nil
 	case "vihi.content.events.v1":
 		return "CONTENT_EVENTS", nil
 	case "vihi.verification.events.v1":

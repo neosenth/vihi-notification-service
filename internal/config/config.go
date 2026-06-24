@@ -20,7 +20,6 @@ type Config struct {
 	FCM      FCMConfig
 	User     UserServiceConfig
 	Feed     FeedServiceConfig
-	Gig      GigServiceConfig
 	Features FeatureFlags
 }
 
@@ -84,7 +83,6 @@ type NATSSubjects struct {
 	UserEvents         string // User events: follow, etc.
 	VideoEvents        string // Video lifecycle: processed, etc.
 	ChatEvents         string // Chat events: message, reactions, etc.
-	GigEvents          string // Gig/gig events: quote placed, accepted, hired, etc.
 	ContentEvents      string // Content lifecycle: published, updated, etc.
 	VerificationEvents string // Verification status events
 }
@@ -96,11 +94,6 @@ type UserServiceConfig struct {
 }
 
 type FeedServiceConfig struct {
-	URL     string
-	Timeout time.Duration
-}
-
-type GigServiceConfig struct {
 	URL     string
 	Timeout time.Duration
 }
@@ -154,7 +147,6 @@ func Load() (*Config, error) {
 				UserEvents:         getEnvOrDefault("NATS_SUBJECT_USER_EVENTS", "vihi.user.events.v1"),
 				VideoEvents:        getEnvOrDefault("NATS_SUBJECT_VIDEO_EVENTS", "vihi.video.processing.events.v1"),
 				ChatEvents:         getEnvOrDefault("NATS_SUBJECT_CHAT_EVENTS", "vihi.chat.events.v1"),
-				GigEvents:          getEnvOrDefault("NATS_SUBJECT_GIG_EVENTS", "vihi.gig.events.v1"),
 				ContentEvents:      getEnvOrDefault("NATS_SUBJECT_CONTENT_EVENTS", "vihi.content.events.v1"),
 				VerificationEvents: getEnvOrDefault("NATS_SUBJECT_VERIFICATION_EVENTS", "vihi.verification.events.v1"),
 			},
@@ -170,10 +162,6 @@ func Load() (*Config, error) {
 		Feed: FeedServiceConfig{
 			URL:     getEnvOrDefault("FEED_SERVICE_URL", "http://localhost:8003"),
 			Timeout: getEnvAsDurationOrDefault("FEED_SERVICE_TIMEOUT", 5*time.Second),
-		},
-		Gig: GigServiceConfig{
-			URL:     getEnvOrDefault("GIG_SERVICE_URL", "http://localhost:8004"),
-			Timeout: getEnvAsDurationOrDefault("GIG_SERVICE_TIMEOUT", 5*time.Second),
 		},
 		Features: FeatureFlags{
 			NewPostNotificationsEnabled:            getEnvAsBoolOrDefault("NEW_POST_NOTIFICATIONS_ENABLED", false),
@@ -239,12 +227,6 @@ func (c *Config) Validate() error {
 	}
 	if c.Feed.Timeout <= 0 {
 		return fmt.Errorf("FEED_SERVICE_TIMEOUT must be positive")
-	}
-	if err := validateUpstreamServiceURL("GIG_SERVICE_URL", c.Gig.URL); err != nil {
-		return err
-	}
-	if c.Gig.Timeout <= 0 {
-		return fmt.Errorf("GIG_SERVICE_TIMEOUT must be positive")
 	}
 	return nil
 }
