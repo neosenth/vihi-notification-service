@@ -33,8 +33,8 @@ type StreamEvent struct {
 	OccurredAt     int64  `json:"occurred_at"`
 }
 
-// pushGig is a unit of work for the push worker pool
-type pushGig struct {
+// pushJob is a unit of work for the push worker pool
+type pushJob struct {
 	userID    uuid.UUID
 	notifType string
 	copyInput i18n.PushCopyInput
@@ -52,7 +52,7 @@ type NotificationService struct {
 	redis      *redis.Client
 	cfg        *config.Config
 
-	pushGigs     chan pushGig
+	pushJobs     chan pushJob
 	pushWg       sync.WaitGroup
 	shutdownOnce sync.Once
 	pushClosed   atomic.Bool
@@ -85,7 +85,7 @@ func NewNotificationService(
 		fcmClient:  fcmClient,
 		redis:      redis,
 		cfg:        cfg,
-		pushGigs:   make(chan pushGig, queueSize),
+		pushJobs:   make(chan pushJob, queueSize),
 	}
 	for i := 0; i < n; i++ {
 		s.pushWg.Add(1)
@@ -95,29 +95,29 @@ func NewNotificationService(
 	return s
 }
 
-// pushWorker runs in a loop until the push gig channel is closed
+// pushWorker runs in a loop until the push job channel is closed
 func (s *NotificationService) pushWorker(id int) {
 	defer s.pushWg.Done()
-	for gig := range s.pushGigs {
+	for job := range s.pushJobs {
 		s.sendPushNotification(
 			context.Background(),
-			gig.userID,
-			gig.notifType,
-			gig.copyInput,
-			gig.data,
-			gig.priority,
+			job.userID,
+			job.notifType,
+			job.copyInput,
+			job.data,
+			job.priority,
 		)
 	}
 	log.Printf("[push] worker %d stopped", id)
 }
 
-// Shutdown closes the push gig queue and waits for all workers to finish current gigs.
+// Shutdown closes the push job queue and waits for all workers to finish current jobs.
 // Safe to call multiple times; only the first call has effect.
-// After Shutdown, enqueueing push gigs is a no-op (push is skipped).
+// After Shutdown, enqueueing push jobs is a no-op (push is skipped).
 func (s *NotificationService) Shutdown() {
 	s.shutdownOnce.Do(func() {
 		s.pushClosed.Store(true)
-		close(s.pushGigs)
+		close(s.pushJobs)
 		s.pushWg.Wait()
 		log.Printf("[push] all workers stopped")
 	})
@@ -236,7 +236,7 @@ func (s *NotificationService) CreateNotification(
 		dataCopy[k] = v
 	}
 	copyInput := pushCopyInputFromFeedItem(feedItem)
-	gig := pushGig{
+	job := pushJob{
 		userID:    userID,
 		notifType: notifType,
 		copyInput: copyInput,
@@ -244,7 +244,7 @@ func (s *NotificationService) CreateNotification(
 		priority:  priority,
 	}
 	select {
-	case s.pushGigs <- gig:
+	case s.pushJobs <- job:
 		// enqueued
 	default:
 		// Queue full; send synchronously so we don't drop

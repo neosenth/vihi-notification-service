@@ -91,16 +91,16 @@ other = "{{.Actor}} ଆପଣଙ୍କୁ ହାୟର କରିଛନ୍ତି�
 [hired.body]
 other = "ଆପଣ ଏକ ଗିଗ୍ ପାଇଁ ହାୟର ହୋଇଛନ୍ତି।"
 
-[gig_completed.title]
+[service_completed.title]
 other = "ଗିଗ୍ ସମ୍ପୂର୍ଣ୍ଣ"
 
-[gig_completed.body]
+[service_completed.body]
 other = "ଗିଗ୍ ସମ୍ପୂର୍ଣ୍ଣ ହୋଇଛି।"
 
-[gig_cancelled.title]
+[service_cancelled.title]
 other = "ଗିଗ୍ ବାତିଲ"
 
-[gig_cancelled.body]
+[service_cancelled.body]
 other = "ଗିଗ୍ ବାତିଲ କରାଯାଇଛି।"
 
 [quota_refunded.title]
@@ -208,7 +208,7 @@ other = "{{.ActorPhrase}} ଆପଣଙ୍କ ଭିଡିଓ ସେୟାର କ
 [notification.body.trending_generic]
 other = "ଆପଣଙ୍କ ଭିଡିଓ ସେୟାର କରାଗଲା"
 
-# Gig workflow push copy
+# Service workflow push copy
 [workflow.body.quote_accepted_actor_amount]
 other = "{{.Actor}} ଆପଣଙ୍କ {{.Amount}}ର କ୍ୱୋଟ୍ ଗ୍ରହଣ କଲେ।"
 

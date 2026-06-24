@@ -45,8 +45,8 @@ var requiredNotificationMessageIDs = []string{
 	"quote_rejected.title",
 	"quote_rejected.body",
 	"hired.body",
-	"gig_completed.body",
-	"gig_cancelled.body",
+	"service_completed.body",
+	"service_cancelled.body",
 	"quota_refunded.title",
 	"quota_refunded.body",
 	"notification.title.quote_alert",
@@ -551,10 +551,10 @@ func TranslatePushNotification(locale, notifType string, input PushCopyInput, da
 		)
 	case "hired":
 		return neutralTitle, resolveBody("hired.body")
-	case "gig_completed":
-		return neutralTitle, t(lz, "gig_completed.body", nil, fallbackBody)
-	case "gig_cancelled":
-		return neutralTitle, t(lz, "gig_cancelled.body", nil, fallbackBody)
+	case "service_completed":
+		return neutralTitle, t(lz, "service_completed.body", nil, fallbackBody)
+	case "service_cancelled":
+		return neutralTitle, t(lz, "service_cancelled.body", nil, fallbackBody)
 	case "quota_refunded":
 		return strictT(lz, "notification.title.quote_alert", nil), strictT(
 			lz,
@@ -571,6 +571,10 @@ func TranslatePushNotification(locale, notifType string, input PushCopyInput, da
 // message key segment. Returns "" when the state is missing or unknown.
 func workflowPushStateKey(raw string) string {
 	state := strings.ToLower(strings.TrimSpace(raw))
+	// The service prefix is "service_workflow_state_"; the legacy
+	// "gig_workflow_state_" prefix is still accepted for inbound producers
+	// that have not migrated.
+	state = strings.TrimPrefix(state, "service_workflow_state_")
 	state = strings.TrimPrefix(state, "gig_workflow_state_")
 	switch state {
 	case "awaiting_hire":
@@ -606,8 +610,8 @@ func workflowBodyHasInlineAmount(stateKey string) bool {
 	return false
 }
 
-// translateWorkflowPush builds a localized push for gig workflow chat events.
-// The gig title leads the notification when available. It returns ok=false
+// translateWorkflowPush builds a localized push for service workflow chat events.
+// The service title leads the notification when available. It returns ok=false
 // when the workflow state is missing or unknown so the caller falls back to
 // the legacy English copy composed by the consumer.
 func translateWorkflowPush(
@@ -637,9 +641,9 @@ func translateWorkflowPush(
 	if stateKey == "" {
 		return "", "", false
 	}
-	title := strings.TrimSpace(data["gig_title"])
+	title := strings.TrimSpace(data["service_title"])
 	if title == "" {
-		title = t(lz, "smart_message.title", nil, "Gig update")
+		title = t(lz, "smart_message.title", nil, "Service update")
 	}
 	amount := strings.TrimSpace(data["amount_label"])
 	actor = strings.TrimSpace(actor)

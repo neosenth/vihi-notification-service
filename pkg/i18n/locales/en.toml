@@ -59,7 +59,7 @@ other = "New Message"
 other = "New message from {{.Actor}}"
 
 [smart_message.title]
-other = "Gig update"
+other = "Service update"
 
 [new_quote.title]
 other = "Quote Alert"
@@ -91,17 +91,17 @@ other = "{{.Actor}} has hired you."
 [hired.body]
 other = "You have been hired for a gig."
 
-[gig_completed.title]
-other = "Gig Completed"
+[service_completed.title]
+other = "Service Completed"
 
-[gig_completed.body]
-other = "The gig has been completed."
+[service_completed.body]
+other = "The service has been completed."
 
-[gig_cancelled.title]
-other = "Gig Cancelled"
+[service_cancelled.title]
+other = "Service Cancelled"
 
-[gig_cancelled.body]
-other = "The gig has been cancelled."
+[service_cancelled.body]
+other = "The service has been cancelled."
 
 [quota_refunded.title]
 other = "Quota Refunded"
@@ -208,7 +208,7 @@ other = "{{.ActorPhrase}} shared your video"
 [notification.body.trending_generic]
 other = "Your video was shared"
 
-# Gig workflow push copy
+# Service workflow push copy
 [workflow.body.quote_accepted_actor_amount]
 other = "{{.Actor}} accepted your quote for {{.Amount}}."
 

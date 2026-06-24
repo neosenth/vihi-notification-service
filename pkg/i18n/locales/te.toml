@@ -59,7 +59,7 @@ other = "కొత్త సందేశం"
 other = "{{.Actor}} నుండి కొత్త సందేశం"
 
 [smart_message.title]
-other = "Gig update"
+other = "Service update"
 
 [new_quote.title]
 other = "బిడ్ హెచ్చరిక"
@@ -91,16 +91,16 @@ other = "{{.Actor}} మిమ్మల్ని నియమించారు."
 [hired.body]
 other = "ఉద్యోగం కోసం మిమ్మల్ని నియమించారు."
 
-[gig_completed.title]
+[service_completed.title]
 other = "ఉద్యోగం పూర్తయింది"
 
-[gig_completed.body]
+[service_completed.body]
 other = "ఉద్యోగం పూర్తయింది."
 
-[gig_cancelled.title]
+[service_cancelled.title]
 other = "ఉద్యోగం రద్దు చేయబడింది"
 
-[gig_cancelled.body]
+[service_cancelled.body]
 other = "ఉద్యోగం రద్దు చేయబడింది."
 
 [quota_refunded.title]
@@ -208,7 +208,7 @@ other = "{{.ActorPhrase}} మీ వీడియోను పంచుకున�
 [notification.body.trending_generic]
 other = "మీ వీడియోను పంచుకున్నారు"
 
-# Gig workflow push copy
+# Service workflow push copy
 [workflow.body.quote_accepted_actor_amount]
 other = "{{.Actor}} మీ {{.Amount}} క్వోట్‌ను ఆమోదించారు."
 

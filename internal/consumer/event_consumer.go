@@ -266,8 +266,6 @@ type contentPublishedData struct {
 	Visibility  string `json:"visibility"`
 	State       string `json:"state"`
 	ContentType string `json:"content_type"`
-	GigID       string `json:"gig_id"`
-	GigStatus   string `json:"gig_status"`
 }
 
 type verificationSelfieStatusData struct {
@@ -717,7 +715,6 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) e
 // videoProcessedData matches vihi-video-worker VideoProcessingCompletedEvent (from CloudEvent data)
 type videoProcessedData struct {
 	VideoID string `json:"video_id"`
-	GigID   string `json:"gig_id"`
 	UserID  string `json:"user_id"`
 }
 
@@ -788,9 +785,17 @@ func isWorkflowSmartMessageType(raw string) bool {
 	}
 }
 
+// stripWorkflowStatePrefix removes the workflow-state wire prefix. The service
+// prefix is "service_workflow_state_"; the legacy "gig_workflow_state_" prefix
+// is still accepted so an inbound producer that has not migrated keeps working.
+func stripWorkflowStatePrefix(normalized string) string {
+	normalized = strings.TrimPrefix(normalized, "service_workflow_state_")
+	return strings.TrimPrefix(normalized, "gig_workflow_state_")
+}
+
 func normalizeWorkflowNotificationState(raw string) string {
 	normalized := strings.ToLower(strings.TrimSpace(raw))
-	return strings.TrimPrefix(normalized, "gig_workflow_state_")
+	return stripWorkflowStatePrefix(normalized)
 }
 
 func notificationAmountSuffix(data map[string]string) string {
@@ -894,7 +899,7 @@ func workflowChatNotificationCopy(
 	fallbackTitle string,
 	fallbackBody string,
 ) (string, string) {
-	title := firstNonEmpty(strings.TrimSpace(fallbackTitle), "Gig update")
+	title := firstNonEmpty(strings.TrimSpace(fallbackTitle), "Service update")
 	actorName = strings.TrimSpace(actorName)
 	withActor := func(sentence string) string {
 		if actorName == "" {
@@ -962,7 +967,7 @@ func workflowChatNotificationCopy(
 		return title, firstNonEmpty(
 			strings.TrimSpace(fallbackBody),
 			strings.TrimSpace(data["message_preview"]),
-			"Gig update",
+			"Service update",
 		)
 	}
 }
@@ -1037,7 +1042,7 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 		body = strings.TrimSpace(event.Content)
 	}
 	if notifType == models.NotificationTypeSmartMessage {
-		title, body = workflowChatNotificationCopy(actorName, data, "Gig update", body)
+		title, body = workflowChatNotificationCopy(actorName, data, "Service update", body)
 	}
 	data["message_preview"] = body
 	if notifType == models.NotificationTypeSmartMessage {
@@ -1081,7 +1086,7 @@ func flattenStringMap(raw interface{}) map[string]string {
 
 func workflowNotificationState(raw string) string {
 	normalized := strings.ToLower(strings.TrimSpace(raw))
-	normalized = strings.TrimPrefix(normalized, "gig_workflow_state_")
+	normalized = stripWorkflowStatePrefix(normalized)
 	switch normalized {
 	case "awaiting_hire", "awaiting_pro_start", "awaiting_start_approval", "in_progress", "completion_requested":
 		return "pending"
@@ -1128,19 +1133,12 @@ func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []b
 	if contentID == "" {
 		return nil
 	}
-	isGig := strings.TrimSpace(data.GigID) != "" || strings.EqualFold(strings.TrimSpace(data.ContentType), "gig_post")
 	followingLimit := int32(300)
 	interestLimit := int32(0)
 	totalLimit := int32(300)
 	if c.features.NewPostNotificationsEnableInterestLane {
 		interestLimit = 100
 		totalLimit = 350
-	}
-	if isGig {
-		// Gigs fan out aggressively to nearby users: give the interest budget and
-		// the overall cap room for the geo lane that feed-service adds.
-		interestLimit = 150
-		totalLimit = 1000
 	}
 
 	recipientsResp, err := c.feedClient.GetNotificationRecipientsForContent(ctx, contentID, followingLimit, interestLimit, totalLimit)
@@ -1165,11 +1163,6 @@ func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []b
 	notifType := models.NotificationTypeNewPost
 	targetType := "video"
 	title, body := newPostCopy(preview, c.features.NewPostNotificationsEnableInterestLane)
-	if isGig {
-		notifType = models.NotificationTypeNewGigPosting
-		targetType = "gig"
-		title, body = newGigCopy(preview)
-	}
 
 	for _, recipient := range recipientsResp.GetRecipients() {
 		if recipient == nil || strings.TrimSpace(recipient.GetUserId()) == "" {
@@ -1187,13 +1180,7 @@ func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []b
 			continue
 		}
 		lane := notificationLaneLabel(recipient.GetLane())
-		var rollback func()
-		var reserveErr error
-		if isGig {
-			rollback, reserveErr = c.reserveNewGigDelivery(ctx, userID, creatorID, lane)
-		} else {
-			rollback, reserveErr = c.reserveNewPostDelivery(ctx, userID, creatorID, lane)
-		}
+		rollback, reserveErr := c.reserveNewPostDelivery(ctx, userID, creatorID, lane)
 		if reserveErr != nil {
 			return reserveErr
 		}
@@ -1213,12 +1200,6 @@ func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []b
 		if creatorID != uuid.Nil {
 			metadata["creator_id"] = creatorID.String()
 		}
-		if strings.TrimSpace(data.GigID) != "" {
-			metadata["gig_id"] = strings.TrimSpace(data.GigID)
-		}
-		if strings.TrimSpace(data.GigStatus) != "" {
-			metadata["gig_status"] = strings.TrimSpace(data.GigStatus)
-		}
 		if preview != nil {
 			if preview.CreatorHandle != "" {
 				metadata["actor_username"] = preview.CreatorHandle
@@ -1234,12 +1215,6 @@ func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []b
 			}
 			if preview.Body != "" {
 				metadata["body"] = preview.Body
-			}
-			if preview.GigTitle != "" {
-				metadata["gig_title"] = preview.GigTitle
-			}
-			if preview.GigType != "" {
-				metadata["gig_type"] = preview.GigType
 			}
 		}
 
@@ -1425,8 +1400,6 @@ func notificationLaneLabel(lane feedv1.NotificationRecipientLane) string {
 		return "following"
 	case feedv1.NotificationRecipientLane_NOTIFICATION_RECIPIENT_LANE_INTEREST:
 		return "interest"
-	case feedv1.NotificationRecipientLane_NOTIFICATION_RECIPIENT_LANE_GIG_NEARBY:
-		return "gig_nearby"
 	default:
 		return "interest"
 	}
@@ -1435,12 +1408,6 @@ func notificationLaneLabel(lane feedv1.NotificationRecipientLane) string {
 func newPostCopy(preview *feedclient.FeedItem, interestLaneEnabled bool) (string, string) {
 	if preview != nil {
 		creator := actorNameFromFields(preview.CreatorName, preview.CreatorHandle)
-		if strings.TrimSpace(preview.GigTitle) != "" {
-			if creator != "" {
-				return "New post", fmt.Sprintf("%s posted: %s", creator, preview.GigTitle)
-			}
-			return "New post", preview.GigTitle
-		}
 		if creator != "" {
 			return "New post", fmt.Sprintf("%s posted something new.", creator)
 		}
@@ -1451,25 +1418,8 @@ func newPostCopy(preview *feedclient.FeedItem, interestLaneEnabled bool) (string
 	return "New post", "Someone you follow posted something new."
 }
 
-func newGigCopy(preview *feedclient.FeedItem) (string, string) {
-	if preview != nil {
-		creator := actorNameFromFields(preview.CreatorName, preview.CreatorHandle)
-		gigTitle := strings.TrimSpace(preview.GigTitle)
-		if gigTitle != "" && creator != "" {
-			return "New gig nearby", fmt.Sprintf("%s posted a gig: %s", creator, gigTitle)
-		}
-		if gigTitle != "" {
-			return "New gig nearby", gigTitle
-		}
-		if creator != "" {
-			return "New gig nearby", fmt.Sprintf("%s posted a new gig near you.", creator)
-		}
-	}
-	return "New gig nearby", "A new gig was posted near you."
-}
-
 // deliveryBudget configures per-user daily caps and a per-creator cooldown for a
-// fan-out notification category (new posts vs new gigs).
+// fan-out notification category.
 type deliveryBudget struct {
 	namespace      string
 	globalCap      int64
@@ -1486,22 +1436,8 @@ var newPostBudget = deliveryBudget{
 	cooldown:       12 * time.Hour,
 }
 
-// Gigs are time-sensitive and fan out aggressively to nearby users, so they get
-// higher daily caps and a shorter per-poster cooldown than ordinary new posts.
-var newGigBudget = deliveryBudget{
-	namespace:      "new_gig",
-	globalCap:      12,
-	defaultLaneCap: 6,
-	laneCaps:       map[string]int64{"interest": 4, "gig_nearby": 10},
-	cooldown:       6 * time.Hour,
-}
-
 func (c *EventConsumer) reserveNewPostDelivery(ctx context.Context, userID, creatorID uuid.UUID, lane string) (func(), error) {
 	return c.reserveDelivery(ctx, userID, creatorID, lane, newPostBudget)
-}
-
-func (c *EventConsumer) reserveNewGigDelivery(ctx context.Context, userID, creatorID uuid.UUID, lane string) (func(), error) {
-	return c.reserveDelivery(ctx, userID, creatorID, lane, newGigBudget)
 }
 
 // reserveDelivery reserves one delivery slot against the user's daily caps and

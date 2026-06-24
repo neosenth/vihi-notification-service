@@ -61,12 +61,14 @@ func TestUserFollowEventDataParsesViewerFollowState(t *testing.T) {
 
 func TestWorkflowNotificationStateMapsClientAndProStates(t *testing.T) {
 	tests := map[string]string{
-		"awaiting_pro_start":                               "pending",
-		"GIG_WORKFLOW_STATE_AWAITING_PRO_START":            "pending",
-		"cancelled_by_client":                              "cancelled",
-		"GIG_WORKFLOW_STATE_CANCELLED_BY_PRO":              "cancelled",
-		"cancellation_requested_by_client":                 "info",
-		"GIG_WORKFLOW_STATE_CANCELLATION_REQUESTED_BY_PRO": "info",
+		"awaiting_pro_start":                                   "pending",
+		"SERVICE_WORKFLOW_STATE_AWAITING_PRO_START":            "pending",
+		"cancelled_by_client":                                  "cancelled",
+		"SERVICE_WORKFLOW_STATE_CANCELLED_BY_PRO":              "cancelled",
+		"cancellation_requested_by_client":                     "info",
+		"SERVICE_WORKFLOW_STATE_CANCELLATION_REQUESTED_BY_PRO": "info",
+		// Legacy gig prefix must still resolve for unmigrated producers.
+		"GIG_WORKFLOW_STATE_AWAITING_PRO_START": "pending",
 	}
 
 	for input, want := range tests {

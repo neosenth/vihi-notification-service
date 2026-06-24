@@ -59,7 +59,7 @@ other = "പുതിയ സന്ദേശം"
 other = "{{.Actor}}-ൽ നിന്നുള്ള പുതിയ സന്ദേശം"
 
 [smart_message.title]
-other = "Gig update"
+other = "Service update"
 
 [new_quote.title]
 other = "ബിഡ് അലെർട്"
@@ -91,16 +91,16 @@ other = "{{.Actor}} നിങ്ങളെ നിയമിച്ചു."
 [hired.body]
 other = "നിങ്ങളെ ഒരു ജോലിക്ക് നിയമിച്ചിരിക്കുന്നു."
 
-[gig_completed.title]
+[service_completed.title]
 other = "ജോലി പൂർത്തിയായി"
 
-[gig_completed.body]
+[service_completed.body]
 other = "ജോലി പൂർത്തിയായി."
 
-[gig_cancelled.title]
+[service_cancelled.title]
 other = "ജോലി റദ്ദാക്കി"
 
-[gig_cancelled.body]
+[service_cancelled.body]
 other = "ജോലി റദ്ദാക്കിയിരിക്കുന്നു."
 
 [quota_refunded.title]
@@ -208,7 +208,7 @@ other = "{{.ActorPhrase}} നിങ്ങളുടെ വീഡിയോ ഷെ�
 [notification.body.trending_generic]
 other = "നിങ്ങളുടെ വീഡിയോ ഷെയർ ചെയ്യപ്പെട്ടു"
 
-# Gig workflow push copy
+# Service workflow push copy
 [workflow.body.quote_accepted_actor_amount]
 other = "{{.Actor}} നിങ്ങളുടെ {{.Amount}} ക്വോട്ട് സ്വീകരിച്ചു."
 

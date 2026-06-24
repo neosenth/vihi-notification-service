@@ -144,7 +144,7 @@ func preferenceEnabledForNotificationType(
 		models.NotificationTypeMilestone,
 		models.NotificationTypeTrending:
 		return prefs.VideoUpdates
-	case models.NotificationTypeNewGigPosting, models.NotificationTypeNewPost:
+	case models.NotificationTypeNewServicePosting, models.NotificationTypeNewPost:
 		return prefs.NewPostNotifications
 	case models.NotificationTypeMarketing:
 		return prefs.Marketing

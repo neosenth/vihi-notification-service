@@ -850,7 +850,7 @@ func typeToProtoKind(notificationType string) notificationv1.NotificationKind {
 		return notificationv1.NotificationKind_NOTIFICATION_KIND_VIDEO_WORKFLOW
 	case basemodels.NotificationTypeNewPost:
 		return notificationv1.NotificationKind_NOTIFICATION_KIND_NEW_POST
-	case basemodels.NotificationTypeNewGigPosting,
+	case basemodels.NotificationTypeNewServicePosting,
 		basemodels.NotificationTypeSmartMessage,
 		basemodels.NotificationTypeSelfieVerification,
 		basemodels.NotificationTypeGovernmentIDVerification,

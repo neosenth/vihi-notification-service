@@ -81,32 +81,32 @@ func TestTranslatePushNotification_UsesMeaningfulSmartMessageTitleAndBody(t *tes
 		map[string]string{},
 	)
 
-	if title != "Gig update" {
-		t.Fatalf("expected smart-message title to be localized to gig update, got %q", title)
+	if title != "Service update" {
+		t.Fatalf("expected smart-message title to be localized to service update, got %q", title)
 	}
 	if body != "Aman hired you." {
 		t.Fatalf("expected smart-message body to preserve meaningful copy, got %q", body)
 	}
 }
 
-func TestTranslatePushNotification_LocalizesWorkflowPushWithGigTitle(t *testing.T) {
+func TestTranslatePushNotification_LocalizesWorkflowPushWithServiceTitle(t *testing.T) {
 	title, body := TranslatePushNotification(
 		"en",
 		"smart_message",
 		PushCopyInput{
-			FallbackTitle: "Gig update",
+			FallbackTitle: "Service update",
 			FallbackBody:  "Aman hired you for ₹500. Request start when ready.",
 		},
 		map[string]string{
 			"actor_display_name": "Aman Sharma",
-			"workflow_state":     "GIG_WORKFLOW_STATE_AWAITING_PRO_START",
-			"gig_title":          "Fence repair",
+			"workflow_state":     "SERVICE_WORKFLOW_STATE_AWAITING_PRO_START",
+			"service_title":      "Fence repair",
 			"amount_label":       "₹500",
 		},
 	)
 
 	if title != "Fence repair" {
-		t.Fatalf("expected gig title to lead the notification, got %q", title)
+		t.Fatalf("expected service title to lead the notification, got %q", title)
 	}
 	if body != "Aman hired you for ₹500. Request start when ready." {
 		t.Fatalf("unexpected workflow body: %q", body)
@@ -118,19 +118,19 @@ func TestTranslatePushNotification_LocalizesWorkflowPushInHindi(t *testing.T) {
 		"hi",
 		"smart_message",
 		PushCopyInput{
-			FallbackTitle: "Gig update",
+			FallbackTitle: "Service update",
 			FallbackBody:  "Aman says the work is finished. Price: ₹500.",
 		},
 		map[string]string{
 			"actor_display_name": "Aman Sharma",
-			"workflow_state":     "GIG_WORKFLOW_STATE_COMPLETION_REQUESTED",
-			"gig_title":          "Fence repair",
+			"workflow_state":     "SERVICE_WORKFLOW_STATE_COMPLETION_REQUESTED",
+			"service_title":      "Fence repair",
 			"amount_label":       "₹500",
 		},
 	)
 
 	if title != "Fence repair" {
-		t.Fatalf("expected gig title to lead the notification, got %q", title)
+		t.Fatalf("expected service title to lead the notification, got %q", title)
 	}
 	if body != "Aman का कहना है कि काम पूरा हो गया। कीमत: ₹500।" {
 		t.Fatalf("unexpected localized workflow body: %q", body)
@@ -142,7 +142,31 @@ func TestTranslatePushNotification_LocalizesWorkflowPushInOdia(t *testing.T) {
 		"or-IN",
 		"smart_message",
 		PushCopyInput{
-			FallbackTitle: "Gig update",
+			FallbackTitle: "Service update",
+			FallbackBody:  "Your quote was accepted for ₹500.",
+		},
+		map[string]string{
+			"workflow_state": "SERVICE_WORKFLOW_STATE_AWAITING_HIRE",
+			"amount_label":   "₹500",
+		},
+	)
+
+	if title != "ଗିଗ୍ ଅପଡେଟ୍" {
+		t.Fatalf("expected localized generic title when service title missing, got %q", title)
+	}
+	if body != "ଆପଣଙ୍କ ₹500ର କ୍ୱୋଟ୍ ଗ୍ରହଣ ହେଲା।" {
+		t.Fatalf("unexpected localized workflow body: %q", body)
+	}
+}
+
+func TestTranslatePushNotification_AcceptsLegacyGigWorkflowStatePrefix(t *testing.T) {
+	// Inbound producers that have not migrated may still send the legacy
+	// "GIG_WORKFLOW_STATE_" prefix; it must keep resolving.
+	_, body := TranslatePushNotification(
+		"en",
+		"smart_message",
+		PushCopyInput{
+			FallbackTitle: "Service update",
 			FallbackBody:  "Your quote was accepted for ₹500.",
 		},
 		map[string]string{
@@ -151,11 +175,8 @@ func TestTranslatePushNotification_LocalizesWorkflowPushInOdia(t *testing.T) {
 		},
 	)
 
-	if title != "ଗିଗ୍ ଅପଡେଟ୍" {
-		t.Fatalf("expected localized generic title when gig title missing, got %q", title)
-	}
-	if body != "ଆପଣଙ୍କ ₹500ର କ୍ୱୋଟ୍ ଗ୍ରହଣ ହେଲା।" {
-		t.Fatalf("unexpected localized workflow body: %q", body)
+	if body != "Your quote was accepted for ₹500." {
+		t.Fatalf("unexpected workflow body for legacy prefix: %q", body)
 	}
 }
 
@@ -164,16 +185,16 @@ func TestTranslatePushNotification_FallsBackForUnknownWorkflowState(t *testing.T
 		"en",
 		"smart_message",
 		PushCopyInput{
-			FallbackTitle: "Gig update",
+			FallbackTitle: "Service update",
 			FallbackBody:  "Something new happened.",
 		},
 		map[string]string{
-			"workflow_state": "GIG_WORKFLOW_STATE_SOMETHING_NEW",
-			"gig_title":      "Fence repair",
+			"workflow_state": "SERVICE_WORKFLOW_STATE_SOMETHING_NEW",
+			"service_title":  "Fence repair",
 		},
 	)
 
-	if title != "Gig update" {
+	if title != "Service update" {
 		t.Fatalf("expected legacy title fallback, got %q", title)
 	}
 	if body != "Something new happened." {

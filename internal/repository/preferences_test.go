@@ -34,9 +34,9 @@ func TestPreferenceEnabledForNotificationType(t *testing.T) {
 			want:      false,
 		},
 		{
-			name:      "new gig postings uses new post toggle",
+			name:      "new service postings uses new post toggle",
 			prefs:     base,
-			notifType: models.NotificationTypeNewGigPosting,
+			notifType: models.NotificationTypeNewServicePosting,
 			want:      true,
 		},
 		{

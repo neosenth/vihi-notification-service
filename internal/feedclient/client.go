@@ -28,8 +28,6 @@ type FeedItem struct {
 	CreatorAvatar string
 	Body          string
 	ThumbnailURL  string
-	GigTitle      string
-	GigType       string
 }
 
 func NewClient(baseURL string, timeout time.Duration) *Client {
