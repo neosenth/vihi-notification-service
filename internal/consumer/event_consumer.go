@@ -200,7 +200,12 @@ func (c *EventConsumer) handleMessage(ctx context.Context, subject string, paylo
 	case c.cfg.Subjects.InteractionEvents:
 		return c.handleInteractionCloudEvent(ctx, payload)
 	case c.cfg.Subjects.UserEvents:
-		return c.handleFollowEvent(ctx, payload)
+		// user.events carries multiple CloudEvent types; each handler ignores
+		// types it doesn't own (returns nil), so we chain them.
+		if err := c.handleFollowEvent(ctx, payload); err != nil {
+			return err
+		}
+		return c.handleProviderApplicationDecision(ctx, payload)
 	case c.cfg.Subjects.VideoEvents:
 		return c.handleVideoProcessedEvent(ctx, payload)
 	case c.cfg.Subjects.ChatEvents:
@@ -710,6 +715,68 @@ func (c *EventConsumer) handleFollowEvent(ctx context.Context, payload []byte) e
 		)
 	}
 	return nil
+}
+
+const (
+	userEventTypeProviderApproved = "vihi.user.provider_application.approved"
+	userEventTypeProviderRejected = "vihi.user.provider_application.rejected"
+)
+
+// providerApplicationDecisionData is the CloudEvent data payload for an admin
+// approve/reject of a become-a-provider application (from user-service).
+type providerApplicationDecisionData struct {
+	EventID   string `json:"event_id"`
+	UserID    string `json:"user_id"`
+	Action    string `json:"action"`
+	Reason    string `json:"reason,omitempty"`
+	Timestamp int64  `json:"timestamp"`
+}
+
+// handleProviderApplicationDecision turns an approve/reject decision into a
+// notification + push for the applicant. Copy is English here and localized at
+// push time via the type fallback (no strict i18n key required).
+func (c *EventConsumer) handleProviderApplicationDecision(ctx context.Context, payload []byte) error {
+	var ce cloudEventEnvelope
+	if err := json.Unmarshal(payload, &ce); err != nil {
+		return err
+	}
+	if ce.Type != userEventTypeProviderApproved && ce.Type != userEventTypeProviderRejected {
+		return nil
+	}
+	var data providerApplicationDecisionData
+	if err := json.Unmarshal(ce.Data, &data); err != nil {
+		return err
+	}
+	userID, err := uuid.Parse(data.UserID)
+	if err != nil {
+		return err
+	}
+
+	approved := ce.Type == userEventTypeProviderApproved
+	notifType := models.NotificationTypeProviderRejected
+	title := "Application update"
+	body := "Your provider application needs changes."
+	if approved {
+		notifType = models.NotificationTypeProviderApproved
+		title = "You're approved! 🎉"
+		body = "Your provider application was approved. Switch to pro mode to get started."
+	} else if reason := strings.TrimSpace(data.Reason); reason != "" {
+		body = "Your provider application needs changes: " + reason
+	}
+
+	dataMap := map[string]string{
+		"type":     notifType,
+		"event_id": ce.ID,
+		"action":   strings.TrimSpace(data.Action),
+	}
+	if reason := strings.TrimSpace(data.Reason); reason != "" {
+		dataMap["reason"] = reason
+	}
+	return c.notifService.CreateNotification(
+		ctx, userID, notifType,
+		title, body,
+		dataMap, uuid.Nil, userID, "provider", models.PriorityHigh,
+	)
 }
 
 // videoProcessedData matches vihi-video-worker VideoProcessingCompletedEvent (from CloudEvent data)

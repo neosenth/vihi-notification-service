@@ -165,6 +165,9 @@ const (
 	NotificationTypeSmartMessage             = "smart_message"
 	NotificationTypeSelfieVerification       = "selfie_verification"
 	NotificationTypeGovernmentIDVerification = "government_id_verification"
+	// Become-a-provider application decisions (admin approve/reject).
+	NotificationTypeProviderApproved = "provider_approved"
+	NotificationTypeProviderRejected = "provider_rejected"
 )
 
 const NotificationFeedFilterComments = "__comments__"
@@ -177,6 +180,8 @@ var visibleAlertFeedTypes = []string{
 	NotificationTypeFollow,
 	NotificationTypeSelfieVerification,
 	NotificationTypeGovernmentIDVerification,
+	NotificationTypeProviderApproved,
+	NotificationTypeProviderRejected,
 }
 
 func VisibleAlertFeedTypes() []string {
@@ -193,7 +198,9 @@ func IsVisibleAlertFeedType(notificationType string) bool {
 		NotificationTypeReply,
 		NotificationTypeFollow,
 		NotificationTypeSelfieVerification,
-		NotificationTypeGovernmentIDVerification:
+		NotificationTypeGovernmentIDVerification,
+		NotificationTypeProviderApproved,
+		NotificationTypeProviderRejected:
 		return true
 	default:
 		return false

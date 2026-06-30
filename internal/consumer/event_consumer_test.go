@@ -3,9 +3,11 @@ package consumer
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/userclient"
 	"github.com/google/uuid"
 )
@@ -58,7 +60,6 @@ func TestUserFollowEventDataParsesViewerFollowState(t *testing.T) {
 	}
 }
 
-
 func TestWorkflowNotificationStateMapsClientAndProStates(t *testing.T) {
 	tests := map[string]string{
 		"awaiting_pro_start":                                   "pending",
@@ -77,7 +78,6 @@ func TestWorkflowNotificationStateMapsClientAndProStates(t *testing.T) {
 		}
 	}
 }
-
 
 func TestHandleInteractionCloudEventFallsBackToCloudEventID(t *testing.T) {
 	t.Parallel()
@@ -117,6 +117,82 @@ func TestHandleInteractionCloudEventFallsBackToCloudEventID(t *testing.T) {
 	}
 	if notifier.calls[0].data["event_id"] != "ce-like-1" {
 		t.Fatalf("expected event_id fallback to cloud event id, got %q", notifier.calls[0].data["event_id"])
+	}
+}
+
+func TestHandleProviderApplicationDecision(t *testing.T) {
+	cases := []struct {
+		name       string
+		eventType  string
+		reason     string
+		wantType   string
+		wantInBody string
+	}{
+		{"approved", userEventTypeProviderApproved, "", models.NotificationTypeProviderApproved, "approved"},
+		{"rejected with reason", userEventTypeProviderRejected, "blurry selfie", models.NotificationTypeProviderRejected, "blurry selfie"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			userID := uuid.New()
+			notifier := &fakeNotificationService{}
+			consumer := &EventConsumer{notifService: notifier}
+
+			payload, err := json.Marshal(cloudEventEnvelope{
+				SpecVersion: "1.0",
+				Type:        tc.eventType,
+				Source:      "test",
+				ID:          "ce-prov-1",
+				Time:        time.Now().UTC().Format(time.RFC3339),
+				Data: mustJSONMarshal(t, providerApplicationDecisionData{
+					EventID: "ce-prov-1",
+					UserID:  userID.String(),
+					Action:  "x",
+					Reason:  tc.reason,
+				}),
+			})
+			if err != nil {
+				t.Fatalf("marshal cloud event: %v", err)
+			}
+
+			if err := consumer.handleProviderApplicationDecision(context.Background(), payload); err != nil {
+				t.Fatalf("handler returned error: %v", err)
+			}
+			if len(notifier.calls) != 1 {
+				t.Fatalf("expected one notification, got %d", len(notifier.calls))
+			}
+			call := notifier.calls[0]
+			if call.userID != userID {
+				t.Fatalf("expected recipient %s, got %s", userID, call.userID)
+			}
+			if call.notifType != tc.wantType {
+				t.Fatalf("expected type %q, got %q", tc.wantType, call.notifType)
+			}
+			if !strings.Contains(call.body, tc.wantInBody) {
+				t.Fatalf("expected body to contain %q, got %q", tc.wantInBody, call.body)
+			}
+			if call.data["event_id"] != "ce-prov-1" {
+				t.Fatalf("expected event_id ce-prov-1, got %q", call.data["event_id"])
+			}
+		})
+	}
+}
+
+// A non-provider event type is ignored by the provider handler (no-op).
+func TestHandleProviderApplicationDecisionIgnoresOtherTypes(t *testing.T) {
+	notifier := &fakeNotificationService{}
+	consumer := &EventConsumer{notifService: notifier}
+	payload, _ := json.Marshal(cloudEventEnvelope{
+		SpecVersion: "1.0",
+		Type:        userEventTypeFollowCreated,
+		ID:          "ce-x",
+		Time:        time.Now().UTC().Format(time.RFC3339),
+		Data:        mustJSONMarshal(t, map[string]string{"x": "y"}),
+	})
+	if err := consumer.handleProviderApplicationDecision(context.Background(), payload); err != nil {
+		t.Fatalf("expected nil for non-provider type, got %v", err)
+	}
+	if len(notifier.calls) != 0 {
+		t.Fatalf("expected no notification, got %d", len(notifier.calls))
 	}
 }
 
