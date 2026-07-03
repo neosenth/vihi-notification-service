@@ -36,4 +36,3 @@ func validNullString(value string) basemodels.NullString {
 		},
 	}
 }
-

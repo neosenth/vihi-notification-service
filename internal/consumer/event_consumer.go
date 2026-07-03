@@ -907,7 +907,6 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 	return nil
 }
 
-
 func flattenStringMap(raw interface{}) map[string]string {
 	out := map[string]string{}
 	switch value := raw.(type) {
@@ -936,7 +935,6 @@ func encodeClientActions(raw interface{}) string {
 	}
 	return string(payload)
 }
-
 
 func (c *EventConsumer) handleContentCloudEvent(ctx context.Context, payload []byte) error {
 	if !c.features.NewPostNotificationsEnabled || c.feedClient == nil {

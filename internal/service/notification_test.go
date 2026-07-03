@@ -80,7 +80,6 @@ func TestSanitizeFeedSnippet_DoesNotInjectEllipses(t *testing.T) {
 	}
 }
 
-
 func TestSelfieVerificationFeedUsesSpecificCopy(t *testing.T) {
 	title := "Congratulations, your selfie is verified"
 	body := "Your identity check is done — one step closer to going live as a pro."

@@ -723,7 +723,6 @@ func navigationTargetToProto(
 	return target
 }
 
-
 func primaryActorUserID(actorPreviews []*notificationv1.NotificationActor) string {
 	if len(actorPreviews) == 0 {
 		return ""
