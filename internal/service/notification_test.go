@@ -83,7 +83,7 @@ func TestSanitizeFeedSnippet_DoesNotInjectEllipses(t *testing.T) {
 
 func TestSelfieVerificationFeedUsesSpecificCopy(t *testing.T) {
 	title := "Congratulations, your selfie is verified"
-	body := "You can now quote on gigs safely."
+	body := "Your identity check is done — one step closer to going live as a pro."
 	metadata := map[string]string{
 		"push_title": title,
 		"push_body":  body,
@@ -106,9 +106,36 @@ func TestSelfieVerificationFeedUsesSpecificCopy(t *testing.T) {
 	}
 }
 
+func TestProviderDecisionFeedCarriesPushCopy(t *testing.T) {
+	// Regression: provider_approved/rejected had no feed-projection case, so
+	// the push went out with an empty headline/body ("empty notification").
+	title := "You're approved! 🎉"
+	body := "Your provider application was approved. Switch to pro mode to get started."
+	metadata := map[string]string{
+		"push_title": title,
+		"push_body":  body,
+	}
+
+	for _, notifType := range []string{
+		models.NotificationTypeProviderApproved,
+		models.NotificationTypeProviderRejected,
+	} {
+		if got := feedHeadline(notifType, metadata, "Application update"); got != title {
+			t.Fatalf("%s: expected push_title headline, got %q", notifType, got)
+		}
+		snippet := feedSnippet(notifType, body, 1)
+		if !snippet.Valid || snippet.String != body {
+			t.Fatalf("%s: expected body snippet, got valid=%v value=%q", notifType, snippet.Valid, snippet.String)
+		}
+		if got := feedMessageKey(notifType); got != messageKeyVerification {
+			t.Fatalf("%s: expected copy-through message key, got %q", notifType, got)
+		}
+	}
+}
+
 func TestGovernmentIDVerificationFeedUsesSpecificCopy(t *testing.T) {
 	title := "Aadhaar verified"
-	body := "You’re all set to keep quoting on gigs with a verified identity."
+	body := "You’re all set to offer services with a verified identity."
 	metadata := map[string]string{
 		"push_title": title,
 		"push_body":  body,

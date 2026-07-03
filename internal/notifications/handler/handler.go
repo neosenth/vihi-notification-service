@@ -712,7 +712,7 @@ func navigationTargetToProto(
 			return nil
 		}
 		target.RouteType = notificationv1.AlertRouteTargetType_ALERT_ROUTE_TARGET_TYPE_VIDEO
-	case basemodels.NotificationTypeMessage, basemodels.NotificationTypeSmartMessage:
+	case basemodels.NotificationTypeMessage:
 		if conversationID == "" {
 			return nil
 		}
@@ -850,9 +850,7 @@ func typeToProtoKind(notificationType string) notificationv1.NotificationKind {
 		return notificationv1.NotificationKind_NOTIFICATION_KIND_VIDEO_WORKFLOW
 	case basemodels.NotificationTypeNewPost:
 		return notificationv1.NotificationKind_NOTIFICATION_KIND_NEW_POST
-	case basemodels.NotificationTypeNewServicePosting,
-		basemodels.NotificationTypeSmartMessage,
-		basemodels.NotificationTypeSelfieVerification,
+	case basemodels.NotificationTypeSelfieVerification,
 		basemodels.NotificationTypeGovernmentIDVerification,
 		basemodels.NotificationTypeNewsletter,
 		basemodels.NotificationTypeMarketing:

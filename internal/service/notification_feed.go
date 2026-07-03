@@ -60,7 +60,10 @@ func feedMessageKey(notifType string) string {
 		return messageKeyTrending
 	case models.NotificationTypeNewPost:
 		return messageKeyNewPost
-	case models.NotificationTypeSelfieVerification, models.NotificationTypeGovernmentIDVerification:
+	case models.NotificationTypeSelfieVerification, models.NotificationTypeGovernmentIDVerification,
+		models.NotificationTypeProviderApproved, models.NotificationTypeProviderRejected:
+		// Copy-through lane: push title/body come from the notification's own
+		// metadata/title (push_title/push_body), not a translated template.
 		return messageKeyVerification
 	default:
 		return messageKeySystem
@@ -71,6 +74,8 @@ func feedHeadline(notifType string, metadata map[string]string, title string) st
 	switch strings.TrimSpace(notifType) {
 	case models.NotificationTypeSelfieVerification, models.NotificationTypeGovernmentIDVerification:
 		return firstNonEmpty(metadata["push_title"], title, "Selfie verification")
+	case models.NotificationTypeProviderApproved, models.NotificationTypeProviderRejected:
+		return firstNonEmpty(metadata["push_title"], title, "Application update")
 	default:
 		return ""
 	}
@@ -113,7 +118,8 @@ func feedSnippet(notifType string, body string, groupedCount int) sql.NullString
 		return sql.NullString{}
 	}
 	switch strings.TrimSpace(notifType) {
-	case models.NotificationTypeSelfieVerification, models.NotificationTypeGovernmentIDVerification:
+	case models.NotificationTypeSelfieVerification, models.NotificationTypeGovernmentIDVerification,
+		models.NotificationTypeProviderApproved, models.NotificationTypeProviderRejected:
 		snippet := sanitizeFeedSnippet(body)
 		if snippet != "" {
 			return sql.NullString{String: snippet, Valid: true}

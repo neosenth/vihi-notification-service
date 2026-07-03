@@ -930,7 +930,7 @@ func defaultActionID(notifType string) string {
 		return "OPEN_VIDEO"
 	case models.NotificationTypeFollow:
 		return "OPEN_PROFILE"
-	case models.NotificationTypeMessage, models.NotificationTypeSmartMessage:
+	case models.NotificationTypeMessage:
 		return "OPEN_CHAT"
 	case models.NotificationTypeSelfieVerification, models.NotificationTypeGovernmentIDVerification:
 		return "OPEN_IDENTITY_VERIFICATION"
@@ -954,7 +954,7 @@ func defaultDeepLink(
 		if actorID := strings.TrimSpace(data["actor_id"]); actorID != "" {
 			return "vihi://profile/" + actorID
 		}
-	case models.NotificationTypeMessage, models.NotificationTypeSmartMessage:
+	case models.NotificationTypeMessage:
 		if conversationID := strings.TrimSpace(data["conversation_id"]); conversationID != "" {
 			return "vihi://chat/" + conversationID
 		}

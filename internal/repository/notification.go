@@ -162,9 +162,9 @@ func (r *NotificationRepository) GetNotifications(
 		args = append(args, typeFilter)
 		argIdx++
 	} else {
-		query += fmt.Sprintf(" AND type <> $%d AND type <> $%d", argIdx, argIdx+1)
-		args = append(args, models.NotificationTypeMessage, models.NotificationTypeSmartMessage)
-		argIdx += 2
+		query += fmt.Sprintf(" AND type <> $%d", argIdx)
+		args = append(args, models.NotificationTypeMessage)
+		argIdx++
 	}
 
 	query += " ORDER BY created_at DESC, id DESC LIMIT $" + fmt.Sprintf("%d", argIdx) + " OFFSET $" + fmt.Sprintf("%d", argIdx+1)
@@ -203,8 +203,8 @@ func (r *NotificationRepository) CountNotifications(
 		query += fmt.Sprintf(" AND type = $%d", argIdx)
 		args = append(args, typeFilter)
 	} else {
-		query += fmt.Sprintf(" AND type <> $%d AND type <> $%d", argIdx, argIdx+1)
-		args = append(args, models.NotificationTypeMessage, models.NotificationTypeSmartMessage)
+		query += fmt.Sprintf(" AND type <> $%d", argIdx)
+		args = append(args, models.NotificationTypeMessage)
 	}
 
 	var total int64
@@ -246,9 +246,8 @@ func (r *NotificationRepository) GetUnreadCount(ctx context.Context, userID uuid
 		WHERE user_id = $1
 		  AND is_read = FALSE
 		  AND type <> $2
-		  AND type <> $3
 	`
-	err := r.db.GetContext(ctx, &count, query, userID, models.NotificationTypeMessage, models.NotificationTypeSmartMessage)
+	err := r.db.GetContext(ctx, &count, query, userID, models.NotificationTypeMessage)
 	return count, err
 }
 
@@ -285,9 +284,8 @@ func (r *NotificationRepository) MarkAllAsRead(ctx context.Context, userID uuid.
 		WHERE user_id = $1
 		  AND is_read = FALSE
 		  AND type <> $2
-		  AND type <> $3
 	`
-	result, err := r.db.ExecContext(ctx, query, userID, models.NotificationTypeMessage, models.NotificationTypeSmartMessage)
+	result, err := r.db.ExecContext(ctx, query, userID, models.NotificationTypeMessage)
 	if err != nil {
 		return 0, err
 	}
@@ -340,9 +338,8 @@ func (r *NotificationRepository) MarkAllFeedMembersReadTx(
 		WHERE user_id = $1
 		  AND is_read = FALSE
 		  AND type <> $2
-		  AND type <> $3
 	`
-	result, err := tx.ExecContext(ctx, query, userID, models.NotificationTypeMessage, models.NotificationTypeSmartMessage)
+	result, err := tx.ExecContext(ctx, query, userID, models.NotificationTypeMessage)
 	if err != nil {
 		return 0, err
 	}
@@ -358,10 +355,9 @@ func (r *NotificationRepository) CountRawNotifications(
 		FROM notifications
 		WHERE user_id = $1
 		  AND type <> $2
-		  AND type <> $3
 	`
 	var count int64
-	err := r.db.GetContext(ctx, &count, query, userID, models.NotificationTypeMessage, models.NotificationTypeSmartMessage)
+	err := r.db.GetContext(ctx, &count, query, userID, models.NotificationTypeMessage)
 	return count, err
 }
 
@@ -375,11 +371,10 @@ func (r *NotificationRepository) ListRawNotificationsForUser(
 		FROM notifications
 		WHERE user_id = $1
 		  AND type <> $2
-		  AND type <> $3
 		ORDER BY created_at ASC, id ASC
 	`
 	var notifications []models.Notification
-	if err := r.db.SelectContext(ctx, &notifications, query, userID, models.NotificationTypeMessage, models.NotificationTypeSmartMessage); err != nil {
+	if err := r.db.SelectContext(ctx, &notifications, query, userID, models.NotificationTypeMessage); err != nil {
 		return nil, err
 	}
 	return notifications, nil
@@ -396,11 +391,10 @@ func (r *NotificationRepository) ListUnprojectedRawNotificationsForUser(
 		WHERE user_id = $1
 		  AND feed_item_id IS NULL
 		  AND type <> $2
-		  AND type <> $3
 		ORDER BY created_at ASC, id ASC
 	`
 	var notifications []models.Notification
-	if err := r.db.SelectContext(ctx, &notifications, query, userID, models.NotificationTypeMessage, models.NotificationTypeSmartMessage); err != nil {
+	if err := r.db.SelectContext(ctx, &notifications, query, userID, models.NotificationTypeMessage); err != nil {
 		return nil, err
 	}
 	return notifications, nil
@@ -413,11 +407,10 @@ func (r *NotificationRepository) ListDistinctUserIDsWithRawNotifications(
 		SELECT DISTINCT user_id
 		FROM notifications
 		WHERE type <> $1
-		  AND type <> $2
 		ORDER BY user_id
 	`
 	var userIDs []uuid.UUID
-	if err := r.db.SelectContext(ctx, &userIDs, query, models.NotificationTypeMessage, models.NotificationTypeSmartMessage); err != nil {
+	if err := r.db.SelectContext(ctx, &userIDs, query, models.NotificationTypeMessage); err != nil {
 		return nil, err
 	}
 	return userIDs, nil

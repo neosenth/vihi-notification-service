@@ -18,7 +18,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
 	"github.com/redis/go-redis/v9"
-	xcurrency "golang.org/x/text/currency"
 )
 
 type subjectSubscription struct {
@@ -768,6 +767,11 @@ func (c *EventConsumer) handleProviderApplicationDecision(ctx context.Context, p
 		"type":     notifType,
 		"event_id": ce.ID,
 		"action":   strings.TrimSpace(data.Action),
+		// The push localizer + feed projection read copy from metadata (same
+		// contract as the verification lane) — without these the push and the
+		// in-app row render empty.
+		"push_title": title,
+		"push_body":  body,
 	}
 	if reason := strings.TrimSpace(data.Reason); reason != "" {
 		dataMap["reason"] = reason
@@ -824,9 +828,6 @@ type chatMessageEventData struct {
 	MessageID            string `json:"message_id"`
 	EventID              string `json:"event_id,omitempty"`
 	ConversationID       string `json:"conversation_id"`
-	WorkflowInstanceID   string `json:"workflow_instance_id,omitempty"`
-	SmartProjectionKey   string `json:"smart_projection_key,omitempty"`
-	SmartVersion         int64  `json:"smart_version,omitempty"`
 	SenderID             string `json:"sender_id"`
 	SenderDisplayName    string `json:"sender_display_name"`
 	SenderUsername       string `json:"sender_username"`
@@ -836,207 +837,9 @@ type chatMessageEventData struct {
 	MessagePreview       string `json:"message_preview"`
 	ThumbnailURL         string `json:"thumbnail_url"`
 	MessageType          string `json:"message_type"`
-	SmartCard            string `json:"smart_card"`
 	NotificationEligible bool   `json:"notification_eligible,omitempty"`
 	NotificationKind     string `json:"notification_kind,omitempty"`
-	GigID                string `json:"gig_id"`
 	Timestamp            int64  `json:"timestamp"`
-}
-
-func isWorkflowSmartMessageType(raw string) bool {
-	switch strings.ToUpper(strings.TrimSpace(raw)) {
-	case "MESSAGE_TYPE_SMART", "SMART", "MESSAGE_TYPE_WORKFLOW_EVENT", "WORKFLOW_EVENT":
-		return true
-	default:
-		return false
-	}
-}
-
-// stripWorkflowStatePrefix removes the workflow-state wire prefix. The service
-// prefix is "service_workflow_state_"; the legacy "gig_workflow_state_" prefix
-// is still accepted so an inbound producer that has not migrated keeps working.
-func stripWorkflowStatePrefix(normalized string) string {
-	normalized = strings.TrimPrefix(normalized, "service_workflow_state_")
-	return strings.TrimPrefix(normalized, "gig_workflow_state_")
-}
-
-func normalizeWorkflowNotificationState(raw string) string {
-	normalized := strings.ToLower(strings.TrimSpace(raw))
-	return stripWorkflowStatePrefix(normalized)
-}
-
-func notificationAmountSuffix(data map[string]string) string {
-	label := notificationAmountLabel(data)
-	if label == "" {
-		return ""
-	}
-	return " for " + label
-}
-
-func notificationPriceSentence(data map[string]string) string {
-	label := notificationAmountLabel(data)
-	if label == "" {
-		return ""
-	}
-	return " Price: " + label + "."
-}
-
-func notificationAmountLabel(data map[string]string) string {
-	if data == nil {
-		return ""
-	}
-	amount, err := strconv.ParseInt(strings.TrimSpace(data["amount"]), 10, 64)
-	if err != nil || amount <= 0 {
-		return ""
-	}
-	return formatNotificationAmount(amount, strings.TrimSpace(data["currency"]))
-}
-
-func formatNotificationAmount(amount int64, currency string) string {
-	code := strings.ToUpper(strings.TrimSpace(currency))
-	unit, err := xcurrency.ParseISO(code)
-	if err != nil || unit.String() == "XXX" {
-		if code != "" {
-			return code + " " + groupDigits(strconv.FormatInt(amount, 10))
-		}
-		return groupDigits(strconv.FormatInt(amount, 10))
-	}
-	scale, _ := xcurrency.Standard.Rounding(unit)
-	value := minorAmountString(amount, scale)
-	switch code {
-	case "INR":
-		return "Rs. " + value
-	case "USD":
-		return "$" + value
-	case "EUR":
-		return "€" + value
-	case "GBP":
-		return "£" + value
-	case "JPY":
-		return "¥" + value
-	default:
-		return code + " " + value
-	}
-}
-
-func minorAmountString(amount int64, scale int) string {
-	if scale <= 0 {
-		return groupDigits(strconv.FormatInt(amount, 10))
-	}
-	factor := int64(1)
-	for i := 0; i < scale; i++ {
-		factor *= 10
-	}
-	if factor <= 1 {
-		return groupDigits(strconv.FormatInt(amount, 10))
-	}
-	whole := amount / factor
-	fraction := amount % factor
-	value := groupDigits(strconv.FormatInt(whole, 10))
-	if fraction == 0 {
-		return value
-	}
-	fractionText := strings.TrimRight(fmt.Sprintf("%0*d", scale, fraction), "0")
-	if fractionText == "" {
-		return value
-	}
-	return value + "." + fractionText
-}
-
-func groupDigits(value string) string {
-	if len(value) <= 3 {
-		return value
-	}
-	first := len(value) % 3
-	if first == 0 {
-		first = 3
-	}
-	var b strings.Builder
-	b.WriteString(value[:first])
-	for i := first; i < len(value); i += 3 {
-		b.WriteByte(',')
-		b.WriteString(value[i : i+3])
-	}
-	return b.String()
-}
-
-func workflowChatNotificationCopy(
-	actorName string,
-	data map[string]string,
-	fallbackTitle string,
-	fallbackBody string,
-) (string, string) {
-	title := firstNonEmpty(strings.TrimSpace(fallbackTitle), "Service update")
-	actorName = strings.TrimSpace(actorName)
-	withActor := func(sentence string) string {
-		if actorName == "" {
-			return ""
-		}
-		return fmt.Sprintf("%s %s", actorName, sentence)
-	}
-	amountSuffix := notificationAmountSuffix(data)
-	priceSentence := notificationPriceSentence(data)
-
-	switch strings.TrimSpace(data["workflow_event_type"]) {
-	case "workflow.not_paid_reported":
-		return title, firstNonEmpty(
-			withActor("reported the payment as not received. Support will review."),
-			"Payment was reported as not received. Support will review.",
-		)
-	case "workflow.work_started":
-		return title, firstNonEmpty(
-			withActor("started the work."+priceSentence),
-			"The work has started."+priceSentence,
-		)
-	case "workflow.start_reminder":
-		return title, "Reminder: this gig is hired but has not started yet."
-	case "workflow.price_proposed":
-		return title, firstNonEmpty(
-			withActor("proposed a new price"+amountSuffix+"."),
-			"A new price was proposed"+amountSuffix+".",
-		)
-	case "workflow.price_accepted":
-		return title, firstNonEmpty(
-			withActor("accepted the new price"+amountSuffix+"."),
-			"The new price was agreed"+amountSuffix+".",
-		)
-	case "workflow.price_declined":
-		return title, firstNonEmpty(
-			withActor("kept the current price."),
-			"The price change was declined.",
-		)
-	}
-
-	switch normalizeWorkflowNotificationState(data["workflow_state"]) {
-	case "awaiting_hire":
-		return title, firstNonEmpty(withActor("accepted your quote"+amountSuffix+"."), "Your quote was accepted"+amountSuffix+".")
-	case "awaiting_pro_start":
-		return title, firstNonEmpty(withActor("hired you"+amountSuffix+". Request start when ready."), "You were hired"+amountSuffix+".")
-	case "awaiting_start_approval":
-		return title, firstNonEmpty(withActor("requested to start."+priceSentence), "Start was requested."+priceSentence)
-	case "in_progress":
-		return title, firstNonEmpty(withActor("approved the start"+amountSuffix+"."), "Start was approved"+amountSuffix+".")
-	case "completion_requested":
-		return title, firstNonEmpty(withActor("says the work is finished."+priceSentence), "Work is finished."+priceSentence)
-	case "completed":
-		return title, firstNonEmpty(withActor("confirmed the gig is complete."+priceSentence), "Gig completed."+priceSentence)
-	case "cancelled_by_client", "cancelled_by_pro":
-		return title, firstNonEmpty(withActor("cancelled this gig."+priceSentence), "The gig was cancelled."+priceSentence)
-	case "cancellation_requested_by_client", "cancellation_requested_by_pro":
-		return title, firstNonEmpty(withActor("requested cancellation."+priceSentence), "Cancellation was requested."+priceSentence)
-	case "superseded":
-		amount := notificationAmountLabel(data)
-		if amount != "" {
-			return title, firstNonEmpty(withActor("hired another pro. Your quote was "+amount+"."), "Another pro was hired. Your quote was "+amount+".")
-		}
-		return title, firstNonEmpty(withActor("hired another pro."), "Another pro was hired.")
-	default:
-		return title, firstNonEmpty(
-			strings.TrimSpace(fallbackBody),
-			strings.TrimSpace(data["message_preview"]),
-			"Service update",
-		)
-	}
 }
 
 func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []byte) error {
@@ -1084,38 +887,13 @@ func (c *EventConsumer) handleChatMessageEvent(ctx context.Context, payload []by
 	if event.ThumbnailURL != "" {
 		data["thumbnail_url"] = event.ThumbnailURL
 	}
-	if event.WorkflowInstanceID != "" {
-		data["workflow_instance_id"] = event.WorkflowInstanceID
-	}
-	if event.SmartProjectionKey != "" {
-		data["smart_projection_key"] = event.SmartProjectionKey
-	}
-	if event.SmartVersion > 0 {
-		data["smart_version"] = strconv.FormatInt(event.SmartVersion, 10)
-	}
 	notifType := models.NotificationTypeMessage
 	title := withActorOrFallback(actorName, "New message from %s", "New message")
-	if isWorkflowSmartMessageType(event.MessageType) {
-		notifType = models.NotificationTypeSmartMessage
-		data["type"] = "smart_message"
-		// Pre-format the amount so the i18n layer can localize push copy
-		// without re-implementing currency formatting.
-		if label := notificationAmountLabel(data); label != "" {
-			data["amount_label"] = label
-		}
-	}
 	body := strings.TrimSpace(event.MessagePreview)
 	if body == "" {
 		body = strings.TrimSpace(event.Content)
 	}
-	if notifType == models.NotificationTypeSmartMessage {
-		title, body = workflowChatNotificationCopy(actorName, data, "Service update", body)
-	}
 	data["message_preview"] = body
-	if notifType == models.NotificationTypeSmartMessage {
-		data["action_id"] = "OPEN_CHAT"
-		data["action_deep_link"] = "vihi://chat/" + event.ConversationID
-	}
 	err = c.notifService.CreateNotification(
 		ctx, recipientID, notifType,
 		title, body,
@@ -1150,26 +928,6 @@ func flattenStringMap(raw interface{}) map[string]string {
 	}
 	return out
 }
-
-func workflowNotificationState(raw string) string {
-	normalized := strings.ToLower(strings.TrimSpace(raw))
-	normalized = stripWorkflowStatePrefix(normalized)
-	switch normalized {
-	case "awaiting_hire", "awaiting_pro_start", "awaiting_start_approval", "in_progress", "completion_requested":
-		return "pending"
-	case "completed":
-		return "completed"
-	case "cancelled_by_client", "cancelled_by_pro":
-		return "cancelled"
-	case "superseded":
-		return "rejected"
-	case "cancellation_requested_by_client", "cancellation_requested_by_pro":
-		return "info"
-	default:
-		return ""
-	}
-}
-
 
 func encodeClientActions(raw interface{}) string {
 	payload, err := json.Marshal(raw)
@@ -1437,27 +1195,27 @@ func (c *EventConsumer) handleGovernmentIDVerificationCloudEvent(ctx context.Con
 func verificationSelfieCopy(status string, cooldownUntil int64) (string, string) {
 	switch strings.TrimSpace(status) {
 	case "verified":
-		return "Congratulations, your selfie is verified", "You can now quote on gigs safely."
+		return "Congratulations, your selfie is verified", "Your identity check is done — one step closer to going live as a pro."
 	case "rejected", "failed":
 		if cooldownUntil > 0 {
 			return "Oops, we could not verify your selfie", "Please wait a little before trying again."
 		}
 		return "Oops, we could not verify your selfie", "Please try again with one clear face in good light."
 	default:
-		return "Selfie verification updated", "Open identity verification to see the latest status."
+		return "Selfie verification updated", "Open Become a Pro to see the latest status."
 	}
 }
 
 func verificationGovernmentIDCopy(status string) (string, string) {
 	switch strings.TrimSpace(status) {
 	case "verified":
-		return "Aadhaar verified", "You’re all set to keep quoting on gigs with a verified identity."
+		return "Aadhaar verified", "You’re all set to offer services with a verified identity."
 	case "rejected", "failed":
 		return "Oops, we could not verify your Aadhaar", "Please try again and complete the identity check."
 	case "expired", "cancelled":
 		return "Aadhaar verification was not completed", "You can start again when you are ready."
 	default:
-		return "Aadhaar verification updated", "Open identity verification to see the latest status."
+		return "Aadhaar verification updated", "Open Become a Pro to see the latest status."
 	}
 }
 

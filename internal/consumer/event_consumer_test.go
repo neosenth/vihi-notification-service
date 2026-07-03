@@ -24,30 +24,6 @@ func TestActorNameFromFields(t *testing.T) {
 	}
 }
 
-func TestFormatNotificationAmountUsesCurrencyScale(t *testing.T) {
-	tests := []struct {
-		name     string
-		amount   int64
-		currency string
-		want     string
-	}{
-		{name: "inr minor units", amount: 1000, currency: "INR", want: "Rs. 10"},
-		{name: "usd trims trailing cents", amount: 1050, currency: "usd", want: "$10.5"},
-		{name: "jpy zero decimal currency", amount: 1500, currency: "JPY", want: "¥1,500"},
-		{name: "valid fallback code", amount: 123456, currency: "AUD", want: "AUD 1,234.56"},
-		{name: "invalid currency keeps raw value", amount: 123456, currency: "ZZZ", want: "ZZZ 123,456"},
-		{name: "missing currency keeps raw value", amount: 123456, currency: "", want: "123,456"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := formatNotificationAmount(tt.amount, tt.currency); got != tt.want {
-				t.Fatalf("formatNotificationAmount(%d, %q) = %q, want %q", tt.amount, tt.currency, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestUserFollowEventDataParsesViewerFollowState(t *testing.T) {
 	payload := []byte(`{"follower_id":"actor-1","following_id":"viewer-1","viewer_follows_actor":true}`)
 
@@ -57,25 +33,6 @@ func TestUserFollowEventDataParsesViewerFollowState(t *testing.T) {
 	}
 	if data.ViewerFollowsActor == nil || !*data.ViewerFollowsActor {
 		t.Fatalf("expected viewer follow state to be true, got %+v", data.ViewerFollowsActor)
-	}
-}
-
-func TestWorkflowNotificationStateMapsClientAndProStates(t *testing.T) {
-	tests := map[string]string{
-		"awaiting_pro_start":                                   "pending",
-		"SERVICE_WORKFLOW_STATE_AWAITING_PRO_START":            "pending",
-		"cancelled_by_client":                                  "cancelled",
-		"SERVICE_WORKFLOW_STATE_CANCELLED_BY_PRO":              "cancelled",
-		"cancellation_requested_by_client":                     "info",
-		"SERVICE_WORKFLOW_STATE_CANCELLATION_REQUESTED_BY_PRO": "info",
-		// Legacy gig prefix must still resolve for unmigrated producers.
-		"GIG_WORKFLOW_STATE_AWAITING_PRO_START": "pending",
-	}
-
-	for input, want := range tests {
-		if got := workflowNotificationState(input); got != want {
-			t.Fatalf("workflowNotificationState(%q) = %q, want %q", input, got, want)
-		}
 	}
 }
 

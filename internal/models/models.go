@@ -148,21 +148,18 @@ func (n NullUUID) Value() (driver.Value, error) {
 
 // Notification type constants
 const (
-	NotificationTypeLike              = "like"
-	NotificationTypeComment           = "comment"
-	NotificationTypeFollow            = "follow"
-	NotificationTypeMention           = "mention"
-	NotificationTypeReply             = "reply"
-	NotificationTypeVideoReady        = "video_ready"
-	NotificationTypeMilestone         = "milestone"
-	NotificationTypeTrending          = "trending"
-	NotificationTypeMessage           = "message"
-	NotificationTypeNewsletter        = "newsletter"
-	NotificationTypeMarketing         = "marketing"
-	NotificationTypeNewServicePosting = "new_service_posting"
-	NotificationTypeNewPost           = "new_post"
-	// Kept for chat smart-message workflow notifications (gig service event stream removed; booking replacement TBD)
-	NotificationTypeSmartMessage             = "smart_message"
+	NotificationTypeLike                     = "like"
+	NotificationTypeComment                  = "comment"
+	NotificationTypeFollow                   = "follow"
+	NotificationTypeMention                  = "mention"
+	NotificationTypeReply                    = "reply"
+	NotificationTypeVideoReady               = "video_ready"
+	NotificationTypeMilestone                = "milestone"
+	NotificationTypeTrending                 = "trending"
+	NotificationTypeMessage                  = "message"
+	NotificationTypeNewsletter               = "newsletter"
+	NotificationTypeMarketing                = "marketing"
+	NotificationTypeNewPost                  = "new_post"
 	NotificationTypeSelfieVerification       = "selfie_verification"
 	NotificationTypeGovernmentIDVerification = "government_id_verification"
 	// Become-a-provider application decisions (admin approve/reject).
