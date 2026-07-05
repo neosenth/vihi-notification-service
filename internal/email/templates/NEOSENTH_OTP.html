@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Your OTP Code</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            max-width: 600px;
+            margin: 40px auto;
+            background-color: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+        .header {
+            background-color: #667eea;
+            padding: 30px;
+            text-align: center;
+            color: #ffffff;
+        }
+        .header img {
+            max-width: 120px;
+            height: auto;
+            margin-bottom: 15px;
+        }
+        .header h1 {
+            margin: 0;
+            font-size: 24px;
+        }
+        .content {
+            padding: 40px 30px;
+            text-align: center;
+        }
+        .otp-box {
+            background-color: #f8f9fa;
+            border: 2px dashed #667eea;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 30px 0;
+        }
+        .otp-code {
+            font-size: 36px;
+            font-weight: bold;
+            color: #667eea;
+            letter-spacing: 8px;
+            margin: 10px 0;
+        }
+        .expiry-text {
+            color: #6c757d;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+        .warning {
+            background-color: #fff3cd;
+            border-left: 4px solid #ffc107;
+            padding: 15px;
+            margin: 20px 0;
+            text-align: left;
+        }
+        .footer {
+            background-color: #f8f9fa;
+            padding: 20px;
+            text-align: center;
+            color: #6c757d;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <img src="https://neosenth.com/logo.svg" alt="{{.companyName}}" />
+            <h1>{{.companyName}}</h1>
+        </div>
+        <div class="content">
+            <h2>Your One-Time Password</h2>
+            <p>Hello{{if .userName}} {{.userName}}{{end}},</p>
+            <p>Use the following OTP to complete your verification:</p>
+
+            <div class="otp-box">
+                <div class="otp-code">{{.otp}}</div>
+                <div class="expiry-text">
+                    {{if .expiryMinutes}}
+                    This code will expire in {{.expiryMinutes}} minutes
+                    {{else}}
+                    This code will expire in 10 minutes
+                    {{end}}
+                </div>
+            </div>
+
+            <div class="warning">
+                <strong>⚠️ Security Notice:</strong><br>
+                Never share this OTP with anyone. Our team will never ask for your OTP.
+            </div>
+
+            <p>If you didn't request this code, please ignore this email.</p>
+        </div>
+        <div class="footer">
+            <p>© {{.companyName}}. All rights reserved.</p>
+            <p>This is an automated message, please do not reply.</p>
+        </div>
+    </div>
+</body>
+</html>

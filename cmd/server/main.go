@@ -18,11 +18,13 @@ import (
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/accountdeletion"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/consumer"
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/email"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/feedclient"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/middleware"
 	notificationhandler "git.xsenth.com/neosenth/vihi-notification-service/internal/notifications/handler"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/repository"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/service"
+	"git.xsenth.com/neosenth/vihi-notification-service/internal/sms"
 	"git.xsenth.com/neosenth/vihi-notification-service/internal/userclient"
 	"git.xsenth.com/neosenth/vihi-notification-service/pkg/fcm"
 	"github.com/jmoiron/sqlx"
@@ -105,6 +107,26 @@ func main() {
 	}()
 	defer consumerCancel()
 	defer eventConsumer.Stop()
+
+	// Email/SMS command lane (port of the retired Node vihi-comms-service).
+	// Gated by COMMS_ENABLED (default true). Misconfiguration is FATAL by
+	// design: the pod must crashloop visibly, matching the Node service.
+	if cfg.Comms.Enabled {
+		commsConsumer, commsErr := buildCommsConsumer(cfg)
+		if commsErr != nil {
+			log.Fatalf("Comms consumer misconfigured (COMMS_ENABLED=true): %v", commsErr)
+		}
+		go func() {
+			if err := commsConsumer.Start(consumerCtx); err != nil && consumerCtx.Err() == nil {
+				log.Fatalf("Comms consumer failed to start (COMMS_ENABLED=true): %v", err)
+			}
+		}()
+		defer commsConsumer.Stop()
+		log.Println("Comms consumer started (email/SMS command lane)")
+	} else {
+		log.Println("Comms consumer disabled (COMMS_ENABLED=false)")
+	}
+
 	deletionWorkerCtx, deletionWorkerCancel := context.WithCancel(context.Background())
 	defer deletionWorkerCancel()
 	deletionWorker := accountdeletion.NewWorker(db, cfg.NATS.Servers, cfg.NATS.AuthToken, cfg.NATS.Subjects.UserEvents)
@@ -200,6 +222,42 @@ func main() {
 
 	notifService.Shutdown()
 	log.Println("Server stopped")
+}
+
+// buildCommsConsumer constructs the email/SMS senders and the comms consumer.
+func buildCommsConsumer(cfg *config.Config) (*consumer.CommsConsumer, error) {
+	emailSender, err := email.NewSender(email.Config{
+		Host:               cfg.Comms.SMTP.Host,
+		Port:               cfg.Comms.SMTP.Port,
+		Secure:             cfg.Comms.SMTP.Secure,
+		User:               cfg.Comms.SMTP.User,
+		Password:           cfg.Comms.SMTP.Password,
+		From:               cfg.Comms.SMTP.From,
+		InsecureSkipVerify: cfg.Comms.SMTP.InsecureSkipVerify,
+		Mock:               cfg.Comms.Mock,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("email sender: %w", err)
+	}
+	allowedHashes := make(map[string]bool, len(cfg.Comms.TwoFactor.RetrieverAllowedAppHashes))
+	for _, hash := range cfg.Comms.TwoFactor.RetrieverAllowedAppHashes {
+		allowedHashes[hash] = true
+	}
+	smsSender, err := sms.NewSender(sms.Config{
+		APIKey:           cfg.Comms.TwoFactor.APIKey,
+		R1URL:            cfg.Comms.TwoFactor.R1URL,
+		Module:           cfg.Comms.TwoFactor.Module,
+		SenderID:         cfg.Comms.TwoFactor.SenderID,
+		PEID:             cfg.Comms.TwoFactor.PEID,
+		CTID:             cfg.Comms.TwoFactor.CTID,
+		DefaultAppHash:   cfg.Comms.TwoFactor.RetrieverAppHash,
+		AllowedAppHashes: allowedHashes,
+		Mock:             cfg.Comms.Mock,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sms sender: %w", err)
+	}
+	return consumer.NewCommsConsumer(&cfg.NATS, &cfg.Comms, emailSender, smsSender), nil
 }
 
 func connectDB(cfg config.DatabaseConfig) (*sqlx.DB, error) {
