@@ -21,7 +21,6 @@ type Config struct {
 	User     UserServiceConfig
 	Feed     FeedServiceConfig
 	Features FeatureFlags
-	Comms    CommsConfig
 }
 
 // ServiceConfig holds server settings
@@ -75,10 +74,7 @@ type NATSConfig struct {
 	Servers   []string
 	AuthToken string
 	Durable   string
-	// ClientName is the NATS connection name; it is also stamped as the
-	// CloudEvents `source` on comms DLQ envelopes (NATS_CLIENT_NAME).
-	ClientName string
-	Subjects   NATSSubjects
+	Subjects  NATSSubjects
 }
 
 // NATSSubjects defines the NATS subjects to consume
@@ -105,53 +101,6 @@ type FeedServiceConfig struct {
 type FeatureFlags struct {
 	NewPostNotificationsEnabled            bool
 	NewPostNotificationsEnableInterestLane bool
-}
-
-// CommsConfig holds the email/SMS command lane settings ported from
-// vihi-comms-service (Node). Env names match the Node service exactly so the
-// existing comms-service-secrets/env can be pointed at this service as-is.
-type CommsConfig struct {
-	// Enabled gates the comms consumer (COMMS_ENABLED, default true). When
-	// true and Mock is false, missing SMTP/2Factor config is FATAL at
-	// startup — the pod crashloops visibly, matching the Node service.
-	Enabled bool
-	// Mock logs sends instead of performing them (MOCK=true); validation
-	// and rendering still run.
-	Mock      bool
-	SMTP      SMTPConfig
-	TwoFactor TwoFactorConfig
-	Subjects  CommsSubjects
-}
-
-// SMTPConfig holds SMTP settings (SMTP_* env vars).
-type SMTPConfig struct {
-	Host               string
-	Port               int
-	Secure             bool // true for 465 implicit TLS; false for 587/2525 STARTTLS
-	User               string
-	Password           string
-	From               string
-	InsecureSkipVerify bool // SMTP_TLS_INSECURE_SKIP_VERIFY
-}
-
-// TwoFactorConfig holds 2Factor.in SMS settings (TWO_FACTOR_* / SMS_RETRIEVER_* env vars).
-type TwoFactorConfig struct {
-	APIKey                    string
-	R1URL                     string
-	Module                    string
-	SenderID                  string
-	PEID                      string
-	CTID                      string
-	RetrieverAppHash          string
-	RetrieverAllowedAppHashes []string
-}
-
-// CommsSubjects defines the email/SMS command subjects (NOTIFICATION_COMMANDS stream).
-type CommsSubjects struct {
-	Email    string
-	SMS      string
-	EmailDLQ string
-	SMSDLQ   string
 }
 
 // FCMConfig holds Firebase Cloud Messaging settings
@@ -190,10 +139,9 @@ func Load() (*Config, error) {
 		},
 		Redis: loadRedisConfig(),
 		NATS: NATSConfig{
-			Servers:    getEnvAsSlice("NATS_SERVERS", []string{"nats://localhost:4222"}, ","),
-			AuthToken:  getEnvOrDefault("NATS_AUTH_TOKEN", ""),
-			Durable:    getEnvOrDefault("NATS_DURABLE", "notification-service"),
-			ClientName: getEnvOrDefault("NATS_CLIENT_NAME", "vihi-notification-service"),
+			Servers:   getEnvAsSlice("NATS_SERVERS", []string{"nats://localhost:4222"}, ","),
+			AuthToken: getEnvOrDefault("NATS_AUTH_TOKEN", ""),
+			Durable:   getEnvOrDefault("NATS_DURABLE", "notification-service"),
 			Subjects: NATSSubjects{
 				InteractionEvents:  getEnvOrDefault("NATS_SUBJECT_INTERACTION_EVENTS", "vihi.interaction.engagement.events.v1"),
 				UserEvents:         getEnvOrDefault("NATS_SUBJECT_USER_EVENTS", "vihi.user.events.v1"),
@@ -212,10 +160,9 @@ func Load() (*Config, error) {
 			Timeout: getEnvAsDurationOrDefault("USER_SERVICE_TIMEOUT", 5*time.Second),
 		},
 		Feed: FeedServiceConfig{
-			URL:     getEnvOrDefault("FEED_SERVICE_URL", "http://feed-service:8007"),
+			URL:     getEnvOrDefault("FEED_SERVICE_URL", "http://localhost:8003"),
 			Timeout: getEnvAsDurationOrDefault("FEED_SERVICE_TIMEOUT", 5*time.Second),
 		},
-		Comms: loadCommsConfig(),
 		Features: FeatureFlags{
 			NewPostNotificationsEnabled:            getEnvAsBoolOrDefault("NEW_POST_NOTIFICATIONS_ENABLED", false),
 			NewPostNotificationsEnableInterestLane: getEnvAsBoolOrDefault("NEW_POST_NOTIFICATIONS_ENABLE_INTEREST_LANE", false),
@@ -281,11 +228,6 @@ func (c *Config) Validate() error {
 	if c.Feed.Timeout <= 0 {
 		return fmt.Errorf("FEED_SERVICE_TIMEOUT must be positive")
 	}
-	// Loud misconfiguration: a comms lane that is enabled but unconfigured
-	// must fail startup (main log.Fatals on Load error → pod crashloops).
-	if err := c.Comms.ValidateEnabled(); err != nil {
-		return err
-	}
 	return nil
 }
 
@@ -334,80 +276,6 @@ func (c *RedisConfig) Addr() string {
 		return c.addr
 	}
 	return fmt.Sprintf("%s:%d", c.Host, c.Port)
-}
-
-// loadCommsConfig loads the email/SMS command lane settings using the exact
-// env names of the retired Node vihi-comms-service (plus COMMS_ENABLED).
-func loadCommsConfig() CommsConfig {
-	return CommsConfig{
-		Enabled: getEnvAsBoolOrDefault("COMMS_ENABLED", true),
-		Mock:    getEnvAsBoolOrDefault("MOCK", false),
-		SMTP: SMTPConfig{
-			Host:               getEnvOrDefault("SMTP_HOST", ""),
-			Port:               getEnvAsIntOrDefault("SMTP_PORT", 587),
-			Secure:             getEnvAsBoolOrDefault("SMTP_SECURE", false),
-			User:               getEnvOrDefault("SMTP_USER", ""),
-			Password:           getEnvOrDefault("SMTP_PASSWORD", ""),
-			From:               getEnvOrDefault("SMTP_FROM", "noreply@neosenth.com"),
-			InsecureSkipVerify: getEnvAsBoolOrDefault("SMTP_TLS_INSECURE_SKIP_VERIFY", false),
-		},
-		TwoFactor: TwoFactorConfig{
-			APIKey:                    getEnvOrDefault("TWO_FACTOR_API_KEY", ""),
-			R1URL:                     getEnvOrDefault("TWO_FACTOR_R1_URL", "https://2factor.in/API/R1/"),
-			Module:                    getEnvOrDefault("TWO_FACTOR_SMS_MODULE", "TRANS_SMS"),
-			SenderID:                  getEnvOrDefault("TWO_FACTOR_SENDER_ID", "NEOSNT"),
-			PEID:                      getEnvOrDefault("TWO_FACTOR_PEID", ""),
-			CTID:                      getEnvOrDefault("TWO_FACTOR_CTID", ""),
-			RetrieverAppHash:          strings.TrimSpace(getEnvOrDefault("SMS_RETRIEVER_APP_HASH", "")),
-			RetrieverAllowedAppHashes: getEnvAsSlice("SMS_RETRIEVER_ALLOWED_APP_HASHES", nil, ","),
-		},
-		Subjects: CommsSubjects{
-			Email:    getEnvOrDefault("NATS_SUBJECT_EMAIL", "vihi.notification.email.commands.v1"),
-			SMS:      getEnvOrDefault("NATS_SUBJECT_SMS", "vihi.notification.sms.commands.v1"),
-			EmailDLQ: getEnvOrDefault("NATS_SUBJECT_EMAIL_DLQ", "vihi.notification.email.commands.dlq.v1"),
-			SMSDLQ:   getEnvOrDefault("NATS_SUBJECT_SMS_DLQ", "vihi.notification.sms.commands.dlq.v1"),
-		},
-	}
-}
-
-// ValidateEnabled checks that the comms lane has everything it needs to run
-// with real transports. Loud by design: when COMMS_ENABLED=true and MOCK is
-// false, a missing SMTP or 2Factor credential must crash the pod at startup
-// (the Node comms-service failed equally loudly). Mock mode needs no network
-// config; a disabled lane needs nothing.
-func (c *CommsConfig) ValidateEnabled() error {
-	if !c.Enabled || c.Mock {
-		return nil
-	}
-	var missing []string
-	if strings.TrimSpace(c.SMTP.Host) == "" {
-		missing = append(missing, "SMTP_HOST")
-	}
-	if strings.TrimSpace(c.SMTP.User) == "" {
-		missing = append(missing, "SMTP_USER")
-	}
-	if strings.TrimSpace(c.SMTP.Password) == "" {
-		missing = append(missing, "SMTP_PASSWORD")
-	}
-	if strings.TrimSpace(c.TwoFactor.APIKey) == "" {
-		missing = append(missing, "TWO_FACTOR_API_KEY")
-	}
-	if strings.TrimSpace(c.TwoFactor.PEID) == "" {
-		missing = append(missing, "TWO_FACTOR_PEID")
-	}
-	if strings.TrimSpace(c.TwoFactor.CTID) == "" {
-		missing = append(missing, "TWO_FACTOR_CTID")
-	}
-	if strings.TrimSpace(c.TwoFactor.SenderID) == "" {
-		missing = append(missing, "TWO_FACTOR_SENDER_ID")
-	}
-	if strings.TrimSpace(c.TwoFactor.RetrieverAppHash) == "" {
-		missing = append(missing, "SMS_RETRIEVER_APP_HASH")
-	}
-	if len(missing) > 0 {
-		return fmt.Errorf("comms lane enabled (COMMS_ENABLED=true, MOCK=false) but required config missing: %s (set COMMS_ENABLED=false to disable the lane, or MOCK=true for mock sends)", strings.Join(missing, ", "))
-	}
-	return nil
 }
 
 // loadRedisConfig loads Redis config with support for standalone and sentinel
