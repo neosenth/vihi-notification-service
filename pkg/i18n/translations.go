@@ -9,7 +9,7 @@ import (
 	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"golang.org/x/text/language"
 
-	"git.xsenth.com/neosenth/vihi-notification-service/internal/locale"
+	"github.com/neosenth/vihi-notification-service/internal/locale"
 	"github.com/BurntSushi/toml"
 )
 

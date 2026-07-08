@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
+	"github.com/neosenth/vihi-notification-service/internal/config"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 )

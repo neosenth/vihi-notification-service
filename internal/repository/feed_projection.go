@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
+	"github.com/neosenth/vihi-notification-service/internal/models"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 )

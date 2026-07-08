@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	feedv1 "git.xsenth.com/neosenth/vihi-gen-go/feed/v1"
-	"git.xsenth.com/neosenth/vihi-gen-go/feed/v1/feedv1connect"
+	feedv1 "github.com/neosenth/vihi-gen-go/feed/v1"
+	"github.com/neosenth/vihi-gen-go/feed/v1/feedv1connect"
 )
 
 const serviceNameHeader = "X-Service-Name"

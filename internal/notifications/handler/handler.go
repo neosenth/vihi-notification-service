@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	notificationv1 "git.xsenth.com/neosenth/vihi-gen-go/notification/v1"
-	"git.xsenth.com/neosenth/vihi-gen-go/notification/v1/notificationv1connect"
-	"git.xsenth.com/neosenth/vihi-notification-service/internal/middleware"
-	basemodels "git.xsenth.com/neosenth/vihi-notification-service/internal/models"
-	deliveryservice "git.xsenth.com/neosenth/vihi-notification-service/internal/service"
-	"git.xsenth.com/neosenth/vihi-notification-service/pkg/errutil"
+	notificationv1 "github.com/neosenth/vihi-gen-go/notification/v1"
+	"github.com/neosenth/vihi-gen-go/notification/v1/notificationv1connect"
+	"github.com/neosenth/vihi-notification-service/internal/middleware"
+	basemodels "github.com/neosenth/vihi-notification-service/internal/models"
+	deliveryservice "github.com/neosenth/vihi-notification-service/internal/service"
+	"github.com/neosenth/vihi-notification-service/pkg/errutil"
 	"github.com/google/uuid"
 )
 

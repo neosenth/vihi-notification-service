@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	commonv1 "git.xsenth.com/neosenth/vihi-gen-go/common/v1"
-	userv1 "git.xsenth.com/neosenth/vihi-gen-go/user/v1"
-	"git.xsenth.com/neosenth/vihi-gen-go/user/v1/userv1connect"
+	commonv1 "github.com/neosenth/vihi-gen-go/common/v1"
+	userv1 "github.com/neosenth/vihi-gen-go/user/v1"
+	"github.com/neosenth/vihi-gen-go/user/v1/userv1connect"
 	"github.com/google/uuid"
 )
 

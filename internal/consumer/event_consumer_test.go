@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
-	"git.xsenth.com/neosenth/vihi-notification-service/internal/userclient"
+	"github.com/neosenth/vihi-notification-service/internal/models"
+	"github.com/neosenth/vihi-notification-service/internal/userclient"
 	"github.com/google/uuid"
 )
 

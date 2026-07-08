@@ -3,7 +3,7 @@ package repository
 import (
 	"testing"
 
-	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
+	"github.com/neosenth/vihi-notification-service/internal/models"
 )
 
 func TestPreferenceEnabledForNotificationType(t *testing.T) {

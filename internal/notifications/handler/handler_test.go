@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"testing"
 
-	basemodels "git.xsenth.com/neosenth/vihi-notification-service/internal/models"
+	basemodels "github.com/neosenth/vihi-notification-service/internal/models"
 	"github.com/google/uuid"
 )
 

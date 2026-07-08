@@ -8,7 +8,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 
-	"git.xsenth.com/neosenth/vihi-notification-service/internal/config"
+	"github.com/neosenth/vihi-notification-service/internal/config"
 )
 
 // Context key for user ID

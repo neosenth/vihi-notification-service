@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
+	"github.com/neosenth/vihi-notification-service/internal/models"
 	"github.com/google/uuid"
 )
 

@@ -6,8 +6,8 @@ import (
 	"errors"
 	"time"
 
-	"git.xsenth.com/neosenth/vihi-notification-service/internal/locale"
-	"git.xsenth.com/neosenth/vihi-notification-service/internal/models"
+	"github.com/neosenth/vihi-notification-service/internal/locale"
+	"github.com/neosenth/vihi-notification-service/internal/models"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 )
