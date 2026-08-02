@@ -202,9 +202,6 @@ func (c *Config) Validate() error {
 	if len(c.NATS.Servers) == 0 {
 		return fmt.Errorf("NATS_SERVERS is required")
 	}
-	if strings.TrimSpace(c.NATS.AuthToken) == "" {
-		return fmt.Errorf("NATS_AUTH_TOKEN is required")
-	}
 	for i, b := range c.NATS.Servers {
 		if strings.TrimSpace(b) == "" {
 			return fmt.Errorf("NATS_SERVERS contains empty broker at index %d", i)

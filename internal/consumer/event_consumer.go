@@ -100,10 +100,11 @@ func (c *EventConsumer) Start(ctx context.Context) error {
 	if len(c.cfg.Servers) == 0 || strings.TrimSpace(strings.Join(c.cfg.Servers, ",")) == "" {
 		return fmt.Errorf("NATS_SERVERS is required")
 	}
-	if strings.TrimSpace(c.cfg.AuthToken) == "" {
-		return fmt.Errorf("NATS_AUTH_TOKEN is required")
+	natsOpts := []nats.Option{nats.Name("vihi-notification-service-consumer")}
+	if token := strings.TrimSpace(c.cfg.AuthToken); token != "" {
+		natsOpts = append(natsOpts, nats.Token(token))
 	}
-	nc, err := nats.Connect(strings.Join(c.cfg.Servers, ","), nats.Token(c.cfg.AuthToken), nats.Name("vihi-notification-service-consumer"))
+	nc, err := nats.Connect(strings.Join(c.cfg.Servers, ","), natsOpts...)
 	if err != nil {
 		return fmt.Errorf("connect NATS: %w", err)
 	}
