@@ -14,6 +14,8 @@ import (
 
 	"connectrpc.com/connect"
 	"connectrpc.com/grpcreflect"
+	"github.com/jmoiron/sqlx"
+	_ "github.com/lib/pq"
 	"github.com/neosenth/vihi-gen-go/notification/v1/notificationv1connect"
 	"github.com/neosenth/vihi-notification-service/internal/accountdeletion"
 	"github.com/neosenth/vihi-notification-service/internal/config"
@@ -25,8 +27,6 @@ import (
 	"github.com/neosenth/vihi-notification-service/internal/service"
 	"github.com/neosenth/vihi-notification-service/internal/userclient"
 	"github.com/neosenth/vihi-notification-service/pkg/fcm"
-	"github.com/jmoiron/sqlx"
-	_ "github.com/lib/pq"
 	"github.com/redis/go-redis/v9"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
@@ -203,7 +203,13 @@ func main() {
 }
 
 func connectDB(cfg config.DatabaseConfig) (*sqlx.DB, error) {
-	db, err := sqlx.Connect("postgres", cfg.DSN())
+	// Open, not Connect: sqlx.Connect dials immediately, and on scale-to-zero that
+	// means every bot that cold-starts the container wakes Postgres before anyone
+	// has asked for data. database/sql pools lazily, so the first real query
+	// dials. Connectivity is still proven before traffic shifts -- the
+	// vihi-migrate job runs against this same database on every deploy.
+	// See LAZY_DB_PLAN.md.
+	db, err := sqlx.Open("postgres", cfg.DSN())
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to database: %w", err)
 	}
@@ -211,11 +217,6 @@ func connectDB(cfg config.DatabaseConfig) (*sqlx.DB, error) {
 	db.SetMaxOpenConns(cfg.MaxOpenConns)
 	db.SetMaxIdleConns(cfg.MaxIdleConns)
 	db.SetConnMaxLifetime(cfg.ConnMaxLifetime)
-
-	// Verify connection
-	if err := db.Ping(); err != nil {
-		return nil, fmt.Errorf("failed to ping database: %w", err)
-	}
 
 	return db, nil
 }
